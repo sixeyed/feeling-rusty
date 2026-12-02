@@ -2,7 +2,7 @@
   import { onDestroy, onMount } from 'svelte';
   import { fly } from 'svelte/transition';
   import { api, errorMessage } from '../lib/api';
-  import { toastError } from '../lib/stores';
+  import { loadSetting, saveSetting, toastError } from '../lib/stores';
   import { KIND_LABEL, STATUS_LABEL, formatElapsed, shortStageLabel } from '../lib/format';
   import type { AppState, ChallengeDetail, CheckResult } from '../lib/types';
   import EditorPanel from './EditorPanel.svelte';
@@ -34,6 +34,25 @@
   let resets = 0;
   let tutorBusy = false;
   let elapsed = 0;
+
+  // Which panels are showing. The editor always is; hiding the rest gives it
+  // the whole window, which is what you want on a small screen.
+  type PanelName = 'problem' | 'runner' | 'tutor';
+  const PANELS: { name: PanelName; label: string; icon: string }[] = [
+    { name: 'problem', label: 'Problem', icon: 'book' },
+    { name: 'runner', label: 'Runner', icon: 'play' },
+    { name: 'tutor', label: 'Tutor', icon: 'spark' },
+  ];
+  let shown: Record<PanelName, boolean> = {
+    problem: true,
+    runner: true,
+    tutor: true,
+    ...loadSetting<Partial<Record<PanelName, boolean>>>('panels', {}),
+  };
+  function togglePanel(name: PanelName) {
+    shown = { ...shown, [name]: !shown[name] };
+    saveSetting('panels', shown);
+  }
 
   let editor: EditorPanel | undefined;
   let tutor: TutorPanel | undefined;
@@ -213,6 +232,19 @@
         <Icon name="clock" size={13} />
         {formatElapsed(elapsed)}
       </span>
+      <div class="panel-toggles" role="group" aria-label="Show or hide panels">
+        {#each PANELS as p (p.name)}
+          <button
+            class="btn ghost small toggle"
+            class:on={shown[p.name]}
+            aria-pressed={shown[p.name]}
+            title="{shown[p.name] ? 'Hide' : 'Show'} the {p.label.toLowerCase()} panel"
+            on:click={() => togglePanel(p.name)}
+          >
+            <Icon name={p.icon} size={13} /><span class="toggle-label">{p.label}</span>
+          </button>
+        {/each}
+      </div>
     {/if}
     <ThemeToggle />
   </header>
@@ -265,14 +297,14 @@
     </div>
   {:else if detail}
     <div class="work">
-      <SplitPane storageKey="main" initial={27} minA={270} minB={620} label="Resize problem panel">
+      <SplitPane storageKey="main" initial={27} minA={270} minB={620} label="Resize problem panel" hide={shown.problem ? null : 'a'}>
         <svelte:fragment slot="a">
           <ProblemPanel {detail} {titles} bind:selected on:detail={(e) => applyDetail(e.detail)} on:reset={onReset} />
         </svelte:fragment>
         <svelte:fragment slot="b">
-          <SplitPane storageKey="right" initial={63} minA={340} minB={260} label="Resize tutor panel">
+          <SplitPane storageKey="right" initial={63} minA={340} minB={260} label="Resize tutor panel" hide={shown.tutor ? null : 'b'}>
             <svelte:fragment slot="a">
-              <SplitPane dir="v" storageKey="centre" initial={58} minA={140} minB={110} label="Resize editor and runner">
+              <SplitPane dir="v" storageKey="centre" initial={58} minA={140} minB={110} label="Resize editor and runner" hide={shown.runner ? null : 'b'}>
                 <svelte:fragment slot="a">
                   {#key resets}
                     <EditorPanel {id} bind:this={editor} />
@@ -321,6 +353,21 @@
     height: 100%;
     min-width: 0;
     background: var(--bg);
+  }
+  .panel-toggles {
+    display: flex;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+  .toggle {
+    gap: 5px;
+    color: var(--text-3);
+  }
+  .toggle.on {
+    color: var(--text);
+    background: var(--panel-3);
   }
   .bar {
     flex: none;
@@ -502,5 +549,15 @@
     background: var(--ok);
     color: var(--panel);
     flex: none;
+  }
+  /* Scoped under .bar so it beats the display these set above - the CSS
+     bundler hoists media queries, so source order can't be relied on. */
+  @media (max-width: 820px) {
+    .bar .toggle-label,
+    .bar .crumb,
+    .bar .sep,
+    .bar .clock {
+      display: none;
+    }
   }
 </style>

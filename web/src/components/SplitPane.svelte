@@ -12,6 +12,8 @@
   /** localStorage key; sizes persist per key. */
   export let storageKey: string;
   export let label = 'Resize panels';
+  /** Hide one pane; the other fills the space and the handle goes away. */
+  export let hide: 'a' | 'b' | null = null;
 
   let container: HTMLDivElement;
   let pct = clampPct(loadSetting<number>(`split.${storageKey}`, initial));
@@ -94,9 +96,10 @@
 </script>
 
 <div class="split {dir}" class:dragging bind:this={container}>
-  <div class="pane a" style="flex-basis: {pct}%">
+  <div class="pane a" class:hidden={hide === 'a'} class:fill={hide === 'b'} style={hide ? '' : `flex-basis: ${pct}%`}>
     <slot name="a" />
   </div>
+  {#if !hide}
   <!-- svelte-ignore a11y-no-noninteractive-tabindex a11y-no-noninteractive-element-interactions -->
   <div
     class="handle"
@@ -117,7 +120,8 @@
   >
     <span class="grip"></span>
   </div>
-  <div class="pane b">
+  {/if}
+  <div class="pane b" class:hidden={hide === 'b'}>
     <slot name="b" />
   </div>
 </div>
@@ -145,6 +149,13 @@
   }
   .pane.b {
     flex: 1 1 0;
+  }
+  .pane.a.fill {
+    flex: 1 1 0;
+  }
+  /* Hidden, not unmounted: the editor, tutor history and runner keep their state. */
+  .pane.hidden {
+    display: none;
   }
   /* While dragging, stop the editor and text from swallowing pointer events. */
   .dragging .pane {
