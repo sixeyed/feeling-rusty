@@ -53,7 +53,12 @@ enum Cmd {
         #[arg(long)]
         no_open: bool,
         /// Open every level, including ones whose content isn't finished (for authors).
-        #[arg(long, env = "RUSTY_ALL_LEVELS")]
+        #[arg(
+            long,
+            env = "RUSTY_ALL_LEVELS",
+            action = clap::ArgAction::SetTrue,
+            value_parser = clap::builder::BoolishValueParser::new()
+        )]
         all_levels: bool,
         /// Model the tutor uses (a Claude Code model alias or full name).
         #[arg(long, env = "RUSTY_TUTOR_MODEL", default_value = "sonnet")]
@@ -134,7 +139,8 @@ async fn main() -> Result<()> {
             .and_then(|h| h.parse().ok())
             .unwrap_or(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST)),
         no_open: false,
-        all_levels: std::env::var("RUSTY_ALL_LEVELS").is_ok_and(|v| v == "true" || v == "1"),
+        all_levels: std::env::var("RUSTY_ALL_LEVELS")
+            .is_ok_and(|v| matches!(v.to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on")),
         tutor_model: std::env::var("RUSTY_TUTOR_MODEL").unwrap_or_else(|_| "sonnet".into()),
     }) {
         Cmd::List => {
