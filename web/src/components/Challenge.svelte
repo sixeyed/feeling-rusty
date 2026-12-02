@@ -7,6 +7,7 @@
   import type { AppState, ChallengeDetail, CheckResult } from '../lib/types';
   import EditorPanel from './EditorPanel.svelte';
   import Icon from './Icon.svelte';
+  import Mark from './Mark.svelte';
   import Markdown from './Markdown.svelte';
   import ProblemPanel from './ProblemPanel.svelte';
   import RunnerPanel from './RunnerPanel.svelte';
@@ -194,7 +195,7 @@
 <div class="shell">
   <header class="bar">
     <a class="btn ghost icon" href="#/" title="Back to the level map" aria-label="Back to the level map"><Icon name="arrow-left" /></a>
-    <a class="brand" href="#/" aria-label="Feeling Rusty? home"><span class="mark">R</span></a>
+    <a class="brand" href="#/" aria-label="Feeling Rusty? home"><Mark size={24} /></a>
     {#if detail}
       <span class="crumb">Level {detail.level}</span>
       <span class="sep" aria-hidden="true">/</span>
@@ -334,19 +335,6 @@
   }
   .brand {
     text-decoration: none;
-  }
-  .mark {
-    display: grid;
-    place-items: center;
-    width: 24px;
-    height: 24px;
-    border-radius: 6px;
-    background: var(--accent);
-    color: var(--on-accent);
-    font-family: var(--font-display);
-    font-weight: 700;
-    font-size: 15px;
-    line-height: 1;
   }
   .crumb {
     font-size: 12.5px;

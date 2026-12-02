@@ -5,6 +5,7 @@
   import { KIND_LABEL, STATUS_LABEL } from '../lib/format';
   import type { AppState, ChallengeSummary } from '../lib/types';
   import Icon from './Icon.svelte';
+  import Mark from './Mark.svelte';
   import StageDots from './StageDots.svelte';
   import ThemeToggle from './ThemeToggle.svelte';
 
@@ -56,7 +57,7 @@
 <div class="page">
   <header class="top">
     <a class="brand" href="#/" aria-label="Feeling Rusty? home">
-      <span class="mark">R</span>
+      <Mark size={28} />
       <span class="name">Feeling Rusty?</span>
     </a>
     <div class="top-right">
@@ -217,19 +218,6 @@
     gap: 10px;
     color: var(--text);
     text-decoration: none;
-  }
-  .mark {
-    display: grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    border-radius: 7px;
-    background: var(--accent);
-    color: var(--on-accent);
-    font-family: var(--font-display);
-    font-weight: 700;
-    font-size: 18px;
-    line-height: 1;
   }
   .name {
     font-family: var(--font-display);

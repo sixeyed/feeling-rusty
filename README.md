@@ -101,4 +101,4 @@ cargo run -- --content content verify # check all challenges
 
 ## Licence
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). The logo is drawn from [Victor Mono](https://rubjo.github.io/victor-mono/) Italic, which is under the SIL Open Font License.
