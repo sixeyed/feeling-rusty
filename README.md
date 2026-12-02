@@ -33,7 +33,7 @@ That installs the `rusty` command, which starts the app on http://127.0.0.1:7878
 No Rust install needed; the image has the toolchain, clippy, rustfmt and Claude Code in it, for amd64 and arm64:
 
 ```
-docker run -d -p 7878:7878 -v feeling-rusty:/data ghcr.io/sixeyed/feeling-rusty:0.1.1
+docker run -d -p 7878:7878 -v feeling-rusty:/data ghcr.io/sixeyed/feeling-rusty:0.1
 ```
 
 Then browse to http://localhost:7878. Your workspaces and progress are kept in the `feeling-rusty` volume, and you edit in the page's own editor.
@@ -41,10 +41,10 @@ Then browse to http://localhost:7878. Your workspaces and progress are kept in t
 For the tutor, the container needs a Claude Code token. Run `claude setup-token` on a machine where you're signed in, put the token in the `CLAUDE_CODE_OAUTH_TOKEN` environment variable, and pass it through:
 
 ```
-docker run -d -p 7878:7878 -v feeling-rusty:/data -e CLAUDE_CODE_OAUTH_TOKEN ghcr.io/sixeyed/feeling-rusty:0.1.1
+docker run -d -p 7878:7878 -v feeling-rusty:/data -e CLAUDE_CODE_OAUTH_TOKEN ghcr.io/sixeyed/feeling-rusty:0.1
 ```
 
-Each release is tagged with its version (`0.1.1`), its minor version (`0.1`, which moves to the newest patch) and `latest`; `edge` is the newest build of `main`. The Helm chart uses the release that matches its own version.
+`0.1` always points at the newest 0.1.x release, so you pick up fixes without changing the command. Each release also gets its own version tag (`X.Y.Z`) if you want to pin one, and `latest`; `edge` is the newest build of `main`. The Helm chart uses the release that matches its own version.
 
 ### Or on Kubernetes
 

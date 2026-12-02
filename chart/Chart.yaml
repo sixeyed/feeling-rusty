@@ -2,8 +2,8 @@ apiVersion: v2
 name: feeling-rusty
 description: Feeling Rusty? - a practice app that takes Rust learners from beginner to maintainer
 type: application
-version: 0.1.1
-appVersion: "0.1.1"
+version: 0.1.2
+appVersion: "0.1.2"
 home: https://github.com/sixeyed/feeling-rusty
 sources:
   - https://github.com/sixeyed/feeling-rusty
