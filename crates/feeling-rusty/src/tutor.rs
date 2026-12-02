@@ -20,15 +20,40 @@ pub enum TutorEvent {
     Error(String),
 }
 
-/// Is the `claude` CLI installed? Returns its version line.
+/// Is the `claude` CLI installed and signed in? Returns its version line.
 pub fn detect() -> Result<String, String> {
     match std::process::Command::new("claude").arg("--version").output() {
         Ok(out) if out.status.success() => {
+            signed_in()?;
             Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
         }
         Ok(_) => Err("The `claude` command is installed but didn't run cleanly. Try `claude --version` in a terminal.".into()),
         Err(_) => Err("Claude Code isn't installed. Install it from https://claude.com/claude-code, run `claude` once to sign in, then restart `rusty`.".into()),
     }
+}
+
+/// Fails only when Claude Code says plainly that it isn't signed in. A token in the
+/// environment, an older CLI without `auth status`, or output we can't read all
+/// count as signed in: better a tutor that errors on first use than one switched
+/// off by mistake.
+fn signed_in() -> Result<(), String> {
+    if ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"]
+        .iter()
+        .any(|v| std::env::var_os(v).is_some_and(|x| !x.is_empty()))
+    {
+        return Ok(());
+    }
+    let Ok(out) = std::process::Command::new("claude")
+        .args(["auth", "status"])
+        .output()
+    else {
+        return Ok(());
+    };
+    let status: Value = serde_json::from_slice(&out.stdout).unwrap_or(Value::Null);
+    if status["loggedIn"] == Value::Bool(false) {
+        return Err("Claude Code is installed but not signed in. Run `claude` once to sign in, or set CLAUDE_CODE_OAUTH_TOKEN to a token from `claude setup-token`, then restart `rusty`.".into());
+    }
+    Ok(())
 }
 
 const RULES: &str = r#"You are the tutor inside Feeling Rusty, a practice app that takes people from Rust beginner to open-source maintainer. The learner is working on one challenge, described below. Their code is the cargo project in your current directory.

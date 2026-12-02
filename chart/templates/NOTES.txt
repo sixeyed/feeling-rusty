@@ -1,0 +1,11 @@
+Feeling Rusty? is starting.
+{{- if .Values.ingress.enabled }}
+  Browse to http{{ if .Values.ingress.tlsSecretName }}s{{ end }}://{{ .Values.ingress.host }}
+{{- else }}
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ .Release.Name }} 7878:{{ .Values.service.port }}
+  then browse to http://localhost:7878
+{{- end }}
+{{- if not .Values.tutor.existingSecret }}
+
+The tutor is off: set tutor.existingSecret to a Secret holding a Claude Code token.
+{{- end }}

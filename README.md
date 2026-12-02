@@ -28,6 +28,39 @@ rusty
 
 That installs the `rusty` command, which starts the app on http://127.0.0.1:7878 and opens your browser. The challenges are built into the binary.
 
+### Or run it in a container
+
+No Rust install needed; the image has the toolchain, clippy, rustfmt and Claude Code in it, for amd64 and arm64:
+
+```
+docker run -d -p 7878:7878 -v feeling-rusty:/data ghcr.io/sixeyed/feeling-rusty:latest
+```
+
+Then browse to http://localhost:7878. Your workspaces and progress are kept in the `feeling-rusty` volume, and you edit in the page's own editor.
+
+For the tutor, the container needs a Claude Code token. Run `claude setup-token` on a machine where you're signed in, put the token in the `CLAUDE_CODE_OAUTH_TOKEN` environment variable, and pass it through:
+
+```
+docker run -d -p 7878:7878 -v feeling-rusty:/data -e CLAUDE_CODE_OAUTH_TOKEN ghcr.io/sixeyed/feeling-rusty:latest
+```
+
+Tags: `latest` and `X.Y.Z` are releases; `edge` is the newest build of `main`.
+
+### Or on Kubernetes
+
+The Helm chart in `chart/` runs the same image with a volume for workspaces and progress:
+
+```
+kubectl create namespace feeling-rusty
+kubectl -n feeling-rusty create secret generic claude-token \
+  --from-literal=CLAUDE_CODE_OAUTH_TOKEN="$CLAUDE_CODE_OAUTH_TOKEN"
+helm install rusty ./chart -n feeling-rusty --set tutor.existingSecret=claude-token
+```
+
+`chart/values.yaml` has the options: ingress, storage, resources. The app has no login of its own and runs learners' code through cargo, so put authentication in front of any ingress that others can reach.
+
+### Commands and options
+
 Your challenge workspaces live in `~/feeling-rusty/<challenge-id>/`. Progress is kept in your user data directory (on macOS, `~/Library/Application Support/feeling-rusty/`).
 
 | Command | What it does |
@@ -51,6 +84,7 @@ It coaches. It reads your files and the latest check results, explains errors in
 |---|---|
 | `crates/feeling-rusty/` | The engine: a Rust binary (axum, tokio) that serves the UI, watches your files, runs cargo, and drives the tutor |
 | `web/` | The UI (Svelte). `web/dist` is the built copy the binary embeds |
+| `Dockerfile`, `chart/` | The container image and a Helm chart for it; `.github/workflows/image.yml` builds and publishes the image |
 | `content/` | The challenges, one cargo project each, plus the level list and the topic plan with its reading links |
 | `docs/design.md` | The design: goals and the decisions behind it |
 | `docs/authoring.md` | How to write a challenge |

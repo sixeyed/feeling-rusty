@@ -1,0 +1,70 @@
+image:
+  repository: ghcr.io/sixeyed/feeling-rusty
+  # Defaults to the chart's appVersion.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+# The app keeps one set of progress for everyone who can reach it, and it runs
+# learners' code through cargo. Run one replica, and put access control in front
+# of it (see ingress.annotations) before exposing it beyond yourself.
+
+service:
+  type: ClusterIP
+  port: 80
+
+ingress:
+  enabled: false
+  className: ""
+  # e.g. TLS from cert-manager, or forward-auth from oauth2-proxy.
+  annotations: {}
+  host: feeling-rusty.local
+  # Secret holding the certificate for host; empty means no TLS block.
+  tlsSecretName: ""
+
+persistence:
+  # Workspaces, progress, and the shared cargo build cache. Without it they are
+  # lost whenever the pod is replaced.
+  enabled: true
+  # Use a claim you made yourself (e.g. bound to a local PersistentVolume).
+  existingClaim: ""
+  # Otherwise the chart makes one. "" uses the cluster's default StorageClass.
+  storageClass: ""
+  size: 10Gi
+
+tutor:
+  # Claude Code model alias or full model name.
+  model: sonnet
+  # The tutor needs a Claude Code token (from `claude setup-token`). Name a
+  # Secret you created, holding it under secretKey. Empty: the tutor is off.
+  existingSecret: ""
+  secretKey: CLAUDE_CODE_OAUTH_TOKEN
+
+# Open levels whose content isn't finished yet.
+allLevels: false
+
+# cargo builds are the heavy part: a cold build of a tokio challenge wants a
+# couple of cores and a gigabyte or two.
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    memory: 4Gi
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: ["ALL"]
+
+podAnnotations: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}
