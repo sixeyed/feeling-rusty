@@ -320,9 +320,11 @@
       </div>
     {:else}
       <div class="ws-row">
-        <button class="btn small" on:click={openInEditor} disabled={busy !== null || !detail.workspace}>
-          {#if busy === 'open'}<span class="spinner"></span>{:else}<Icon name="external" size={13} />{/if} Open in VS Code
-        </button>
+        {#if detail.can_open_editor}
+          <button class="btn small" on:click={openInEditor} disabled={busy !== null || !detail.workspace}>
+            {#if busy === 'open'}<span class="spinner"></span>{:else}<Icon name="external" size={13} />{/if} Open in VS Code
+          </button>
+        {/if}
         <span class="panel-spacer"></span>
         <button class="btn ghost small" on:click={() => (confirmReset = true)}><Icon name="reset" size={12} /> Reset challenge</button>
       </div>

@@ -226,12 +226,8 @@ async fn run(
         req.message.trim()
     ));
 
-    let (session_flag, session_id, resuming) = match &progress.tutor_session {
-        Some(sid) => ("--resume", sid.clone(), true),
-        None => ("--session-id", uuid::Uuid::new_v4().to_string(), false),
-    };
+    let earlier = progress.tutor_messages.clone();
     app.progress.lock().unwrap().update(id, |p| {
-        p.tutor_session = Some(session_id.clone());
         p.tutor_messages.push(TutorMessage {
             role: "user".into(),
             kind: req.kind.clone(),
@@ -239,6 +235,82 @@ async fn run(
         });
     });
 
+    // Resume the saved Claude session. If it can't be resumed (its files are gone,
+    // say after the app moved machines or a container restarted) and nothing has
+    // been streamed yet, start a fresh session once, carrying the recent
+    // conversation over so the learner doesn't notice.
+    let mut session = progress.tutor_session.clone();
+    loop {
+        let (flag, session_id, resuming) = match &session {
+            Some(sid) => ("--resume", sid.clone(), true),
+            None => ("--session-id", uuid::Uuid::new_v4().to_string(), false),
+        };
+        let full_prompt = if resuming || earlier.is_empty() {
+            prompt.clone()
+        } else {
+            format!("{}{prompt}", transcript_block(&earlier))
+        };
+        let attempt =
+            call_claude(app, id, &ws, challenge, &full_prompt, flag, &session_id, tx).await;
+        match attempt {
+            Ok(text) => {
+                app.progress
+                    .lock()
+                    .unwrap()
+                    .update(id, |p| p.tutor_session = Some(session_id));
+                return Ok(text);
+            }
+            Err(failure) if resuming && !failure.streamed => {
+                session = None;
+            }
+            Err(failure) => {
+                app.progress
+                    .lock()
+                    .unwrap()
+                    .update(id, |p| p.tutor_session = None);
+                return Err(failure.message);
+            }
+        }
+    }
+}
+
+/// The recent conversation, for a session that has to start again without its history.
+fn transcript_block(messages: &[TutorMessage]) -> String {
+    let recent = &messages[messages.len().saturating_sub(10)..];
+    let mut s = String::from(
+        "<previous-conversation>\nThe earlier conversation on this challenge, for context. Carry on from it.\n",
+    );
+    for m in recent {
+        let who = if m.role == "assistant" {
+            "Tutor"
+        } else {
+            "Learner"
+        };
+        s.push_str(&format!("{who}: {}\n\n", truncate(&m.text, 1500)));
+    }
+    s.push_str("</previous-conversation>\n");
+    s
+}
+
+struct Failure {
+    message: String,
+    /// Some of the reply already reached the learner, so it can't be quietly retried.
+    streamed: bool,
+}
+
+/// Run one `claude -p` call and stream its reply to `tx`.
+#[allow(clippy::too_many_arguments)]
+async fn call_claude(
+    app: &Arc<App>,
+    id: &str,
+    ws: &std::path::Path,
+    challenge: &Challenge,
+    prompt: &str,
+    session_flag: &str,
+    session_id: &str,
+    tx: &mpsc::Sender<TutorEvent>,
+) -> Result<String, Failure> {
+    let fail = |message: String, streamed: bool| Failure { message, streamed };
     let mut child = Command::new("claude")
         .args([
             "-p",
@@ -255,21 +327,24 @@ async fn run(
             "--system-prompt",
             &system_prompt(challenge),
             session_flag,
-            &session_id,
+            session_id,
         ])
-        .current_dir(&ws)
+        .current_dir(ws)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true)
         .spawn()
-        .map_err(|e| format!("could not start Claude Code: {e}"))?;
+        .map_err(|e| fail(format!("could not start Claude Code: {e}"), false))?;
 
     if let Some(mut stdin) = child.stdin.take() {
         let _ = stdin.write_all(prompt.as_bytes()).await;
         let _ = stdin.shutdown().await;
     }
-    let stdout = child.stdout.take().ok_or("no output from Claude Code")?;
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| fail("no output from Claude Code".into(), false))?;
     let mut stderr = child.stderr.take();
     let mut lines = BufReader::new(stdout).lines();
     let mut text = String::new();
@@ -297,7 +372,7 @@ async fn run(
                             if tx.send(TutorEvent::Delta(chunk.to_string())).await.is_err() {
                                 // The page went away; stop the subprocess.
                                 let _ = child.kill().await;
-                                return Err("cancelled".into());
+                                return Err(fail("cancelled".into(), true));
                             }
                         }
                     }
@@ -354,24 +429,8 @@ async fn run(
             truncate(err.trim(), 600)
         });
     }
-    if let Some(message) = failure {
-        if resuming {
-            // The saved session may be gone; start a fresh one next time.
-            app.progress
-                .lock()
-                .unwrap()
-                .update(id, |p| p.tutor_session = None);
-            return Err(format!(
-                "{message}\n\nThe conversation was restarted. Please ask again."
-            ));
-        }
-        if !resuming && text.trim().is_empty() {
-            app.progress
-                .lock()
-                .unwrap()
-                .update(id, |p| p.tutor_session = None);
-        }
-        return Err(message);
+    match failure {
+        Some(message) => Err(fail(message, !text.trim().is_empty())),
+        None => Ok(text.trim().to_string()),
     }
-    Ok(text.trim().to_string())
 }

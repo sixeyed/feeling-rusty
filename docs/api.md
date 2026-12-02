@@ -45,6 +45,7 @@ interface Stage {
 
 interface ChallengeDetail extends ChallengeSummary {
   prerequisites: string[];  // challenge ids, advisory only
+  can_open_editor: boolean;  // the server has VS Code's `code` command on its PATH
   library: { id: string; title: string; links: { title: string; url: string }[] }[];  // further reading per topic; topics without links are left out
   intro: string;            // markdown shown above the stages
   started: boolean;
@@ -82,6 +83,7 @@ interface TutorMessage { role: "user" | "assistant"; kind: "chat" | "explain" | 
 
 | Method | Path | Body | Returns | Notes |
 |---|---|---|---|---|
+| GET | `/healthz` | | `ok` | For container probes. |
 | GET | `/state` | | `AppState` | |
 | GET | `/challenges/{id}` | | `ChallengeDetail` | |
 | POST | `/challenges/{id}/start` | | `ChallengeDetail` | Creates the workspace from the starter. Idempotent. Kicks off a first check. |

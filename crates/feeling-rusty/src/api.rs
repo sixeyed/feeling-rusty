@@ -54,6 +54,7 @@ type ApiResult<T> = Result<T, ApiError>;
 
 pub fn router(app: Shared) -> Router {
     let api = Router::new()
+        .route("/healthz", get(|| async { "ok" }))
         .route("/state", get(get_state))
         .route("/challenges/{id}", get(get_challenge))
         .route("/challenges/{id}/start", post(start))
@@ -93,6 +94,18 @@ fn find<'a>(app: &'a App, id: &str) -> ApiResult<&'a Challenge> {
         ));
     }
     Ok(c)
+}
+
+/// Whether "Open in VS Code" can work: the `code` command is on this machine's PATH.
+/// It isn't in a container, so the button is hidden there.
+fn editor_on_path() -> bool {
+    std::env::var_os("PATH").is_some_and(|paths| {
+        std::env::split_paths(&paths).any(|dir| {
+            dir.join("code").is_file()
+                || dir.join("code.cmd").is_file()
+                || dir.join("code.exe").is_file()
+        })
+    })
 }
 
 /// Further reading for the challenge's topics, in the order the challenge lists them.
@@ -162,6 +175,7 @@ fn detail(app: &App, c: &Challenge) -> Value {
     let extra = json!({
         "prerequisites": c.prerequisites,
         "library": library(app, c),
+        "can_open_editor": editor_on_path(),
         "intro": c.intro,
         "started": started,
         "workspace": started.then(|| ws.display().to_string()),

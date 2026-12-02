@@ -65,6 +65,8 @@ export interface LibraryTopic {
 export interface ChallengeDetail extends ChallengeSummary {
   prerequisites: string[];
   library: LibraryTopic[];
+  /** False when the server has no `code` command, e.g. in a container. */
+  can_open_editor: boolean;
   intro: string;
   started: boolean;
   workspace: string | null;
