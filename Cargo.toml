@@ -1,0 +1,7 @@
+[workspace]
+resolver = "2"
+members = ["crates/feeling-rusty"]
+exclude = ["content"]
+
+[profile.release]
+strip = true

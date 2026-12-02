@@ -1,0 +1,22 @@
+{
+  "items": [
+    {
+      "sku": "bolt-m8",
+      "name": "Bolt",
+      "quantity": 40,
+      "unit_price_pence": 12
+    },
+    {
+      "sku": "nut-m8",
+      "name": "Nut",
+      "quantity": 200,
+      "unit_price_pence": 5
+    },
+    {
+      "sku": "washer-m8",
+      "name": "Washer",
+      "quantity": 0,
+      "unit_price_pence": 2
+    }
+  ]
+}

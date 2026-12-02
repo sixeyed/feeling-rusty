@@ -1,0 +1,29 @@
+id = "l2-shared-tab"
+title = "Shared tab"
+level = 2
+order = 40
+kind = "fix-bug"
+summary = "Track down the clones that make a group's bar tab update a copy instead of the real thing."
+estimate_minutes = 45
+topics = ["copy-vs-clone", "mutable-references", "borrowing", "moves", "references-in-functions"]
+prerequisites = ["l2-library-loans"]
+
+[[stage]]
+id = "core"
+title = "The tab that never changes"
+
+[[stage]]
+id = "stretch1"
+title = "Orders that go nowhere"
+
+[[stage]]
+id = "stretch2"
+title = "Paying into thin air"
+
+[[stage]]
+id = "stretch3"
+title = "Closing time"
+checks = [
+  { kind = "test" },
+  { kind = "clippy" },
+]

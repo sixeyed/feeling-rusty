@@ -1,0 +1,29 @@
+id = "l2-library-loans"
+title = "Library loans"
+level = 2
+order = 20
+kind = "fix-compile"
+summary = "Get a small lending desk past the borrow checker by borrowing instead of taking."
+estimate_minutes = 45
+topics = ["ownership", "moves", "borrowing", "mutable-references", "string-vs-str", "dangling-references", "copy-vs-clone"]
+prerequisites = []
+
+[[stage]]
+id = "core"
+title = "Borrow the shelf, don't take it"
+
+[[stage]]
+id = "stretch1"
+title = "One writer or many readers"
+
+[[stage]]
+id = "stretch2"
+title = "References that outlive their owner"
+
+[[stage]]
+id = "stretch3"
+title = "Copy or clone?"
+checks = [
+  { kind = "test" },
+  { kind = "clippy" },
+]

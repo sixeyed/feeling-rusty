@@ -1,0 +1,123 @@
+# Engine HTTP API
+
+The `rusty` binary serves the web UI and this JSON API on `http://127.0.0.1:7878`. All paths below are under `/api`. Errors are `{ "error": "message" }` with a 4xx/5xx status.
+
+## Types
+
+```ts
+type Status = "new" | "started" | "passed" | "mastered";
+type Kind = "write" | "fix-compile" | "fix-bug" | "refactor" | "extend" | "issue" | "capstone";
+
+interface ChallengeSummary {
+  id: string;               // e.g. "l1-parking-meter"
+  title: string;
+  level: number;            // 1..9
+  kind: Kind;
+  summary: string;          // one line
+  estimate_minutes: number;
+  topics: string[];
+  status: Status;           // passed = core done; mastered = every stage done
+  stages_total: number;
+  stages_done: number;      // passed or revealed
+}
+
+interface Level { level: number; title: string; description: string; available: boolean; challenges: ChallengeSummary[]; }
+
+interface AppState {
+  levels: Level[];
+  suggested: string | null;                        // challenge id to do next
+  tutor: { available: boolean; reason: string | null };  // reason set when unavailable
+  cargo: { available: boolean; version: string | null };
+  workspace_root: string;                          // e.g. /Users/x/feeling-rusty
+}
+
+type StageState = "locked" | "active" | "passed" | "revealed";   // revealed = learner gave up on it
+
+interface Stage {
+  id: string;               // "core", "stretch1", "stretch2", "stretch3"
+  title: string;
+  state: StageState;
+  brief: string | null;     // markdown; null while locked
+  hints_total: number;
+  hints: string[];          // markdown, only the ones revealed so far, in order
+  walkthrough: string | null; // markdown; set once passed or revealed
+}
+
+interface ChallengeDetail extends ChallengeSummary {
+  prerequisites: string[];  // challenge ids, advisory only
+  library: { id: string; title: string; links: { title: string; url: string }[] }[];  // further reading per topic; topics without links are left out
+  intro: string;            // markdown shown above the stages
+  started: boolean;
+  workspace: string | null; // absolute path once started
+  stages: Stage[];
+  solution: { path: string; content: string }[] | null; // set when every stage is passed or revealed
+  check: CheckResult | null;  // latest check
+  elapsed_seconds: number;    // time with the challenge page open, informational
+}
+
+type CheckStatus = "running" | "passed" | "failed" | "build-error";
+
+interface TestResult { name: string; status: "passed" | "failed" | "ignored" | "not-run"; output: string | null; }
+
+interface CheckItem {
+  kind: "test" | "clippy" | "fmt" | "doctest" | "regression" | "answer";
+  title: string;            // human label, e.g. "Tests", "Clippy", "Regression test fails on the buggy code"
+  status: "passed" | "failed" | "build-error";
+  tests: TestResult[];      // empty for non-test checks
+  output: string;           // raw compiler / tool output, plain text, may be long
+}
+
+interface CheckResult {
+  seq: number;              // increases with every run
+  status: CheckStatus;      // overall, for the unlocked stages
+  started_at: string;       // RFC 3339
+  duration_ms: number | null; // null while running
+  stages: { stage: string; status: "passed" | "failed" | "build-error"; items: CheckItem[] }[]; // unlocked stages only
+}
+
+interface TutorMessage { role: "user" | "assistant"; kind: "chat" | "explain" | "review"; text: string; }
+```
+
+## Endpoints
+
+| Method | Path | Body | Returns | Notes |
+|---|---|---|---|---|
+| GET | `/state` | | `AppState` | |
+| GET | `/challenges/{id}` | | `ChallengeDetail` | |
+| POST | `/challenges/{id}/start` | | `ChallengeDetail` | Creates the workspace from the starter. Idempotent. Kicks off a first check. |
+| POST | `/challenges/{id}/reset` | | `ChallengeDetail` | Deletes workspace and progress for this challenge, then starts it again. |
+| POST | `/challenges/{id}/check` | | `202` | Run checks now. Results arrive on the event stream. |
+| POST | `/challenges/{id}/hint` | `{ "stage": "core" }` | `ChallengeDetail` | Reveals that stage's next hint. |
+| POST | `/challenges/{id}/give-up` | `{ "stage": "core" }` | `ChallengeDetail` | Marks stage revealed, unlocks the next. |
+| POST | `/challenges/{id}/open` | | `204` | Opens the workspace in VS Code (`code <path>`). 409 if `code` isn't on the PATH. |
+| POST | `/challenges/{id}/heartbeat` | `{ "seconds": 15 }` | `204` | UI sends this while the challenge page is visible; adds to `elapsed_seconds`. |
+| GET | `/challenges/{id}/files` | | `{ "files": string[] }` | Relative paths in the workspace, sorted. Excludes `target/`, `.git/`, `Cargo.lock`. |
+| GET | `/challenges/{id}/file?path=src/lib.rs` | | `{ "path": string, "content": string }` | |
+| PUT | `/challenges/{id}/file?path=src/lib.rs` | `{ "content": string }` | `204` | Saving triggers a check, same as an external edit. |
+| GET | `/challenges/{id}/events` | | SSE | See below. |
+| GET | `/challenges/{id}/tutor` | | `{ "messages": TutorMessage[] }` | Conversation so far. |
+| POST | `/challenges/{id}/tutor` | `{ "message": string, "kind": "chat" \| "explain" \| "review", "attachment": string \| null }` | SSE | See below. `attachment` is e.g. the failing test's output for `explain`. |
+| DELETE | `/challenges/{id}/tutor` | | `204` | Forget the conversation. |
+
+### Event stream: `GET /challenges/{id}/events`
+
+Server-sent events, kept open while the challenge page is open.
+
+| event | data | meaning |
+|---|---|---|
+| `check` | `CheckResult` | Sent when a check starts (`status: "running"`, stages empty) and when it finishes. |
+| `files` | `{ "paths": string[] }` | Files changed on disk (by any editor, including the in-app one). The UI should reload open, non-dirty buffers and refresh the file list. |
+| `progress` | `{}` | A stage changed state (passed, unlocked, revealed). Re-fetch `ChallengeDetail`. |
+
+### Tutor stream: `POST /challenges/{id}/tutor`
+
+The response body is an SSE stream for this one reply (read it with `fetch` and a stream reader; `EventSource` can't POST).
+
+| event | data | meaning |
+|---|---|---|
+| `delta` | `{ "text": string }` | Next chunk of the reply (markdown). |
+| `tool` | `{ "name": string, "detail": string }` | The tutor is reading a file, e.g. `Read` / `src/lib.rs`. Show as a small status line. |
+| `done` | `{ "text": string }` | Full reply. Stream ends. |
+| `error` | `{ "message": string }` | Something failed. Stream ends. |
+
+Returns 409 `{ "error": ... }` if the tutor is unavailable or a reply is already in flight for this challenge.

@@ -1,0 +1,32 @@
+id = "l9-issue-quoted-fields"
+title = "Issue #87: quoted fields"
+level = 9
+kind = "issue"
+summary = "Pick up a real-looking bug report against a small CSV library: track down a position-dependent parsing failure, pin it with a regression test, fix its neighbour and finish the pull request like a maintainer."
+estimate_minutes = 60
+topics = ["debugging", "reading-code", "bug-reports", "regression-tests", "state-machines", "buffered-io", "changelog", "clippy", "rustfmt", "contributing-guides", "minimal-repro"]
+prerequisites = ["l7-inventory-cli"]
+
+[[stage]]
+id = "core"
+title = "Find it and fix it"
+
+[[stage]]
+id = "stretch1"
+title = "Pin it with a regression test"
+checks = [
+  { kind = "test" },
+  { kind = "regression", test = "regression" },
+]
+
+[[stage]]
+id = "stretch2"
+title = "The follow-up comment"
+
+[[stage]]
+id = "stretch3"
+title = "Finish like a maintainer"
+checks = [
+  { kind = "test" },
+  { kind = "clippy" },
+]

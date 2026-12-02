@@ -1,0 +1,405 @@
+//! Loading challenges from a content directory.
+
+use anyhow::{Context, Result, bail};
+use regex::Regex;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Kind {
+    Write,
+    FixCompile,
+    FixBug,
+    Refactor,
+    Extend,
+    Issue,
+    Capstone,
+}
+
+/// One check a stage must pass.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum CheckSpec {
+    /// `cargo test --test <stage id>`
+    Test,
+    /// `cargo clippy --all-targets -- -D warnings`
+    Clippy,
+    /// `cargo fmt --check`
+    Fmt,
+    /// `cargo test --doc`: the doc tests must pass, and there must be at least one.
+    Doctest,
+    /// The learner's `tests/<test>.rs` must fail on the pristine starter and pass on their code.
+    Regression { test: String },
+    /// A file in the workspace must contain the expected answer.
+    Answer { file: String, expect: String },
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct StageToml {
+    id: String,
+    title: String,
+    #[serde(default)]
+    checks: Option<Vec<CheckSpec>>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct ChallengeToml {
+    id: String,
+    title: String,
+    level: u32,
+    kind: Kind,
+    summary: String,
+    estimate_minutes: u32,
+    #[serde(default)]
+    topics: Vec<String>,
+    #[serde(default)]
+    prerequisites: Vec<String>,
+    #[serde(default)]
+    order: Option<u32>,
+    #[serde(default, rename = "stage")]
+    stages: Vec<StageToml>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Stage {
+    pub id: String,
+    pub title: String,
+    pub checks: Vec<CheckSpec>,
+    pub brief: String,
+    pub hints: Vec<String>,
+    pub walkthrough: String,
+    /// Test names found in `starter/tests/<id>.rs`, so the UI can list them before a build works.
+    pub test_names: Vec<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Challenge {
+    pub id: String,
+    pub title: String,
+    pub level: u32,
+    pub kind: Kind,
+    pub summary: String,
+    pub estimate_minutes: u32,
+    pub topics: Vec<String>,
+    pub prerequisites: Vec<String>,
+    pub order: u32,
+    pub intro: String,
+    pub stages: Vec<Stage>,
+    pub dir: PathBuf,
+}
+
+impl Challenge {
+    pub fn starter_dir(&self) -> PathBuf {
+        self.dir.join("starter")
+    }
+    pub fn solution_dir(&self) -> PathBuf {
+        self.dir.join("solution")
+    }
+    pub fn stage(&self, id: &str) -> Option<&Stage> {
+        self.stages.iter().find(|s| s.id == id)
+    }
+    pub fn stage_index(&self, id: &str) -> Option<usize> {
+        self.stages.iter().position(|s| s.id == id)
+    }
+    /// Is this path (relative to the starter) the test file of one of the stages?
+    pub fn stage_of_test_file(&self, rel: &Path) -> Option<&Stage> {
+        let mut parts = rel.components();
+        let first = parts.next()?.as_os_str().to_str()?;
+        let second = parts.next()?.as_os_str().to_str()?;
+        if first != "tests" || parts.next().is_some() {
+            return None;
+        }
+        let stem = second.strip_suffix(".rs")?;
+        self.stage(stem)
+    }
+    /// Text files of the reference solution, relative path + content.
+    pub fn solution_files(&self) -> Vec<(String, String)> {
+        read_text_tree(&self.solution_dir())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct LevelInfo {
+    pub level: u32,
+    pub title: String,
+    pub description: String,
+    /// The level's content is finished. Levels that aren't ready are shown greyed out
+    /// and can't be opened unless the app runs with `--all-levels`.
+    #[serde(default)]
+    pub ready: bool,
+}
+
+#[derive(Debug, Deserialize)]
+struct LevelsToml {
+    #[serde(default)]
+    level: Vec<LevelInfo>,
+}
+
+#[derive(Debug, Deserialize)]
+struct TopicsToml {
+    #[serde(default)]
+    topic: Vec<Topic>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Topic {
+    pub id: String,
+    pub level: u32,
+    /// Readable name, shown in the challenge's Library section.
+    #[serde(default)]
+    pub title: Option<String>,
+    /// Further reading for the topic.
+    #[serde(default)]
+    pub links: Vec<Link>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct Link {
+    pub title: String,
+    pub url: String,
+}
+
+#[derive(Debug)]
+pub struct Content {
+    pub levels: Vec<LevelInfo>,
+    pub challenges: Vec<Challenge>,
+    pub topics: Vec<Topic>,
+    /// Problems found while loading; `verify` reports them, `serve` logs them.
+    pub load_errors: Vec<String>,
+}
+
+impl Content {
+    pub fn load(root: &Path) -> Result<Content> {
+        let mut challenges = Vec::new();
+        let mut load_errors = Vec::new();
+        for entry in walkdir::WalkDir::new(root)
+            .min_depth(1)
+            .max_depth(3)
+            .sort_by_file_name()
+        {
+            let entry = entry?;
+            if entry.file_name() == "challenge.toml" {
+                let dir = entry.path().parent().unwrap().to_path_buf();
+                match load_challenge(&dir) {
+                    Ok(c) => challenges.push(c),
+                    Err(e) => load_errors.push(format!("{}: {e:#}", dir.display())),
+                }
+            }
+        }
+        challenges.sort_by(|a, b| (a.level, a.order, &a.id).cmp(&(b.level, b.order, &b.id)));
+        let mut seen = BTreeMap::new();
+        for c in &challenges {
+            if let Some(prev) = seen.insert(c.id.clone(), c.dir.clone()) {
+                load_errors.push(format!(
+                    "duplicate challenge id {} in {} and {}",
+                    c.id,
+                    prev.display(),
+                    c.dir.display()
+                ));
+            }
+        }
+        let levels = match std::fs::read_to_string(root.join("levels.toml")) {
+            Ok(text) => {
+                toml::from_str::<LevelsToml>(&text)
+                    .context("levels.toml")?
+                    .level
+            }
+            Err(_) => Vec::new(),
+        };
+        let topics = match std::fs::read_to_string(root.join("coverage/topics.toml")) {
+            Ok(text) => {
+                toml::from_str::<TopicsToml>(&text)
+                    .context("coverage/topics.toml")?
+                    .topic
+            }
+            Err(_) => Vec::new(),
+        };
+        Ok(Content {
+            levels,
+            challenges,
+            topics,
+            load_errors,
+        })
+    }
+
+    pub fn get(&self, id: &str) -> Option<&Challenge> {
+        self.challenges.iter().find(|c| c.id == id)
+    }
+
+    pub fn level_info(&self, level: u32) -> LevelInfo {
+        self.levels
+            .iter()
+            .find(|l| l.level == level)
+            .cloned()
+            .unwrap_or(LevelInfo {
+                level,
+                title: format!("Level {level}"),
+                description: String::new(),
+                ready: false,
+            })
+    }
+}
+
+fn load_challenge(dir: &Path) -> Result<Challenge> {
+    let text = std::fs::read_to_string(dir.join("challenge.toml")).context("challenge.toml")?;
+    let meta: ChallengeToml = toml::from_str(&text).context("challenge.toml")?;
+    if meta.stages.is_empty() && meta.kind != Kind::Capstone {
+        bail!("no stages");
+    }
+    let brief = split_stages(&read_or_empty(&dir.join("brief.md")));
+    let hints = split_stages(&read_or_empty(&dir.join("hints.md")));
+    let walkthrough = split_stages(&read_or_empty(&dir.join("walkthrough.md")));
+    let mut stages = Vec::new();
+    for s in &meta.stages {
+        let test_file = dir.join("starter/tests").join(format!("{}.rs", s.id));
+        let hint_text = hints.stages.get(&s.id).cloned().unwrap_or_default();
+        stages.push(Stage {
+            id: s.id.clone(),
+            title: s.title.clone(),
+            checks: s.checks.clone().unwrap_or_else(|| vec![CheckSpec::Test]),
+            brief: brief.stages.get(&s.id).cloned().unwrap_or_default(),
+            hints: split_hints(&hint_text),
+            walkthrough: walkthrough.stages.get(&s.id).cloned().unwrap_or_default(),
+            test_names: test_names_in(&read_or_empty(&test_file)),
+        });
+    }
+    Ok(Challenge {
+        id: meta.id,
+        title: meta.title,
+        level: meta.level,
+        kind: meta.kind,
+        summary: meta.summary,
+        estimate_minutes: meta.estimate_minutes,
+        topics: meta.topics,
+        prerequisites: meta.prerequisites,
+        order: meta.order.unwrap_or(100),
+        intro: brief.intro,
+        stages,
+        dir: dir.to_path_buf(),
+    })
+}
+
+fn read_or_empty(path: &Path) -> String {
+    std::fs::read_to_string(path).unwrap_or_default()
+}
+
+struct Staged {
+    intro: String,
+    stages: BTreeMap<String, String>,
+}
+
+/// Split a markdown file on `<!-- stage: id -->` marker lines.
+fn split_stages(text: &str) -> Staged {
+    let marker = Regex::new(r"^\s*<!--\s*stage:\s*([A-Za-z0-9_-]+)\s*-->\s*$").unwrap();
+    let mut intro = String::new();
+    let mut stages: BTreeMap<String, String> = BTreeMap::new();
+    let mut current: Option<String> = None;
+    for line in text.lines() {
+        if let Some(c) = marker.captures(line) {
+            current = Some(c[1].to_string());
+            stages.entry(c[1].to_string()).or_default();
+            continue;
+        }
+        let target = match &current {
+            Some(id) => stages.get_mut(id).unwrap(),
+            None => &mut intro,
+        };
+        target.push_str(line);
+        target.push('\n');
+    }
+    for v in stages.values_mut() {
+        *v = v.trim().to_string();
+    }
+    Staged {
+        intro: intro.trim().to_string(),
+        stages,
+    }
+}
+
+/// Hints within a stage are separated by a line containing only `---`.
+fn split_hints(text: &str) -> Vec<String> {
+    let mut hints = vec![String::new()];
+    let mut in_code = false;
+    for line in text.lines() {
+        if line.trim_start().starts_with("```") {
+            in_code = !in_code;
+        }
+        if !in_code && line.trim() == "---" {
+            hints.push(String::new());
+            continue;
+        }
+        let last = hints.last_mut().unwrap();
+        last.push_str(line);
+        last.push('\n');
+    }
+    hints
+        .into_iter()
+        .map(|h| h.trim().to_string())
+        .filter(|h| !h.is_empty())
+        .collect()
+}
+
+/// Names of `#[test]` functions in a test file (best effort, textual).
+pub fn test_names_in(source: &str) -> Vec<String> {
+    let re = Regex::new(
+        r"#\[(?:\w+::)*test(?:\([^\]]*\))?\]\s*(?:#\[[^\]]*\]\s*)*(?:pub\s+)?(?:async\s+)?fn\s+([A-Za-z0-9_]+)",
+    )
+    .unwrap();
+    re.captures_iter(source).map(|c| c[1].to_string()).collect()
+}
+
+/// All UTF-8 files under a directory as (relative path, content), sorted.
+pub fn read_text_tree(dir: &Path) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for entry in walkdir::WalkDir::new(dir)
+        .sort_by_file_name()
+        .into_iter()
+        .filter_map(|e| e.ok())
+    {
+        if !entry.file_type().is_file() {
+            continue;
+        }
+        let rel = entry.path().strip_prefix(dir).unwrap();
+        if rel.components().any(|c| {
+            matches!(
+                c.as_os_str().to_str(),
+                Some("target" | ".git" | "Cargo.lock" | ".DS_Store")
+            )
+        }) {
+            continue;
+        }
+        if let Ok(text) = std::fs::read_to_string(entry.path()) {
+            out.push((rel.to_string_lossy().replace('\\', "/"), text));
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn splits_stage_markers_and_intro() {
+        let s =
+            split_stages("Intro\n\n<!-- stage: core -->\nDo it\n<!-- stage: stretch1 -->\nMore\n");
+        assert_eq!(s.intro, "Intro");
+        assert_eq!(s.stages["core"], "Do it");
+        assert_eq!(s.stages["stretch1"], "More");
+    }
+
+    #[test]
+    fn splits_hints_but_not_inside_code() {
+        let h = split_hints("one\n---\ntwo\n```\n---\n```\n---\nthree");
+        assert_eq!(h.len(), 3);
+        assert!(h[1].contains("---"));
+    }
+
+    #[test]
+    fn finds_test_names() {
+        let src = "#[test]\nfn a_b() {}\n#[tokio::test(start_paused = true)]\nasync fn c() {}\n#[test]\n#[should_panic]\nfn d() {}";
+        assert_eq!(test_names_in(src), vec!["a_b", "c", "d"]);
+    }
+}

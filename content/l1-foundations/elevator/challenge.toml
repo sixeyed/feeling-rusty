@@ -1,0 +1,25 @@
+id = "l1-elevator"
+title = "Elevator"
+level = 1
+order = 40
+kind = "write"
+summary = "Steer a lift between floors with if, match, loops and breaks that carry values."
+estimate_minutes = 40
+topics = ["if-expressions", "match", "ranges", "match-guards", "loops", "break-with-value", "loop-labels"]
+prerequisites = []
+
+[[stage]]
+id = "core"
+title = "Which way, which label, how long"
+
+[[stage]]
+id = "stretch1"
+title = "Floor by floor"
+
+[[stage]]
+id = "stretch2"
+title = "Find the next stop"
+
+[[stage]]
+id = "stretch3"
+title = "A full sweep"

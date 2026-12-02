@@ -1,0 +1,25 @@
+id = "l1-scoreboard"
+title = "Scoreboard"
+level = 1
+order = 50
+kind = "write"
+summary = "Keep score on game night with arrays, slices, vectors and tuples, without indexing off the end."
+estimate_minutes = 45
+topics = ["arrays", "slices", "vec", "tuples", "destructuring", "indexing", "option-basics", "sorting"]
+prerequisites = []
+
+[[stage]]
+id = "core"
+title = "Five rounds in an array"
+
+[[stage]]
+id = "stretch1"
+title = "Lists that grow"
+
+[[stage]]
+id = "stretch2"
+title = "Rounds that might not exist"
+
+[[stage]]
+id = "stretch3"
+title = "Names on the board"

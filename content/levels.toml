@@ -1,0 +1,46 @@
+[[level]]
+level = 1
+ready = true
+title = "Foundations"
+description = "Numbers, text, variables, control flow and the basic collections. Enough Rust to write small programs and read compiler errors without flinching."
+
+[[level]]
+level = 2
+ready = true
+title = "Ownership and borrowing"
+description = "The idea that makes Rust different: who owns a value, who may borrow it, and why the compiler cares."
+
+[[level]]
+level = 3
+title = "Your own types"
+description = "Structs, enums and pattern matching, with Option and Result for everything that might be missing or might fail."
+
+[[level]]
+level = 4
+title = "Traits, iterators and closures"
+description = "Shared behaviour across types, and the iterator chains that idiomatic Rust is written in."
+
+[[level]]
+level = 5
+title = "Lifetimes and smart pointers"
+description = "Borrowing that outlives a function call, and the pointer types for when one owner isn't enough."
+
+[[level]]
+level = 6
+title = "Concurrency"
+description = "Threads, shared state and channels, with the compiler checking your work."
+
+[[level]]
+level = 7
+title = "Working in the ecosystem"
+description = "Modules, cargo, testing and the crates everyone uses. Finding your way around code you didn't write."
+
+[[level]]
+level = 8
+title = "Advanced Rust"
+description = "Async, macros, unsafe and the sharper corners of the type system."
+
+[[level]]
+level = 9
+title = "Maintainer track"
+description = "Real issues in realistic repositories: reproduce, investigate, fix, test, and finish the way a maintainer would."

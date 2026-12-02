@@ -1,0 +1,248 @@
+//! Feeling Rusty?: a local practice app for learning Rust on the real toolchain.
+
+mod api;
+mod app;
+mod checks;
+mod content;
+mod progress;
+mod tutor;
+mod verify;
+mod workspace;
+
+use anyhow::{Context, Result};
+use app::{App, Config, ToolInfo};
+use clap::{Parser, Subcommand};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+#[derive(rust_embed::RustEmbed)]
+#[folder = "$CARGO_MANIFEST_DIR/../../content"]
+struct EmbeddedContent;
+
+#[derive(Parser)]
+#[command(
+    name = "rusty",
+    version,
+    about = "Practise Rust, one challenge at a time."
+)]
+struct Cli {
+    /// Load challenges from this directory instead of the built-in set (for authors).
+    #[arg(long, global = true, env = "RUSTY_CONTENT")]
+    content: Option<PathBuf>,
+    /// Where your challenge workspaces live.
+    #[arg(long, global = true, env = "RUSTY_HOME")]
+    home: Option<PathBuf>,
+    /// Where progress and build caches are kept.
+    #[arg(long, global = true, env = "RUSTY_DATA")]
+    data: Option<PathBuf>,
+    #[command(subcommand)]
+    command: Option<Cmd>,
+}
+
+#[derive(Subcommand)]
+enum Cmd {
+    /// Start the app and open it in your browser (the default).
+    Serve {
+        #[arg(long, default_value_t = 7878)]
+        port: u16,
+        /// Address to listen on. Use 0.0.0.0 to reach the app from other
+        /// machines; there is no login, so only do that on a network you trust.
+        #[arg(long, env = "RUSTY_HOST", default_value = "127.0.0.1")]
+        host: std::net::IpAddr,
+        /// Don't open the browser.
+        #[arg(long)]
+        no_open: bool,
+        /// Open every level, including ones whose content isn't finished (for authors).
+        #[arg(long, env = "RUSTY_ALL_LEVELS")]
+        all_levels: bool,
+        /// Model the tutor uses (a Claude Code model alias or full name).
+        #[arg(long, env = "RUSTY_TUTOR_MODEL", default_value = "sonnet")]
+        tutor_model: String,
+    },
+    /// Check every challenge: files present, starter fails, solution passes, lint-clean.
+    Verify {
+        /// Only this challenge id.
+        #[arg(long)]
+        only: Option<String>,
+        /// Skip the cargo runs; check structure only.
+        #[arg(long = "static")]
+        static_only: bool,
+        /// Treat uncovered topics as failures.
+        #[arg(long)]
+        strict: bool,
+    },
+    /// List the challenges.
+    List,
+}
+
+/// Unpack the built-in challenges so everything else can work with plain files.
+fn unpack_embedded(dest: &Path) -> Result<()> {
+    if dest.exists() {
+        std::fs::remove_dir_all(dest)?;
+    }
+    for name in EmbeddedContent::iter() {
+        let file = EmbeddedContent::get(&name).unwrap();
+        let path = dest.join(name.as_ref());
+        std::fs::create_dir_all(path.parent().unwrap())?;
+        std::fs::write(&path, file.data)?;
+    }
+    Ok(())
+}
+
+fn cargo_info() -> ToolInfo {
+    match std::process::Command::new("cargo")
+        .arg("--version")
+        .output()
+    {
+        Ok(o) if o.status.success() => ToolInfo {
+            available: true,
+            detail: Some(String::from_utf8_lossy(&o.stdout).trim().to_string()),
+        },
+        _ => ToolInfo {
+            available: false,
+            detail: None,
+        },
+    }
+}
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    let cli = Cli::parse();
+    let home = dirs::home_dir().context("no home directory")?;
+    let data_dir = cli
+        .data
+        .clone()
+        .or_else(|| dirs::data_dir().map(|d| d.join("feeling-rusty")))
+        .unwrap_or_else(|| home.join(".feeling-rusty"));
+    std::fs::create_dir_all(&data_dir)?;
+
+    let content_dir = match &cli.content {
+        Some(dir) => dir.clone(),
+        None => {
+            let dir = data_dir.join("content");
+            unpack_embedded(&dir).context("unpacking built-in challenges")?;
+            dir
+        }
+    };
+    let content = content::Content::load(&content_dir)
+        .with_context(|| format!("loading challenges from {}", content_dir.display()))?;
+
+    match cli.command.unwrap_or(Cmd::Serve {
+        port: 7878,
+        host: std::env::var("RUSTY_HOST")
+            .ok()
+            .and_then(|h| h.parse().ok())
+            .unwrap_or(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST)),
+        no_open: false,
+        all_levels: std::env::var("RUSTY_ALL_LEVELS").is_ok_and(|v| v == "true" || v == "1"),
+        tutor_model: std::env::var("RUSTY_TUTOR_MODEL").unwrap_or_else(|_| "sonnet".into()),
+    }) {
+        Cmd::List => {
+            for c in &content.challenges {
+                println!(
+                    "L{}  {:<28} {:<12} {}",
+                    c.level,
+                    c.id,
+                    format!("{:?}", c.kind).to_lowercase(),
+                    c.title
+                );
+            }
+            Ok(())
+        }
+        Cmd::Verify {
+            only,
+            static_only,
+            strict,
+        } => {
+            let ok = verify::run(
+                &content,
+                &data_dir,
+                verify::Options {
+                    only,
+                    static_only,
+                    strict,
+                },
+            )
+            .await;
+            if !ok {
+                std::process::exit(1);
+            }
+            Ok(())
+        }
+        Cmd::Serve {
+            port,
+            host,
+            no_open,
+            all_levels,
+            tutor_model,
+        } => {
+            for e in &content.load_errors {
+                eprintln!("warning: skipped a challenge: {e}");
+            }
+            let workspace_root = cli
+                .home
+                .clone()
+                .unwrap_or_else(|| home.join("feeling-rusty"));
+            std::fs::create_dir_all(&workspace_root)?;
+            let workspace_root = workspace_root.canonicalize()?;
+            let tutor = match tutor::detect() {
+                Ok(version) => ToolInfo {
+                    available: true,
+                    detail: Some(version),
+                },
+                Err(reason) => ToolInfo {
+                    available: false,
+                    detail: Some(reason),
+                },
+            };
+            let cfg = Config {
+                workspace_root,
+                data_dir,
+                tutor_model,
+                all_levels,
+            };
+            let app = Arc::new(App::new(content, cfg, tutor, cargo_info())?);
+            if let Err(e) = app::spawn_watcher(app.clone()) {
+                eprintln!(
+                    "warning: file watching is off ({e:#}); use the Run button after saving."
+                );
+            }
+            let listener = tokio::net::TcpListener::bind((host, port))
+                .await
+                .with_context(|| format!("can't listen on {host}:{port}; try --port"))?;
+            // The address to browse to from this machine.
+            let local = if host.is_unspecified() {
+                std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST)
+            } else {
+                host
+            };
+            let url = format!("http://{}", std::net::SocketAddr::new(local, port));
+            println!("Feeling Rusty? is running at {url}");
+            if !host.is_loopback() {
+                println!(
+                    "  listening on {host}: other machines can reach it on port {port}, with no login."
+                );
+            }
+            println!("  workspaces: {}", app.cfg.workspace_root.display());
+            println!("  challenges: {}", app.content.challenges.len());
+            println!(
+                "  tutor:      {}",
+                if app.tutor.available {
+                    "ready"
+                } else {
+                    "off (Claude Code not found)"
+                }
+            );
+            println!("Press Ctrl+C to stop.");
+            if !no_open {
+                let _ = open::that(&url);
+            }
+            axum::serve(listener, api::router(app))
+                .with_graceful_shutdown(async {
+                    let _ = tokio::signal::ctrl_c().await;
+                })
+                .await?;
+            Ok(())
+        }
+    }
+}

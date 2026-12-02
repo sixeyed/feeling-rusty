@@ -1,0 +1,25 @@
+id = "l1-shadow-play"
+title = "Shadow play"
+level = 1
+order = 30
+kind = "fix-compile"
+summary = "Get a hill-walking log to compile by reading what the compiler says about mutability, shadowing, types and blocks."
+estimate_minutes = 40
+topics = ["mutability", "shadowing", "type-inference", "expressions", "initialisation", "compiler-errors"]
+prerequisites = []
+
+[[stage]]
+id = "core"
+title = "Things that change"
+
+[[stage]]
+id = "stretch1"
+title = "Shadows and types"
+
+[[stage]]
+id = "stretch2"
+title = "Blocks have values"
+
+[[stage]]
+id = "stretch3"
+title = "Declared but never set"

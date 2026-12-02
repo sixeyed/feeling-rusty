@@ -1,0 +1,24 @@
+id = "l6-log-crunch"
+title = "Log crunch"
+level = 6
+kind = "write"
+summary = "Summarise server logs on several threads: spawn and join, share a tally, stream results over a channel, then borrow with scoped threads."
+estimate_minutes = 45
+topics = ["threads", "join-handle", "move-closures", "arc-mutex", "mpsc-channels", "scoped-threads", "rwlock"]
+prerequisites = []
+
+[[stage]]
+id = "core"
+title = "One thread per chunk"
+
+[[stage]]
+id = "stretch1"
+title = "A shared tally"
+
+[[stage]]
+id = "stretch2"
+title = "Stream the errors"
+
+[[stage]]
+id = "stretch3"
+title = "Borrow, don't clone"

@@ -1,0 +1,24 @@
+id = "l4-playlist"
+title = "Playlist"
+level = 4
+kind = "write"
+summary = "Build a playlist library out of traits, conversions, closures and iterator chains, then write an iterator of your own."
+estimate_minutes = 50
+topics = ["traits", "default-methods", "display", "from-into", "fromstr", "impl-trait", "closures", "iterator-adapters", "implementing-iterator"]
+prerequisites = ["l3-vending-machine"]
+
+[[stage]]
+id = "core"
+title = "Tracks that know their length"
+
+[[stage]]
+id = "stretch1"
+title = "Conversions in"
+
+[[stage]]
+id = "stretch2"
+title = "Queries with closures and iterators"
+
+[[stage]]
+id = "stretch3"
+title = "An iterator of your own"

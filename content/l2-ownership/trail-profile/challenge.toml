@@ -1,0 +1,25 @@
+id = "l2-trail-profile"
+title = "Trail profile"
+level = 2
+order = 30
+kind = "write"
+summary = "Hand out borrowed windows onto a hiking trail's elevation data and its waypoint text, without copying a single reading."
+estimate_minutes = 50
+topics = ["slices-and-borrowing", "borrowing", "mutable-references", "slices", "string-vs-str", "utf-8"]
+prerequisites = ["l1-scoreboard", "l2-library-loans"]
+
+[[stage]]
+id = "core"
+title = "Windows onto the trail"
+
+[[stage]]
+id = "stretch1"
+title = "Every climb, and the longest"
+
+[[stage]]
+id = "stretch2"
+title = "Reshaping the trail in place"
+
+[[stage]]
+id = "stretch3"
+title = "Waypoints out of a line of text"

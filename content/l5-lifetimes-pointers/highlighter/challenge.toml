@@ -1,0 +1,24 @@
+id = "l5-highlighter"
+title = "Highlighter"
+level = 5
+kind = "write"
+summary = "Search and mark up text while handing back slices of the input, and only allocate when something actually changes."
+estimate_minutes = 50
+topics = ["lifetimes", "lifetime-elision", "structs-with-references", "zero-copy", "cow", "rc", "refcell", "interior-mutability"]
+prerequisites = ["l4-playlist"]
+
+[[stage]]
+id = "core"
+title = "Find without copying"
+
+[[stage]]
+id = "stretch1"
+title = "A highlighter that borrows"
+
+[[stage]]
+id = "stretch2"
+title = "Copy only when you must"
+
+[[stage]]
+id = "stretch3"
+title = "Shared statistics"

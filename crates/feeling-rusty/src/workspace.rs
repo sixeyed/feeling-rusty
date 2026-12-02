@@ -1,0 +1,150 @@
+//! The learner's working copy of a challenge: a real cargo project on disk.
+
+use crate::content::Challenge;
+use anyhow::{Context, Result, bail};
+use std::path::{Component, Path, PathBuf};
+use std::process::Command;
+
+/// Names that are never copied, listed, or watched.
+pub fn is_ignored_component(name: &str) -> bool {
+    matches!(name, "target" | ".git" | "Cargo.lock" | ".DS_Store")
+}
+
+pub fn is_ignored_path(rel: &Path) -> bool {
+    rel.components()
+        .any(|c| c.as_os_str().to_str().is_some_and(is_ignored_component))
+}
+
+/// Copy a directory tree, skipping ignored names and anything `skip` rejects.
+pub fn copy_tree(from: &Path, to: &Path, skip: &dyn Fn(&Path) -> bool) -> Result<()> {
+    for entry in walkdir::WalkDir::new(from)
+        .into_iter()
+        .filter_map(|e| e.ok())
+    {
+        let rel = entry.path().strip_prefix(from).unwrap();
+        if rel.as_os_str().is_empty() || is_ignored_path(rel) || skip(rel) {
+            continue;
+        }
+        let dest = to.join(rel);
+        if entry.file_type().is_dir() {
+            std::fs::create_dir_all(&dest)?;
+        } else if entry.file_type().is_file() {
+            if let Some(parent) = dest.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            // Read and write rather than fs::copy: a copy can keep the source's old modified
+            // time, and cargo would then think a just-replaced file hasn't changed.
+            std::fs::read(entry.path())
+                .and_then(|bytes| std::fs::write(&dest, bytes))
+                .with_context(|| format!("copying {}", rel.display()))?;
+        }
+    }
+    Ok(())
+}
+
+/// Create the workspace from the starter, with only the given stages' test files.
+pub fn create(challenge: &Challenge, ws: &Path, unlocked: &[String]) -> Result<()> {
+    std::fs::create_dir_all(ws)?;
+    copy_tree(&challenge.starter_dir(), ws, &|rel| {
+        challenge
+            .stage_of_test_file(rel)
+            .is_some_and(|s| !unlocked.contains(&s.id))
+    })?;
+    let gitignore = ws.join(".gitignore");
+    if !gitignore.exists() {
+        std::fs::write(&gitignore, "target/\n")?;
+    }
+    // A git repo lets the learner diff against the starter. Failure here is not fatal.
+    let _ = git(ws, &["init", "-q", "-b", "main"]);
+    let _ = git(ws, &["add", "-A"]);
+    let _ = git(
+        ws,
+        &[
+            "-c",
+            "user.name=Feeling Rusty",
+            "-c",
+            "user.email=rusty@localhost",
+            "commit",
+            "-q",
+            "-m",
+            "Starter code",
+        ],
+    );
+    Ok(())
+}
+
+/// Copy a newly unlocked stage's test file into the workspace (never overwrites).
+pub fn unlock_stage(challenge: &Challenge, ws: &Path, stage: &str) -> Result<()> {
+    let rel = Path::new("tests").join(format!("{stage}.rs"));
+    let from = challenge.starter_dir().join(&rel);
+    let to = ws.join(&rel);
+    if from.exists() && !to.exists() {
+        std::fs::create_dir_all(to.parent().unwrap())?;
+        std::fs::copy(&from, &to)?;
+    }
+    Ok(())
+}
+
+fn git(dir: &Path, args: &[&str]) -> Result<()> {
+    let status = Command::new("git")
+        .args(args)
+        .current_dir(dir)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()?;
+    if !status.success() {
+        bail!("git {:?} failed", args);
+    }
+    Ok(())
+}
+
+/// Resolve a path the browser sent us, refusing anything that escapes the workspace.
+pub fn safe_join(ws: &Path, rel: &str) -> Result<PathBuf> {
+    let rel_path = Path::new(rel);
+    if rel.is_empty()
+        || rel_path.is_absolute()
+        || !rel_path
+            .components()
+            .all(|c| matches!(c, Component::Normal(_)))
+        || is_ignored_path(rel_path)
+    {
+        bail!("invalid path");
+    }
+    Ok(ws.join(rel_path))
+}
+
+/// Relative paths of the text files in the workspace, sorted, sources first.
+pub fn list_files(ws: &Path) -> Vec<String> {
+    let mut files: Vec<String> = crate::content::read_text_tree(ws)
+        .into_iter()
+        .map(|(path, _)| path)
+        .filter(|p| p != ".gitignore")
+        .collect();
+    files.sort_by_key(|p| {
+        let rank = if p.starts_with("src/") {
+            0
+        } else if p.starts_with("tests/") {
+            1
+        } else {
+            2
+        };
+        (rank, p.clone())
+    });
+    files
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn safe_join_rejects_escapes() {
+        let ws = Path::new("/tmp/ws");
+        assert!(safe_join(ws, "src/lib.rs").is_ok());
+        assert!(safe_join(ws, "../x").is_err());
+        assert!(safe_join(ws, "/etc/passwd").is_err());
+        assert!(safe_join(ws, "src/../../x").is_err());
+        assert!(safe_join(ws, ".git/config").is_err());
+        assert!(safe_join(ws, "").is_err());
+    }
+}

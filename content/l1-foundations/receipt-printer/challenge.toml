@@ -1,0 +1,25 @@
+id = "l1-receipt-printer"
+title = "Receipt printer"
+level = 1
+order = 20
+kind = "write"
+summary = "Format a shop receipt as neatly aligned text, with money kept in whole pence."
+estimate_minutes = 45
+topics = ["strings", "formatting", "floats", "integer-money", "string-vs-str", "debug-format"]
+prerequisites = ["l1-parking-meter"]
+
+[[stage]]
+id = "core"
+title = "Prices and lines"
+
+[[stage]]
+id = "stretch1"
+title = "The whole receipt"
+
+[[stage]]
+id = "stretch2"
+title = "Sold by weight"
+
+[[stage]]
+id = "stretch3"
+title = "Awkward names"

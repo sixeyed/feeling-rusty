@@ -1,0 +1,46 @@
+id = "l1-weather-station"
+title = "Weather station"
+level = 1
+order = 70
+kind = "refactor"
+summary = "Tidy a working but messy weather summary library with rustfmt, clippy, named constants, honest numeric limits and real docs."
+estimate_minutes = 45
+topics = ["rustfmt", "clippy", "constants-and-statics", "comments-and-docs", "numeric-limits", "dbg-and-inspect"]
+prerequisites = ["l1-char-census"]
+
+[[stage]]
+id = "core"
+title = "Format it, lint it, lose the dbg!s"
+checks = [
+  { kind = "test" },
+  { kind = "fmt" },
+  { kind = "clippy" },
+]
+
+[[stage]]
+id = "stretch1"
+title = "Name the magic numbers"
+checks = [
+  { kind = "test" },
+  { kind = "fmt" },
+  { kind = "clippy" },
+]
+
+[[stage]]
+id = "stretch2"
+title = "Sentinels that lie"
+checks = [
+  { kind = "test" },
+  { kind = "fmt" },
+  { kind = "clippy" },
+]
+
+[[stage]]
+id = "stretch3"
+title = "Write the docs"
+checks = [
+  { kind = "test" },
+  { kind = "fmt" },
+  { kind = "clippy" },
+  { kind = "doctest" },
+]

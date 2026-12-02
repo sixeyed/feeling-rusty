@@ -1,0 +1,24 @@
+id = "l3-vending-machine"
+title = "Vending machine"
+level = 3
+kind = "write"
+summary = "Model a vending machine with structs and enums, and make every failure a value the caller can match on."
+estimate_minutes = 45
+topics = ["structs", "impl-blocks", "enums", "pattern-matching", "option", "result", "question-mark-operator", "hashmap"]
+prerequisites = ["l2-library-loans"]
+
+[[stage]]
+id = "core"
+title = "Coins and stock"
+
+[[stage]]
+id = "stretch1"
+title = "Vend, or say exactly why not"
+
+[[stage]]
+id = "stretch2"
+title = "Commands from the keypad"
+
+[[stage]]
+id = "stretch3"
+title = "Give change"

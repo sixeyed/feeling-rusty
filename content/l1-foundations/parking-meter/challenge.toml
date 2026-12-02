@@ -1,0 +1,25 @@
+id = "l1-parking-meter"
+title = "Parking meter"
+level = 1
+order = 10
+kind = "write"
+summary = "Turn coins into parking time with integer maths that can't overflow."
+estimate_minutes = 40
+topics = ["integers", "arithmetic", "integer-division", "casting", "checked-ops", "saturating-ops"]
+prerequisites = []
+
+[[stage]]
+id = "core"
+title = "Coins to minutes"
+
+[[stage]]
+id = "stretch1"
+title = "Refuse to overflow"
+
+[[stage]]
+id = "stretch2"
+title = "A sixteen-bit display"
+
+[[stage]]
+id = "stretch3"
+title = "Overstayed"

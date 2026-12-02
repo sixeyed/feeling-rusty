@@ -1,0 +1,1281 @@
+# The curriculum's topics. Every challenge lists the topics it exercises;
+# `rusty verify` reports topics here that no challenge covers yet.
+# Topics below each level's 'not yet covered' line are the backlog for later content batches.
+# `title` and `links` feed the Library section of each challenge that lists the topic;
+# every topic in a level marked `ready` in levels.toml needs both.
+
+# ---- Level 1 ----
+[[topic]]
+id = "chars"
+level = 1
+title = "Characters"
+links = [
+  { title = "The character type (The Rust Book)", url = "https://doc.rust-lang.org/book/ch03-02-data-types.html#the-character-type" },
+  { title = "char (std docs)", url = "https://doc.rust-lang.org/std/primitive.char.html" },
+]
+
+[[topic]]
+id = "bytes"
+level = 1
+title = "Bytes"
+links = [
+  { title = "Bytes, scalar values and grapheme clusters (The Rust Book)", url = "https://doc.rust-lang.org/book/ch08-02-strings.html#bytes-and-scalar-values-and-grapheme-clusters-oh-my" },
+  { title = "str::bytes (std docs)", url = "https://doc.rust-lang.org/std/primitive.str.html#method.bytes" },
+]
+
+[[topic]]
+id = "utf-8"
+level = 1
+title = "UTF-8 text"
+links = [
+  { title = "Storing UTF-8 text with strings (The Rust Book)", url = "https://doc.rust-lang.org/book/ch08-02-strings.html" },
+  { title = "char_indices (std docs)", url = "https://doc.rust-lang.org/std/primitive.str.html#method.char_indices" },
+]
+
+[[topic]]
+id = "strings"
+level = 1
+title = "Strings"
+links = [
+  { title = "Storing UTF-8 text with strings (The Rust Book)", url = "https://doc.rust-lang.org/book/ch08-02-strings.html" },
+  { title = "Strings (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/std/str.html" },
+  { title = "String (std docs)", url = "https://doc.rust-lang.org/std/string/struct.String.html" },
+]
+
+[[topic]]
+id = "casting"
+level = 1
+title = "Casting with as"
+links = [
+  { title = "Casting (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/types/cast.html" },
+  { title = "Type cast expressions (Rust Reference)", url = "https://doc.rust-lang.org/reference/expressions/operator-expr.html#type-cast-expressions" },
+]
+
+[[topic]]
+id = "char-methods"
+level = 1
+title = "Methods on char"
+links = [
+  { title = "char (std docs)", url = "https://doc.rust-lang.org/std/primitive.char.html" },
+  { title = "to_ascii_uppercase (std docs)", url = "https://doc.rust-lang.org/std/primitive.char.html#method.to_ascii_uppercase" },
+]
+
+[[topic]]
+id = "off-by-one"
+level = 1
+title = "Off-by-one errors"
+links = [
+  { title = "Ranges with for (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/flow_control/for.html" },
+  { title = "RangeInclusive (std docs)", url = "https://doc.rust-lang.org/std/ops/struct.RangeInclusive.html" },
+]
+
+[[topic]]
+id = "integer-arithmetic"
+level = 1
+title = "Integer arithmetic"
+links = [
+  { title = "Numeric operations (The Rust Book)", url = "https://doc.rust-lang.org/book/ch03-02-data-types.html#numeric-operations" },
+  { title = "u32 methods (std docs)", url = "https://doc.rust-lang.org/std/primitive.u32.html" },
+]
+
+[[topic]]
+id = "if-expressions"
+level = 1
+title = "if expressions"
+links = [
+  { title = "if expressions (The Rust Book)", url = "https://doc.rust-lang.org/book/ch03-05-control-flow.html#if-expressions" },
+  { title = "if/else (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/flow_control/if_else.html" },
+]
+
+[[topic]]
+id = "match"
+level = 1
+title = "match"
+links = [
+  { title = "The match control flow construct (The Rust Book)", url = "https://doc.rust-lang.org/book/ch06-02-match.html" },
+  { title = "match (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/flow_control/match.html" },
+]
+
+[[topic]]
+id = "ranges"
+level = 1
+title = "Ranges"
+links = [
+  { title = "Matching ranges of values (The Rust Book)", url = "https://doc.rust-lang.org/book/ch19-03-pattern-syntax.html#matching-ranges-of-values-with-" },
+  { title = "for and ranges (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/flow_control/for.html" },
+  { title = "Range (std docs)", url = "https://doc.rust-lang.org/std/ops/struct.Range.html" },
+]
+
+[[topic]]
+id = "match-guards"
+level = 1
+title = "Match guards"
+links = [
+  { title = "Match guards (The Rust Book)", url = "https://doc.rust-lang.org/book/ch19-03-pattern-syntax.html#extra-conditionals-with-match-guards" },
+  { title = "Guards (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/flow_control/match/guard.html" },
+]
+
+[[topic]]
+id = "loops"
+level = 1
+title = "Loops"
+links = [
+  { title = "Repetition with loops (The Rust Book)", url = "https://doc.rust-lang.org/book/ch03-05-control-flow.html#repetition-with-loops" },
+  { title = "loop (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/flow_control/loop.html" },
+  { title = "while (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/flow_control/while.html" },
+]
+
+[[topic]]
+id = "break-with-value"
+level = 1
+title = "Returning a value from a loop"
+links = [
+  { title = "Returning values from loops (The Rust Book)", url = "https://doc.rust-lang.org/book/ch03-05-control-flow.html#returning-values-from-loops" },
+  { title = "Returning from loops (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/flow_control/loop/return.html" },
+]
+
+[[topic]]
+id = "loop-labels"
+level = 1
+title = "Loop labels"
+links = [
+  { title = "Loop labels (The Rust Book)", url = "https://doc.rust-lang.org/book/ch03-05-control-flow.html#loop-labels-to-disambiguate-between-multiple-loops" },
+  { title = "Nesting and labels (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/flow_control/loop/nested.html" },
+]
+
+[[topic]]
+id = "integers"
+level = 1
+title = "Integer types"
+links = [
+  { title = "Integer types (The Rust Book)", url = "https://doc.rust-lang.org/book/ch03-02-data-types.html#integer-types" },
+  { title = "Literals (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/primitives/literals.html" },
+]
+
+[[topic]]
+id = "arithmetic"
+level = 1
+title = "Arithmetic"
+links = [
+  { title = "Numeric operations (The Rust Book)", url = "https://doc.rust-lang.org/book/ch03-02-data-types.html#numeric-operations" },
+  { title = "Arithmetic operators (Rust Reference)", url = "https://doc.rust-lang.org/reference/expressions/operator-expr.html#arithmetic-and-logical-binary-operators" },
+]
+
+[[topic]]
+id = "integer-division"
+level = 1
+title = "Integer division and remainder"
+links = [
+  { title = "Numeric operations (The Rust Book)", url = "https://doc.rust-lang.org/book/ch03-02-data-types.html#numeric-operations" },
+  { title = "div_euclid and rem_euclid (std docs)", url = "https://doc.rust-lang.org/std/primitive.i32.html#method.div_euclid" },
+]
+
+[[topic]]
+id = "checked-ops"
+level = 1
+title = "Checked arithmetic"
+links = [
+  { title = "Integer overflow (The Rust Book)", url = "https://doc.rust-lang.org/book/ch03-02-data-types.html#integer-overflow" },
+  { title = "checked_add (std docs)", url = "https://doc.rust-lang.org/std/primitive.u32.html#method.checked_add" },
+]
+
+[[topic]]
+id = "saturating-ops"
+level = 1
+title = "Saturating and wrapping arithmetic"
+links = [
+  { title = "Integer overflow (The Rust Book)", url = "https://doc.rust-lang.org/book/ch03-02-data-types.html#integer-overflow" },
+  { title = "saturating_sub (std docs)", url = "https://doc.rust-lang.org/std/primitive.u32.html#method.saturating_sub" },
+]
+
+[[topic]]
+id = "formatting"
+level = 1
+title = "Formatting output"
+links = [
+  { title = "Formatted print (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/hello/print.html" },
+  { title = "std::fmt (std docs)", url = "https://doc.rust-lang.org/std/fmt/index.html" },
+]
+
+[[topic]]
+id = "floats"
+level = 1
+title = "Floating-point numbers"
+links = [
+  { title = "Floating-point types (The Rust Book)", url = "https://doc.rust-lang.org/book/ch03-02-data-types.html#floating-point-types" },
+  { title = "f64 (std docs)", url = "https://doc.rust-lang.org/std/primitive.f64.html" },
+]
+
+[[topic]]
+id = "integer-money"
+level = 1
+title = "Money as integers"
+links = [
+  { title = "Why 0.1 + 0.2 isn't 0.3", url = "https://0.30000000000000004.com/" },
+  { title = "Floating-point types (The Rust Book)", url = "https://doc.rust-lang.org/book/ch03-02-data-types.html#floating-point-types" },
+]
+
+[[topic]]
+id = "string-vs-str"
+level = 1
+title = "String and &str"
+links = [
+  { title = "String slices (The Rust Book)", url = "https://doc.rust-lang.org/book/ch04-03-slices.html#string-slices" },
+  { title = "Strings (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/std/str.html" },
+  { title = "str (std docs)", url = "https://doc.rust-lang.org/std/primitive.str.html" },
+]
+
+[[topic]]
+id = "debug-format"
+level = 1
+title = "Debug formatting"
+links = [
+  { title = "Debug (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/hello/print/print_debug.html" },
+  { title = "Debug trait (std docs)", url = "https://doc.rust-lang.org/std/fmt/trait.Debug.html" },
+]
+
+[[topic]]
+id = "arrays"
+level = 1
+title = "Arrays"
+links = [
+  { title = "The array type (The Rust Book)", url = "https://doc.rust-lang.org/book/ch03-02-data-types.html#the-array-type" },
+  { title = "Arrays and slices (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/primitives/array.html" },
+]
+
+[[topic]]
+id = "slices"
+level = 1
+title = "Slices"
+links = [
+  { title = "The slice type (The Rust Book)", url = "https://doc.rust-lang.org/book/ch04-03-slices.html" },
+  { title = "slice (std docs)", url = "https://doc.rust-lang.org/std/primitive.slice.html" },
+]
+
+[[topic]]
+id = "vec"
+level = 1
+title = "Vec"
+links = [
+  { title = "Storing lists of values with vectors (The Rust Book)", url = "https://doc.rust-lang.org/book/ch08-01-vectors.html" },
+  { title = "Vectors (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/std/vec.html" },
+  { title = "Vec (std docs)", url = "https://doc.rust-lang.org/std/vec/struct.Vec.html" },
+]
+
+[[topic]]
+id = "tuples"
+level = 1
+title = "Tuples"
+links = [
+  { title = "The tuple type (The Rust Book)", url = "https://doc.rust-lang.org/book/ch03-02-data-types.html#the-tuple-type" },
+  { title = "Tuples (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/primitives/tuples.html" },
+]
+
+[[topic]]
+id = "destructuring"
+level = 1
+title = "Destructuring"
+links = [
+  { title = "Destructuring to break apart values (The Rust Book)", url = "https://doc.rust-lang.org/book/ch19-03-pattern-syntax.html#destructuring-to-break-apart-values" },
+  { title = "Destructuring (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/flow_control/match/destructuring.html" },
+]
+
+[[topic]]
+id = "indexing"
+level = 1
+title = "Indexing"
+links = [
+  { title = "Reading elements of vectors (The Rust Book)", url = "https://doc.rust-lang.org/book/ch08-01-vectors.html#reading-elements-of-vectors" },
+  { title = "slice::get (std docs)", url = "https://doc.rust-lang.org/std/primitive.slice.html#method.get" },
+]
+
+[[topic]]
+id = "option-basics"
+level = 1
+title = "Option, first look"
+links = [
+  { title = "The Option enum (The Rust Book)", url = "https://doc.rust-lang.org/book/ch06-01-defining-an-enum.html#the-option-enum-and-its-advantages-over-null-values" },
+  { title = "Option (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/std/option.html" },
+]
+
+[[topic]]
+id = "sorting"
+level = 1
+title = "Sorting"
+links = [
+  { title = "slice::sort (std docs)", url = "https://doc.rust-lang.org/std/primitive.slice.html#method.sort" },
+  { title = "sort_by_key (std docs)", url = "https://doc.rust-lang.org/std/primitive.slice.html#method.sort_by_key" },
+]
+
+[[topic]]
+id = "mutability"
+level = 1
+title = "Variables and mutability"
+links = [
+  { title = "Variables and mutability (The Rust Book)", url = "https://doc.rust-lang.org/book/ch03-01-variables-and-mutability.html" },
+  { title = "Mutability (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/variable_bindings/mut.html" },
+]
+
+[[topic]]
+id = "shadowing"
+level = 1
+title = "Shadowing"
+links = [
+  { title = "Shadowing (The Rust Book)", url = "https://doc.rust-lang.org/book/ch03-01-variables-and-mutability.html#shadowing" },
+  { title = "Scope and shadowing (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/variable_bindings/scope.html" },
+]
+
+[[topic]]
+id = "type-inference"
+level = 1
+title = "Type inference"
+links = [
+  { title = "Inference (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/types/inference.html" },
+  { title = "Data types (The Rust Book)", url = "https://doc.rust-lang.org/book/ch03-02-data-types.html" },
+]
+
+[[topic]]
+id = "expressions"
+level = 1
+title = "Statements and expressions"
+links = [
+  { title = "Statements and expressions (The Rust Book)", url = "https://doc.rust-lang.org/book/ch03-03-how-functions-work.html#statements-and-expressions" },
+  { title = "Expressions (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/expression.html" },
+]
+
+[[topic]]
+id = "initialisation"
+level = 1
+title = "Declaring first, setting later"
+links = [
+  { title = "Declare first (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/variable_bindings/declare.html" },
+  { title = "Checked uninitialized memory (The Rustonomicon)", url = "https://doc.rust-lang.org/nomicon/checked-uninit.html" },
+]
+
+[[topic]]
+id = "compiler-errors"
+level = 1
+title = "Reading compiler errors"
+links = [
+  { title = "Error code index", url = "https://doc.rust-lang.org/error_codes/error-index.html" },
+  { title = "Error E0308: mismatched types", url = "https://doc.rust-lang.org/error_codes/E0308.html" },
+]
+
+[[topic]]
+id = "clippy"
+level = 1
+title = "Clippy"
+links = [
+  { title = "Clippy documentation", url = "https://doc.rust-lang.org/clippy/" },
+  { title = "The lint list", url = "https://rust-lang.github.io/rust-clippy/master/index.html" },
+  { title = "Development tools (The Rust Book)", url = "https://doc.rust-lang.org/book/appendix-04-useful-development-tools.html" },
+]
+
+[[topic]]
+id = "rustfmt"
+level = 1
+title = "rustfmt"
+links = [
+  { title = "Automatic formatting with rustfmt (The Rust Book)", url = "https://doc.rust-lang.org/book/appendix-04-useful-development-tools.html#automatic-formatting-with-rustfmt" },
+  { title = "rustfmt on GitHub", url = "https://github.com/rust-lang/rustfmt" },
+]
+
+# not yet covered
+[[topic]]
+id = "constants-and-statics"
+level = 1
+title = "Constants and statics"
+links = [
+  { title = "Constants (The Rust Book)", url = "https://doc.rust-lang.org/book/ch03-01-variables-and-mutability.html#constants" },
+  { title = "Constants (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/custom_types/constants.html" },
+  { title = "Static items (Rust Reference)", url = "https://doc.rust-lang.org/reference/items/static-items.html" },
+]
+
+[[topic]]
+id = "comments-and-docs"
+level = 1
+title = "Comments and doc comments"
+links = [
+  { title = "Comments (The Rust Book)", url = "https://doc.rust-lang.org/book/ch03-04-comments.html" },
+  { title = "Documentation comments (The Rust Book)", url = "https://doc.rust-lang.org/book/ch14-02-publishing-to-crates-io.html#making-useful-documentation-comments" },
+  { title = "Documentation tests (rustdoc book)", url = "https://doc.rust-lang.org/rustdoc/write-documentation/documentation-tests.html" },
+]
+
+[[topic]]
+id = "numeric-limits"
+level = 1
+title = "Numeric limits"
+links = [
+  { title = "i32::MAX and i32::MIN (std docs)", url = "https://doc.rust-lang.org/std/primitive.i32.html#associatedconstant.MAX" },
+  { title = "f64::NAN (std docs)", url = "https://doc.rust-lang.org/std/primitive.f64.html#associatedconstant.NAN" },
+  { title = "abs_diff (std docs)", url = "https://doc.rust-lang.org/std/primitive.i32.html#method.abs_diff" },
+]
+
+[[topic]]
+id = "dbg-and-inspect"
+level = 1
+title = "Inspecting values with dbg!"
+links = [
+  { title = "dbg! (std docs)", url = "https://doc.rust-lang.org/std/macro.dbg.html" },
+  { title = "Debugging with dbg! (The Rust Book)", url = "https://doc.rust-lang.org/book/ch05-02-example-structs.html#adding-useful-functionality-with-derived-traits" },
+]
+
+# ---- Level 2 ----
+[[topic]]
+id = "ownership"
+level = 2
+title = "Ownership"
+links = [
+  { title = "What is ownership? (The Rust Book)", url = "https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html" },
+  { title = "Ownership and moves (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/scope/move.html" },
+]
+
+[[topic]]
+id = "moves"
+level = 2
+title = "Moves"
+links = [
+  { title = "Variables and data interacting with move (The Rust Book)", url = "https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html#variables-and-data-interacting-with-move" },
+  { title = "Ownership and moves (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/scope/move.html" },
+  { title = "Error E0382: use of a moved value", url = "https://doc.rust-lang.org/error_codes/E0382.html" },
+]
+
+[[topic]]
+id = "borrowing"
+level = 2
+title = "Borrowing"
+links = [
+  { title = "References and borrowing (The Rust Book)", url = "https://doc.rust-lang.org/book/ch04-02-references-and-borrowing.html" },
+  { title = "Borrowing (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/scope/borrow.html" },
+]
+
+[[topic]]
+id = "mutable-references"
+level = 2
+title = "Mutable references"
+links = [
+  { title = "Mutable references (The Rust Book)", url = "https://doc.rust-lang.org/book/ch04-02-references-and-borrowing.html#mutable-references" },
+  { title = "Mutability (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/scope/borrow/mut.html" },
+  { title = "Aliasing (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/scope/borrow/alias.html" },
+]
+
+[[topic]]
+id = "dangling-references"
+level = 2
+title = "Dangling references"
+links = [
+  { title = "Dangling references (The Rust Book)", url = "https://doc.rust-lang.org/book/ch04-02-references-and-borrowing.html#dangling-references" },
+  { title = "Error E0106: missing lifetime specifier", url = "https://doc.rust-lang.org/error_codes/E0106.html" },
+]
+
+[[topic]]
+id = "copy-vs-clone"
+level = 2
+title = "Copy and Clone"
+links = [
+  { title = "Stack-only data: Copy (The Rust Book)", url = "https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html#stack-only-data-copy" },
+  { title = "Copy (std docs)", url = "https://doc.rust-lang.org/std/marker/trait.Copy.html" },
+  { title = "Clone (std docs)", url = "https://doc.rust-lang.org/std/clone/trait.Clone.html" },
+]
+
+# not yet covered
+[[topic]]
+id = "stack-and-heap"
+level = 2
+title = "The stack and the heap"
+links = [
+  { title = "The stack and the heap (The Rust Book)", url = "https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html#the-stack-and-the-heap" },
+  { title = "How String is laid out (std docs)", url = "https://doc.rust-lang.org/std/string/struct.String.html#representation" },
+]
+
+[[topic]]
+id = "references-in-functions"
+level = 2
+title = "References as function parameters"
+links = [
+  { title = "References and borrowing (The Rust Book)", url = "https://doc.rust-lang.org/book/ch04-02-references-and-borrowing.html" },
+  { title = "Ownership and functions (The Rust Book)", url = "https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html#ownership-and-functions" },
+  { title = "Borrowing (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/scope/borrow.html" },
+]
+
+[[topic]]
+id = "uninitialised-variables"
+level = 2
+title = "Variables the compiler can't prove are set"
+links = [
+  { title = "Checked uninitialized memory (The Rustonomicon)", url = "https://doc.rust-lang.org/nomicon/checked-uninit.html" },
+  { title = "Error E0381: possibly-uninitialized", url = "https://doc.rust-lang.org/error_codes/E0381.html" },
+  { title = "Declare first (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/variable_bindings/declare.html" },
+]
+
+[[topic]]
+id = "slices-and-borrowing"
+level = 2
+title = "Slices as borrowed views"
+links = [
+  { title = "The slice type (The Rust Book)", url = "https://doc.rust-lang.org/book/ch04-03-slices.html" },
+  { title = "split_at_mut (std docs)", url = "https://doc.rust-lang.org/std/primitive.slice.html#method.split_at_mut" },
+  { title = "str::get (std docs)", url = "https://doc.rust-lang.org/std/primitive.str.html#method.get" },
+]
+
+# ---- Level 3 ----
+[[topic]]
+id = "structs"
+level = 3
+
+[[topic]]
+id = "impl-blocks"
+level = 3
+
+[[topic]]
+id = "enums"
+level = 3
+
+[[topic]]
+id = "pattern-matching"
+level = 3
+
+[[topic]]
+id = "option"
+level = 3
+
+[[topic]]
+id = "result"
+level = 3
+
+[[topic]]
+id = "question-mark-operator"
+level = 3
+
+[[topic]]
+id = "hashmap"
+level = 3
+
+# not yet covered
+[[topic]]
+id = "generics"
+level = 3
+
+[[topic]]
+id = "tuple-structs"
+level = 3
+
+[[topic]]
+id = "enum-casting"
+level = 3
+
+[[topic]]
+id = "if-let-while-let"
+level = 3
+
+[[topic]]
+id = "btreemap"
+level = 3
+
+[[topic]]
+id = "hashset"
+level = 3
+
+[[topic]]
+id = "binaryheap"
+level = 3
+
+[[topic]]
+id = "vecdeque"
+level = 3
+
+[[topic]]
+id = "panic-vs-result"
+level = 3
+
+[[topic]]
+id = "method-chaining"
+level = 3
+
+[[topic]]
+id = "newtype"
+level = 3
+
+[[topic]]
+id = "default-trait"
+level = 3
+
+[[topic]]
+id = "testing-unit-and-integration"
+level = 3
+
+[[topic]]
+id = "standard-derives"
+level = 3
+
+# ---- Level 4 ----
+[[topic]]
+id = "traits"
+level = 4
+
+[[topic]]
+id = "default-methods"
+level = 4
+
+[[topic]]
+id = "display"
+level = 4
+
+[[topic]]
+id = "from-into"
+level = 4
+
+[[topic]]
+id = "fromstr"
+level = 4
+
+[[topic]]
+id = "impl-trait"
+level = 4
+
+[[topic]]
+id = "closures"
+level = 4
+
+[[topic]]
+id = "iterator-adapters"
+level = 4
+
+[[topic]]
+id = "implementing-iterator"
+level = 4
+
+# not yet covered
+[[topic]]
+id = "trait-bounds"
+level = 4
+
+[[topic]]
+id = "orphan-rule"
+level = 4
+
+[[topic]]
+id = "operator-traits"
+level = 4
+
+[[topic]]
+id = "associated-types"
+level = 4
+
+[[topic]]
+id = "fn-traits"
+level = 4
+
+[[topic]]
+id = "blanket-impls"
+level = 4
+
+[[topic]]
+id = "asref-borrow"
+level = 4
+
+[[topic]]
+id = "iterator-laziness"
+level = 4
+
+[[topic]]
+id = "eq-hash-ord-contracts"
+level = 4
+
+[[topic]]
+id = "where-clauses"
+level = 4
+
+[[topic]]
+id = "generic-impls"
+level = 4
+
+[[topic]]
+id = "supertraits"
+level = 4
+
+[[topic]]
+id = "associated-consts"
+level = 4
+
+[[topic]]
+id = "try-from"
+level = 4
+
+[[topic]]
+id = "collect-and-fromiterator"
+level = 4
+
+[[topic]]
+id = "intoiterator-for-references"
+level = 4
+
+# ---- Level 5 ----
+[[topic]]
+id = "lifetimes"
+level = 5
+
+[[topic]]
+id = "lifetime-elision"
+level = 5
+
+[[topic]]
+id = "structs-with-references"
+level = 5
+
+[[topic]]
+id = "zero-copy"
+level = 5
+
+[[topic]]
+id = "cow"
+level = 5
+
+[[topic]]
+id = "rc"
+level = 5
+
+[[topic]]
+id = "refcell"
+level = 5
+
+[[topic]]
+id = "interior-mutability"
+level = 5
+
+# not yet covered
+[[topic]]
+id = "returning-closures"
+level = 5
+
+[[topic]]
+id = "cell"
+level = 5
+
+[[topic]]
+id = "box"
+level = 5
+
+[[topic]]
+id = "trait-objects"
+level = 5
+
+[[topic]]
+id = "box-dyn-error"
+level = 5
+
+[[topic]]
+id = "downcasting"
+level = 5
+
+[[topic]]
+id = "deref"
+level = 5
+
+[[topic]]
+id = "typestate"
+level = 5
+
+[[topic]]
+id = "mem-swap-replace-take"
+level = 5
+
+[[topic]]
+id = "drop-and-raii"
+level = 5
+
+[[topic]]
+id = "unsized-types"
+level = 5
+
+[[topic]]
+id = "phantomdata"
+level = 5
+
+[[topic]]
+id = "dyn-compatibility"
+level = 5
+
+# ---- Level 6 ----
+[[topic]]
+id = "threads"
+level = 6
+
+[[topic]]
+id = "join-handle"
+level = 6
+
+[[topic]]
+id = "move-closures"
+level = 6
+
+[[topic]]
+id = "arc-mutex"
+level = 6
+
+[[topic]]
+id = "mpsc-channels"
+level = 6
+
+[[topic]]
+id = "scoped-threads"
+level = 6
+
+[[topic]]
+id = "rwlock"
+level = 6
+
+# not yet covered
+[[topic]]
+id = "arc"
+level = 6
+
+[[topic]]
+id = "send-and-sync"
+level = 6
+
+[[topic]]
+id = "atomics"
+level = 6
+
+[[topic]]
+id = "rayon"
+level = 6
+
+[[topic]]
+id = "thread-local"
+level = 6
+
+[[topic]]
+id = "deadlocks"
+level = 6
+
+[[topic]]
+id = "once-and-lazy-lock"
+level = 6
+
+[[topic]]
+id = "condvar-and-barrier"
+level = 6
+
+# ---- Level 7 ----
+[[topic]]
+id = "modules"
+level = 7
+
+[[topic]]
+id = "serde"
+level = 7
+
+[[topic]]
+id = "serde-json"
+level = 7
+
+[[topic]]
+id = "thiserror"
+level = 7
+
+[[topic]]
+id = "cli-parsing"
+level = 7
+
+[[topic]]
+id = "backward-compatibility"
+level = 7
+
+[[topic]]
+id = "configuration"
+level = 7
+
+[[topic]]
+id = "doc-tests"
+level = 7
+
+# not yet covered
+[[topic]]
+id = "builder-pattern"
+level = 7
+
+[[topic]]
+id = "cargo-workspaces"
+level = 7
+
+[[topic]]
+id = "test-driven-development"
+level = 7
+
+[[topic]]
+id = "property-testing"
+level = 7
+
+[[topic]]
+id = "snapshot-testing"
+level = 7
+
+[[topic]]
+id = "mocking-with-traits"
+level = 7
+
+[[topic]]
+id = "rustdoc"
+level = 7
+
+[[topic]]
+id = "external-crates"
+level = 7
+
+[[topic]]
+id = "chrono"
+level = 7
+
+[[topic]]
+id = "anyhow"
+level = 7
+
+[[topic]]
+id = "rand"
+level = 7
+
+[[topic]]
+id = "lazy-statics"
+level = 7
+
+[[topic]]
+id = "files-and-io"
+level = 7
+
+[[topic]]
+id = "stdin-and-args"
+level = 7
+
+[[topic]]
+id = "environment-variables"
+level = 7
+
+[[topic]]
+id = "std-tour"
+level = 7
+
+[[topic]]
+id = "logging-and-tracing"
+level = 7
+
+[[topic]]
+id = "benchmarking"
+level = 7
+
+[[topic]]
+id = "error-design"
+level = 7
+
+[[topic]]
+id = "api-design"
+level = 7
+
+[[topic]]
+id = "semver-and-msrv"
+level = 7
+
+[[topic]]
+id = "feature-flags"
+level = 7
+
+[[topic]]
+id = "visibility-and-reexports"
+level = 7
+
+[[topic]]
+id = "non-exhaustive"
+level = 7
+
+[[topic]]
+id = "sealed-traits"
+level = 7
+
+[[topic]]
+id = "must-use"
+level = 7
+
+[[topic]]
+id = "lints-table"
+level = 7
+
+[[topic]]
+id = "doc-conventions"
+level = 7
+
+[[topic]]
+id = "editions"
+level = 7
+
+[[topic]]
+id = "debugging-tools"
+level = 7
+
+[[topic]]
+id = "code-navigation-tools"
+level = 7
+
+[[topic]]
+id = "paths"
+level = 7
+
+[[topic]]
+id = "test-attributes-and-fixtures"
+level = 7
+
+# ---- Level 8 ----
+[[topic]]
+id = "async-await"
+level = 8
+
+[[topic]]
+id = "tokio"
+level = 8
+
+[[topic]]
+id = "join-set"
+level = 8
+
+[[topic]]
+id = "semaphore"
+level = 8
+
+[[topic]]
+id = "timeout"
+level = 8
+
+[[topic]]
+id = "retry-backoff"
+level = 8
+
+[[topic]]
+id = "select"
+level = 8
+
+[[topic]]
+id = "cancellation"
+level = 8
+
+[[topic]]
+id = "generic-futures"
+level = 8
+
+# not yet covered
+[[topic]]
+id = "futures-and-polling"
+level = 8
+
+[[topic]]
+id = "async-runtimes"
+level = 8
+
+[[topic]]
+id = "streams"
+level = 8
+
+[[topic]]
+id = "reqwest-and-http"
+level = 8
+
+[[topic]]
+id = "const-generics"
+level = 8
+
+[[topic]]
+id = "const-fn"
+level = 8
+
+[[topic]]
+id = "unsafe-basics"
+level = 8
+
+[[topic]]
+id = "static-mut"
+level = 8
+
+[[topic]]
+id = "miri"
+level = 8
+
+[[topic]]
+id = "declarative-macros"
+level = 8
+
+[[topic]]
+id = "reading-macros"
+level = 8
+
+[[topic]]
+id = "attributes"
+level = 8
+
+[[topic]]
+id = "cfg"
+level = 8
+
+[[topic]]
+id = "ffi-strings"
+level = 8
+
+[[topic]]
+id = "panic-hooks-and-backtraces"
+level = 8
+
+[[topic]]
+id = "fuzzing"
+level = 8
+
+[[topic]]
+id = "profiling"
+level = 8
+
+[[topic]]
+id = "http-service"
+level = 8
+
+[[topic]]
+id = "graceful-shutdown"
+level = 8
+
+[[topic]]
+id = "higher-ranked-trait-bounds"
+level = 8
+
+[[topic]]
+id = "unsafe-invariants-and-safety-docs"
+level = 8
+
+[[topic]]
+id = "raw-pointers"
+level = 8
+
+[[topic]]
+id = "undefined-behaviour"
+level = 8
+
+[[topic]]
+id = "maybeuninit"
+level = 8
+
+[[topic]]
+id = "pin-and-unpin"
+level = 8
+
+[[topic]]
+id = "send-futures"
+level = 8
+
+[[topic]]
+id = "locks-across-await"
+level = 8
+
+[[topic]]
+id = "spawn-blocking"
+level = 8
+
+[[topic]]
+id = "async-fn-in-traits"
+level = 8
+
+[[topic]]
+id = "tokio-channels"
+level = 8
+
+[[topic]]
+id = "procedural-macros"
+level = 8
+
+# ---- Level 9 ----
+[[topic]]
+id = "debugging"
+level = 9
+
+[[topic]]
+id = "reading-code"
+level = 9
+
+[[topic]]
+id = "bug-reports"
+level = 9
+
+[[topic]]
+id = "regression-tests"
+level = 9
+
+[[topic]]
+id = "state-machines"
+level = 9
+
+[[topic]]
+id = "buffered-io"
+level = 9
+
+[[topic]]
+id = "changelog"
+level = 9
+
+[[topic]]
+id = "contributing-guides"
+level = 9
+
+[[topic]]
+id = "minimal-repro"
+level = 9
+
+# not yet covered
+[[topic]]
+id = "ci-conventions"
+level = 9
+
+[[topic]]
+id = "bisecting"
+level = 9
+
+[[topic]]
+id = "api-compatible-changes"
+level = 9
+
+[[topic]]
+id = "pr-descriptions"
+level = 9
+
+[[topic]]
+id = "review-feedback"
+level = 9
+
+[[topic]]
+id = "choosing-an-issue"
+level = 9
+
+[[topic]]
+id = "large-codebase-navigation"
+level = 9
+
+[[topic]]
+id = "git-contribution-workflow"
+level = 9
+
+[[topic]]
+id = "rebasing-and-conflicts"
+level = 9
+
+[[topic]]
+id = "ci-lint-gates"
+level = 9
+
+[[topic]]
+id = "dependency-audit"
+level = 9
+
+[[topic]]
+id = "semver-checks"
+level = 9
+
+[[topic]]
+id = "feature-matrix-testing"
+level = 9
+
+[[topic]]
+id = "msrv-ci"
+level = 9

@@ -1,0 +1,29 @@
+id = "l2-waiting-list"
+title = "Waiting list"
+level = 2
+order = 60
+kind = "fix-compile"
+summary = "Win the borrow checker fights that loops and collections start, by restructuring a clinic's waiting list instead of cloning it."
+estimate_minutes = 50
+topics = ["moves", "borrowing", "mutable-references", "uninitialised-variables", "compiler-errors", "vec", "indexing"]
+prerequisites = ["l2-library-loans"]
+
+[[stage]]
+id = "core"
+title = "Names change hands"
+
+[[stage]]
+id = "stretch1"
+title = "Looking while changing"
+
+[[stage]]
+id = "stretch2"
+title = "Two hands on one list"
+
+[[stage]]
+id = "stretch3"
+title = "Set on every path"
+checks = [
+  { kind = "test" },
+  { kind = "clippy" },
+]

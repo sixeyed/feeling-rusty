@@ -1,0 +1,25 @@
+id = "l2-mail-room"
+title = "Mail room"
+level = 2
+order = 10
+kind = "write"
+summary = "Run a parcel shelf by deciding, function by function, whether to borrow, borrow mutably or take ownership."
+estimate_minutes = 50
+topics = ["ownership", "moves", "borrowing", "mutable-references", "references-in-functions", "slices-and-borrowing"]
+prerequisites = []
+
+[[stage]]
+id = "core"
+title = "Look, change, take"
+
+[[stage]]
+id = "stretch1"
+title = "Your call"
+
+[[stage]]
+id = "stretch2"
+title = "Moving parcels out"
+
+[[stage]]
+id = "stretch3"
+title = "Lend out a part"

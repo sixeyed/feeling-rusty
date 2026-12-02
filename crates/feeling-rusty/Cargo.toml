@@ -1,0 +1,33 @@
+[package]
+name = "feeling-rusty"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "A local practice app that takes Rust learners from beginner to maintainer."
+repository = "https://github.com/sixeyed/feeling-rusty"
+readme = "../../README.md"
+
+[[bin]]
+name = "rusty"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1.0.105"
+axum = "0.8.9"
+chrono = { version = "0.4.45", features = ["serde"] }
+clap = { version = "4.6.10", features = ["derive", "env"] }
+dirs = "7.0.0"
+futures = "0.3.34"
+mime_guess = "2.0.5"
+notify = "9.0.0"
+open = "5.4.5"
+regex = "1.13.2"
+rust-embed = { version = "8.14.0", features = ["interpolate-folder-path"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+tempfile = "3.27.0"
+tokio = { version = "1.54.1", features = ["full"] }
+tokio-stream = "0.1.19"
+toml = "1.2.3"
+uuid = { version = "1.29.3", features = ["v4"] }
+walkdir = "2.5.1"

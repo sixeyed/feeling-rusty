@@ -1,0 +1,25 @@
+id = "l1-char-census"
+title = "Char census"
+level = 1
+order = 60
+kind = "fix-bug"
+summary = "Fix a text-statistics library that confuses bytes with characters and trips over edge cases."
+estimate_minutes = 45
+topics = ["chars", "bytes", "utf-8", "strings", "casting", "char-methods", "off-by-one", "integer-arithmetic"]
+prerequisites = ["l1-scoreboard"]
+
+[[stage]]
+id = "core"
+title = "Count what people see"
+
+[[stage]]
+id = "stretch1"
+title = "First letters and capitals"
+
+[[stage]]
+id = "stretch2"
+title = "The frequency table"
+
+[[stage]]
+id = "stretch3"
+title = "Cutting, padding and rotating"

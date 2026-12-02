@@ -1,0 +1,29 @@
+id = "l2-moving-day"
+title = "Moving day"
+level = 2
+order = 50
+kind = "refactor"
+summary = "Tidy up a removals company's packing lists so nothing is copied that could be borrowed or moved."
+estimate_minutes = 45
+topics = ["ownership", "moves", "borrowing", "mutable-references", "copy-vs-clone", "stack-and-heap", "string-vs-str", "slices"]
+prerequisites = ["l2-library-loans"]
+
+[[stage]]
+id = "core"
+title = "Look, don't take"
+
+[[stage]]
+id = "stretch1"
+title = "What a move really costs"
+
+[[stage]]
+id = "stretch2"
+title = "Change it where it stands"
+
+[[stage]]
+id = "stretch3"
+title = "The last needless copies"
+checks = [
+  { kind = "test" },
+  { kind = "clippy" },
+]
