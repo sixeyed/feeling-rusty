@@ -26,9 +26,3 @@ impl Hire for Ladder {
 pub struct Drill {
     pub hammer: bool,
 }
-
-impl Hire for Drill {
-    fn daily_rate(&self) -> u32 {
-        todo!("price a drill (hammer: {})", self.hammer)
-    }
-}

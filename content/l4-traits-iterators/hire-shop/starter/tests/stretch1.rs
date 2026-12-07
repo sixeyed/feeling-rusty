@@ -12,6 +12,18 @@ impl Hire for Sander {
     }
 }
 
+/// Works for anything that can be hired, whatever its type.
+fn rate_of<T: Hire>(item: &T) -> u32 {
+    item.daily_rate()
+}
+
+#[test]
+fn the_drill_from_core_is_9_pounds_a_day_or_14_for_a_hammer_drill() {
+    assert_eq!(Drill { hammer: false }.daily_rate(), 9);
+    assert_eq!(Drill { hammer: true }.daily_rate(), 14);
+    assert_eq!(rate_of(&Drill { hammer: true }), 14);
+}
+
 #[test]
 fn a_short_hire_is_the_daily_rate_times_the_days() {
     assert_eq!(Ladder { length_m: 4 }.quote(1), 12);
@@ -46,13 +58,9 @@ fn a_van_is_priced_by_its_seats() {
 }
 
 #[test]
-fn a_van_quote_is_every_day_plus_25_pounds_insurance() {
+fn a_van_quote_is_every_day_plus_25_pounds_insurance_with_no_weekly_deal() {
     assert_eq!(Van { seats: 3 }.quote(1), 70);
     assert_eq!(Van { seats: 3 }.quote(2), 115);
-}
-
-#[test]
-fn a_van_gets_no_weekly_deal() {
     assert_eq!(Van { seats: 3 }.quote(7), 340);
     assert_eq!(Van { seats: 6 }.quote(10), 625);
 }

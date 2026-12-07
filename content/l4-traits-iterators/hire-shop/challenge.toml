@@ -11,6 +11,10 @@ prerequisites = ["l3-left-luggage"]
 [[stage]]
 id = "core"
 title = "What can be hired"
+checks = [
+  { kind = "test" },
+  { kind = "source", file = "src/lib.rs", needs = ["impl Hire for Drill"], message = "Implement Hire for Drill" },
+]
 
 [[stage]]
 id = "stretch1"

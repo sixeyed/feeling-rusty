@@ -1,9 +1,9 @@
 A tool hire shop lends out ladders, drills and vans by the day. They are different things with different details, but the shop asks every one of them the same question: what does it cost? You're writing the library that answers it. At its centre is a trait, `Hire`, which says what it means for something to be hired out.
 
 <!-- stage: core -->
-You've been using traits since Level 3 without writing one. `Debug`, `Clone` and `PartialOrd` are traits: each is a named set of methods, and a derive writes them for your type. In Left luggage you asked for them in bounds, as in `T: PartialOrd`, to tell the compiler what `T` had to be able to do. This time you write a trait of your own.
+You've been using traits since Level 3 without writing one. `Debug`, `Clone` and `PartialOrd` are traits: each is a named set of methods, and a derive writes them for your type. In Left luggage you asked for them in bounds, as in `T: PartialOrd`, to tell the compiler what `T` had to be able to do. This time the trait belongs to the shop, and you write the code that makes a type implement it.
 
-The starter defines it:
+The starter defines the trait:
 
 ```rust
 pub trait Hire {
@@ -23,7 +23,12 @@ impl Hire for Ladder {
 
 Inside the block, `self` is a `Ladder`, so its fields are there to use. There's no `pub` on the method: a trait's methods are as public as the trait itself.
 
-The starter has the trait, two structs, `Ladder { pub length_m: u32 }` and `Drill { pub hammer: bool }`, and an `impl Hire` block for each with a `todo!` body. Fill in the bodies with the shop's prices, in whole pounds:
+The starter has two structs, `Ladder { pub length_m: u32 }` and `Drill { pub hammer: bool }`. `Ladder` already has its `impl Hire` block, with a `todo!` body. `Drill` has none yet.
+
+- Fill in `Ladder`'s `daily_rate`.
+- Write `impl Hire for Drill` yourself, following the shape above. This stage checks that `src/lib.rs` contains `impl Hire for Drill`.
+
+The shop's prices, in whole pounds:
 
 | Item | Price a day |
 |---|---|
@@ -38,11 +43,15 @@ Ladder { length_m: 5 }.daily_rate()    // 12
 Drill { hammer: true }.daily_rate()    // 14
 ```
 
-A trait's methods can only be called where the trait is in scope, so the tests start with `use l4_hire_shop::{Drill, Hire, Ladder};`. Leave `Hire` out of that line and every call fails with E0599, "no method named `daily_rate` found", and the help line "trait `Hire` which provides `daily_rate` is implemented but not in scope".
+This stage's tests only use ladders; the drill's prices are tested at the start of the next stage.
 
-One test writes a generic function of its own, `fn rate_of<T: Hire>(item: &T) -> u32`, and passes it a ladder and then a drill. A trait you write works as a bound just like the standard ones.
+A trait's methods can only be called where the trait is in scope, so the tests start with `use l4_hire_shop::{Hire, Ladder};`. Leave `Hire` out of that line and every call fails with E0599, "no method named `daily_rate` found", and the help line "trait `Hire` which provides `daily_rate` is implemented but not in scope".
+
+One test writes a generic function of its own, `fn rate_of<T: Hire>(item: &T) -> u32`, and passes it ladders. A trait you write works as a bound just like the standard ones.
 
 <!-- stage: stretch1 -->
+This stage's first test checks the `impl Hire for Drill` you wrote in core: 9 a day, or 14 for a hammer drill.
+
 The shop's weekly deal: hire anything for a week and pay for five days. Add a second method to the trait, and this time give it a body in the trait itself:
 
 ```rust
@@ -58,7 +67,7 @@ pub trait Hire {
 A method with a body in the trait is a *default method*. Every type that implements `Hire` gets it without writing anything, and a type can still write its own `quote` in its `impl` block to replace the default.
 
 - `quote` is the price for `days` days. Every full 7 days is charged as 5 days, and any days left over are charged at the daily rate. 9 days is one week plus 2 days, so it costs 7 days' worth.
-- Write `quote` only in the trait. `Ladder` and `Drill` get it as they are.
+- Write `quote` once, in the trait. `Ladder` and `Drill` don't write a `quote` of their own: they get the default as they are.
 
 The tests add a type of their own, a `Sander`, whose `impl Hire` only gives `daily_rate`. Its quote has to come from the trait. If you declare `quote` in the trait without a body, every `impl Hire` must write one, and you'll get E0046, "not all trait items implemented, missing: `quote`".
 
@@ -71,7 +80,7 @@ pub struct Van {
 }
 ```
 
-and implement `Hire` for it. A van is 45 a day with up to 3 seats, and 60 with more. Vans don't get the weekly deal: a van's quote is every day at the daily rate, plus a 25 insurance fee on each hire. Write that as `Van`'s own `quote`, with the same signature as the trait's. A hire is always at least one day.
+and implement `Hire` for it. A van is 45 a day with up to 3 seats, and 60 with more. Vans don't get the weekly deal: a van's quote is every day at the daily rate, plus a 25 insurance fee on each hire. Write that as `Van`'s own `quote`, with the same signature as the trait's.
 
 Until `Van` exists the tests fail with E0432, "unresolved import `l4_hire_shop::Van`". With the struct and no `impl Hire for Van`, it's E0599, "no method named `daily_rate` found for struct `Van`".
 
@@ -96,7 +105,7 @@ impl fmt::Display for Ladder {
 }
 ```
 
-`f` is where the text goes. `write!` takes the same format string and values as `format!`, but writes them into `f` instead of making a new `String`, and returns the `fmt::Result` that `fmt` has to return, so leave it as the last line with no semicolon.
+`f` is where the text goes. `write!` takes the same format string and values as `format!`, but writes them into `f` instead of making a new `String`, and returns the `fmt::Result` that `fmt` has to return, so leave it as the last line with no semicolon. As in `format!`, a variable's name can go straight inside the braces: `write!(f, "{name}")` is the same as `write!(f, "{}", name)`.
 
 Implement `Display` for all three types:
 

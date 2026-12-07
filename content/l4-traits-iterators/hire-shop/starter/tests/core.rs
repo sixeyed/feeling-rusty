@@ -1,4 +1,4 @@
-use l4_hire_shop::{Drill, Hire, Ladder};
+use l4_hire_shop::{Hire, Ladder};
 
 /// Works for anything that can be hired, whatever its type.
 fn rate_of<T: Hire>(item: &T) -> u32 {
@@ -24,17 +24,7 @@ fn a_ladder_over_6_metres_is_18_pounds_a_day() {
 }
 
 #[test]
-fn a_plain_drill_is_9_pounds_a_day() {
-    assert_eq!(Drill { hammer: false }.daily_rate(), 9);
-}
-
-#[test]
-fn a_hammer_drill_is_14_pounds_a_day() {
-    assert_eq!(Drill { hammer: true }.daily_rate(), 14);
-}
-
-#[test]
-fn ladders_and_drills_can_both_be_passed_where_anything_hireable_is_wanted() {
+fn a_ladder_can_be_passed_where_anything_hireable_is_wanted() {
     assert_eq!(rate_of(&Ladder { length_m: 5 }), 12);
-    assert_eq!(rate_of(&Drill { hammer: true }), 14);
+    assert_eq!(rate_of(&Ladder { length_m: 9 }), 18);
 }
