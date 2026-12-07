@@ -3,7 +3,7 @@ How much space does an `Expr` need, if an `Add` holds two whole `Expr`s, and eac
 
 ---
 
-A `Box<T>` is one pointer, whatever `T` it points at, and it owns the `T` on the heap, so it's dropped along with the box. `Box::new` puts a value in a box. The compiler's help for both errors is the right one this time.
+A `Box<T>` is a pointer of a known size to a `T` on the heap, so it doesn't matter how big the `T` is, and it owns the `T`, so it's dropped along with the box. `Box::new` puts a value in a box. The compiler's help for both errors is the right one this time.
 
 ---
 

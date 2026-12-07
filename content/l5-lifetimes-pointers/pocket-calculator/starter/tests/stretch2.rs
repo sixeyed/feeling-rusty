@@ -56,7 +56,7 @@ fn the_screen_right_aligns_a_number() {
 
 #[test]
 fn the_screen_shows_text_without_owning_it() {
-    assert_eq!(on_screen("Error"), "       Error");
+    assert_eq!(on_screen::<str>("Error"), "       Error");
     let memory = Memory::new("tax", 20);
     assert_eq!(on_screen(memory.name()), "         tax");
 }

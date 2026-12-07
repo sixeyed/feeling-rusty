@@ -18,7 +18,7 @@ pub fn sum(left: Expr, right: Expr) -> Expr {
 
 An enum value is stored in one block of memory, big enough for its largest variant plus a tag saying which variant it is. The compiler works that size out when the program is compiled. With `Add(Expr, Expr)`, an `Expr` has to be big enough to hold two `Expr`s, each big enough to hold two more, with no end, so there's no size that works. That's E0072.
 
-A `Box<Expr>` is a pointer, one machine word, whatever is at the other end. Now the largest variant is two pointers, and an `Expr` is 24 bytes on a 64-bit machine, for `2 + 3` or for a calculation a thousand operations long. The rest of the tree is on the heap, one allocation per box. That's why the compiler's suggestion was the right one: any pointer breaks the cycle, and `Box` is the one that owns what it points at, as an `Expr` should own its operands. A `&Expr` field would need a lifetime and an owner somewhere else.
+A `Box<Expr>` is a pointer, one machine word, because `Expr` is a sized type. Now the largest variant is two pointers, and an `Expr` is 24 bytes on a 64-bit machine, for `2 + 3` or for a calculation a thousand operations long. The rest of the tree is on the heap, one allocation per box. That's why the compiler's suggestion was the right one: any pointer breaks the cycle, and `Box` is the one that owns what it points at, as an `Expr` should own its operands. A `&Expr` field would need a lifetime and an owner somewhere else.
 
 `Box::new(left)` moves `left` into a new heap allocation. After that, moving the box moves only the pointer, never the value behind it, so building a bigger calculation out of smaller ones never copies the smaller ones again. The box is the value's only owner. When it's dropped, the `Expr` inside is dropped and then its memory is freed, so dropping a calculation frees every box in its tree.
 
@@ -50,7 +50,7 @@ In `render`, `*expr` is the `Expr` that was lent, and a pattern like `Expr::Add(
 
 `undo` owns `expr`, so the match moves the boxes out of it, and `left` is a `Box<Expr>` that belongs to `undo`. `*left` moves the `Expr` out of the box, which is then freed. The `Expr` moves to the caller as the return value. The right side's box is dropped at the end of the arm, and its whole subtree with it. `Box` is the only pointer you can move out of with `*` like this; through a `&` or any other type, `*` lets you read and borrow, not move.
 
-`#[derive(Clone)]` with `*left.clone()` passes every test. It copies the whole left side, a new allocation for each box in it, and then drops the original along with the right side. That's what the source check is for. The help fixed the error it was looking at, which was "this can't be copied", not the question of whether a copy was needed, the same thing Waiting list found.
+`#[derive(Clone)]` with `*left.clone()` passes every test. It copies the whole left side, a new allocation for each box in it, and then drops the original along with the right side. That's what the test that compares addresses catches: the 2 it checks ends up in a new box. The help fixed the error it was looking at, which was "this can't be copied", not the question of whether a copy was needed, the same thing Waiting list found.
 
 A pattern can't look inside a box. `Expr::Add(Expr::Number(a), _)` is E0308, "expected `Box<Expr>`, found `Expr`", because the field is a box. Match on the value inside instead: `match **left` when you've been lent the box, `match *left` when you own it.
 
@@ -73,13 +73,13 @@ pub fn on_screen<T: Display + ?Sized>(value: &T) -> String {
 }
 ```
 
-To keep a value in a variable or a field, pass it or return it, the compiler has to know its size when the program is compiled. `str`, `[i64]` and `dyn Display` have no one size: some text, some number of `i64`s, some type that can be displayed. They're *dynamically sized types*, and they only appear behind a pointer. That pointer is *wide*: two words instead of one. `&str`, `&[i64]`, `Box<str>` and `Box<[i64]>` are a pointer and a length. `&dyn Display` and `Box<dyn Rule>` are a pointer and a pointer to the vtable. A `Box<T>` of a sized `T` is one word. That's what Spam filter's box was for: `Vec<dyn Rule>` had no item size, and every `Box<dyn Rule>` is two words, whichever rule is inside.
+To keep a value in a variable or a field, pass it or return it, the compiler has to know its size when the program is compiled. `str`, `[i64]` and `dyn Display` have no one size: some text, some number of `i64`s, some type that can be displayed. They're *dynamically sized types*, and they only appear behind a pointer. That pointer is *wide*: two words instead of one, unlike core's boxes. `&str`, `&[i64]`, `Box<str>` and `Box<[i64]>` are a pointer and a length. `&dyn Display` and `Box<dyn Rule>` are a pointer and a pointer to the vtable. A `Box<T>` of a sized `T` is one word. That's what Spam filter's box was for: `Vec<dyn Rule>` had no item size, and every `Box<dyn Rule>` is two words, whichever rule is inside.
 
 A `String` is a pointer, a length and a capacity; a `Box<str>` is the same text without the capacity, so it can't grow, and it's one word smaller. `name.into()` copies the text into a heap allocation exactly its length. `into_boxed_slice` drops a `Vec`'s spare capacity, which can mean moving the numbers to a smaller allocation. Most code keeps `String` and `Vec`; a boxed `str` or slice is for values that are finished, like a name or a printed tape.
 
 Every type parameter has the bound `Sized` unless you say otherwise, because most generic code keeps `T`s in variables. `on_screen` only ever touches its `T` through `&T`, so it can do without: `?Sized` means "maybe sized", and it's the only bound written with a `?`. With `T` as `str`, `value` is a wide `&str`.
 
-Taking `&str` loses the numbers, and `&dyn Display` loses the text: a `&str` can't become a `&dyn Display`, because the pointer would need room for both the length and the vtable. That second one is E0277 for `str` again.
+Taking `&str` loses the numbers, and `&dyn Display` loses the text: a `&str` can't become a `&dyn Display`, because `str` is already unsized, and only a sized type can be turned into a `dyn Display`. That second one is E0277 for `str` again.
 
 <!-- stage: stretch3 -->
 One impl, and the two functions compile as they were:

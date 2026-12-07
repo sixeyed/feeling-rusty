@@ -15,10 +15,6 @@ title = "A type with no end"
 [[stage]]
 id = "stretch1"
 title = "What's in the box"
-checks = [
-  { kind = "test" },
-  { kind = "source", file = "src/stretch1.rs", forbids = ["clone", "to_owned"], message = "Move the left side out of its box instead of copying it" },
-]
 
 [[stage]]
 id = "stretch2"

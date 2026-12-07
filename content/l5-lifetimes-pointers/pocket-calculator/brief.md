@@ -100,7 +100,7 @@ The first build has two errors, in this order:
 
 Take the `.clone()` away and `undo` gets **E0308** "mismatched types", "expected `Expr`, found `Box<Expr>`", with the help "consider unboxing the value". That one is sound.
 
-Copying isn't needed anywhere in this file, and this stage has a check that fails if `clone` or `to_owned` appears in `src/stretch1.rs`. Leave `Expr` without `Clone`.
+Copying isn't needed anywhere in this file, so leave `Expr` without `Clone`: one of the tests checks that `undo` moves the left side rather than copying it, by comparing where a number in it is in memory before and after.
 
 <!-- stage: stretch2 -->
 Add the next module to `lib.rs`:
@@ -127,12 +127,12 @@ pub fn on_screen<T: Display>(value: &T) -> String     // plus whatever T needs
 
 - A memory's name never changes once it's given, so it doesn't need a `String`'s spare room to grow. The tests check that a `Memory` is two words for the name, a pointer and a length, plus the `i64`, and they drop the `String` a name was typed into before using the memory.
 - `tape` prints the answer to each calculation that has one, in order, and nothing for those that don't. A tape doesn't grow once it's printed, so it's a `Box<[i64]>`: the slice's numbers, owned, on the heap.
-- `on_screen` right-aligns anything printable on the twelve-character screen. The tests pass it numbers, text, and a `&dyn Display`: a trait object behind a plain reference instead of a box.
+- `on_screen` right-aligns anything printable on the twelve-character screen. The tests pass it numbers, text, and a `&dyn Display`: a trait object behind a plain reference instead of a box. One test names the type it's showing with a turbofish, as you did with `collect` and `parse`: `on_screen::<str>("Error")`, so `T` is `str` itself.
 
 ```rust
 tape(&[Expr::sum(n(2), n(3)), Expr::quotient(n(1), n(0)), n(-1)])   // [5, -1]
 on_screen(&1234)       // "        1234"
-on_screen("Error")     // "       Error"
+on_screen::<str>("Error")   // "       Error"
 ```
 
 The first build has four errors, in this order:
@@ -143,7 +143,7 @@ The first build has four errors, in this order:
 
 Once those are fixed, `tape`'s last line is **E0308** "mismatched types", "expected `Box<[i64]>`, found `Vec<i64>`". Its help, to call `Into::into`, is one right answer; `Vec` also has a method for exactly this, `into_boxed_slice`.
 
-Then the library compiles and the tests don't: **E0277** "the size for values of type `str` cannot be known at compilation time" at `on_screen("Error")`, with the note "required by an implicit `Sized` bound in `on_screen`", and the same for `dyn std::fmt::Display`. One of them suggests "consider removing this method call" on `memory.name()`; ignore it, the test is right. A type parameter has a bound you didn't write, `Sized`, and `?Sized` takes it away. It only fits a parameter that is used behind a pointer, like this one, which isn't `on_screen`:
+Then the library compiles and the tests don't: **E0277** "the size for values of type `str` cannot be known at compilation time" at `on_screen::<str>("Error")`, with the note "required by an implicit `Sized` bound in `on_screen`", and the same for `dyn std::fmt::Display`. A type parameter has a bound you didn't write, `Sized`, and `?Sized` takes it away. It only fits a parameter that is used behind a pointer. Here is one, which isn't `on_screen`:
 
 ```rust
 fn same_place<T: ?Sized>(a: &T, b: &T) -> bool

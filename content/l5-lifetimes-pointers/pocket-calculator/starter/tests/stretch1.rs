@@ -42,11 +42,31 @@ fn undo_takes_back_the_last_operation() {
     let taken_back = undo(calculation);
     assert_eq!(taken_back, Expr::sum(n(2), n(3)));
     assert_eq!(undo(taken_back), n(2));
+    assert_eq!(undo(n(7)), n(7));
+}
+
+/// Where an `Expr` is in memory, as a number.
+fn address(expr: &Expr) -> usize {
+    expr as *const Expr as usize
 }
 
 #[test]
-fn undo_leaves_a_plain_number_alone() {
-    assert_eq!(undo(n(7)), n(7));
+fn undo_moves_the_left_side_instead_of_copying_it() {
+    let calculation = Expr::product(Expr::sum(n(2), n(3)), n(4));
+    // the 2, in its box inside the box that holds 2 + 3
+    let two_was_at = match &calculation {
+        Expr::Mul(left, _) => match &**left {
+            Expr::Add(two, _) => address(two),
+            _ => panic!("expected 2 + 3 on the left"),
+        },
+        _ => panic!("expected a multiplication"),
+    };
+    let taken_back = undo(calculation);
+    let two_is_at = match &taken_back {
+        Expr::Add(two, _) => address(two),
+        _ => panic!("expected 2 + 3, got {taken_back:?}"),
+    };
+    assert_eq!(two_is_at, two_was_at, "the 2 was copied to a new box");
 }
 
 #[test]

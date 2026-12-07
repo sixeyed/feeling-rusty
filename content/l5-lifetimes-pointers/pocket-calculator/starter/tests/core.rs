@@ -5,13 +5,9 @@ fn n(value: i64) -> Expr {
 }
 
 #[test]
-fn a_number_is_its_own_answer() {
+fn an_operation_holds_its_operands_in_boxes() {
     assert_eq!(n(42).eval(), Ok(42));
     assert_eq!(n(-7).eval(), Ok(-7));
-}
-
-#[test]
-fn an_operation_holds_its_operands_in_boxes() {
     let five = Expr::Add(Box::new(n(2)), Box::new(n(3)));
     assert_eq!(five.eval(), Ok(5));
     let twenty = Expr::Mul(Box::new(five), Box::new(n(4)));
@@ -56,6 +52,14 @@ fn dividing_by_zero_is_an_error_not_a_panic() {
     );
     let deep = Expr::sum(n(1), Expr::quotient(n(5), Expr::difference(n(3), n(3))));
     assert_eq!(deep.eval(), Err(CalcError::DivisionByZero));
+}
+
+#[test]
+fn the_left_side_s_error_is_the_one_reported() {
+    let left_divides_by_zero = Expr::sum(Expr::quotient(n(1), n(0)), Expr::sum(n(i64::MAX), n(1)));
+    assert_eq!(left_divides_by_zero.eval(), Err(CalcError::DivisionByZero));
+    let left_overflows = Expr::sum(Expr::sum(n(i64::MAX), n(1)), Expr::quotient(n(1), n(0)));
+    assert_eq!(left_overflows.eval(), Err(CalcError::Overflow));
 }
 
 #[test]
