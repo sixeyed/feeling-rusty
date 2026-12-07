@@ -19,6 +19,16 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+    # The UI is on Svelte 4 and Vite 5. The next majors of these three move
+    # together (the plugin's needs Svelte 5 and Vite 8), which is a migration
+    # of every component, not a bump. Remove this when that work is planned.
+    ignore:
+      - dependency-name: svelte
+        update-types: ["version-update:semver-major"]
+      - dependency-name: vite
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@sveltejs/vite-plugin-svelte"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /
