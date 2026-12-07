@@ -1,0 +1,25 @@
+id = "l5-phrase-book"
+title = "Phrase book"
+level = 5
+order = 10
+kind = "fix-compile"
+summary = "A traveller's phrase book hands back borrowed words, and the compiler wants to know whose. Learn the rules that usually answer for you, and write your first lifetime annotations where they don't."
+estimate_minutes = 45
+topics = ["lifetimes", "lifetime-elision", "string-vs-str", "dangling-references"]
+prerequisites = ["l4-playlist"]
+
+[[stage]]
+id = "core"
+title = "Whose word is it?"
+
+[[stage]]
+id = "stretch1"
+title = "Either way of saying it"
+
+[[stage]]
+id = "stretch2"
+title = "A signature that claims too much"
+
+[[stage]]
+id = "stretch3"
+title = "Words nobody owns yet"
