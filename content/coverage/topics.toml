@@ -760,7 +760,7 @@ id = "fromstr"
 level = 4
 title = "FromStr and parse"
 links = [
-  { title = "FromStr (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/conversion/string.html" },
+  { title = "Parsing a String (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/conversion/string.html" },
   { title = "FromStr (std docs)", url = "https://doc.rust-lang.org/std/str/trait.FromStr.html" },
 ]
 
@@ -942,7 +942,7 @@ level = 4
 title = "IntoIterator for references"
 links = [
   { title = "IntoIterator (std docs)", url = "https://doc.rust-lang.org/std/iter/trait.IntoIterator.html" },
-  { title = "Iterating over references (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/trait/iter.html" },
+  { title = "for and iterators: iter, iter_mut, into_iter (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/flow_control/for.html#for-and-iterators" },
 ]
 
 # ---- Level 5 ----
