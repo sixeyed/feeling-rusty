@@ -30,6 +30,8 @@ pub enum CheckSpec {
     Fmt,
     /// `cargo test --doc`: the doc tests must pass, and there must be at least one.
     Doctest,
+    /// `cargo test --lib`: the tests in `src/lib.rs` must pass, and there must be at least one.
+    Unit,
     /// The learner's `tests/<test>.rs` must fail on the pristine starter and pass on their code.
     Regression { test: String },
     /// A file in the workspace must contain the expected answer.

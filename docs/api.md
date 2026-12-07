@@ -61,7 +61,7 @@ type CheckStatus = "running" | "passed" | "failed" | "build-error";
 interface TestResult { name: string; status: "passed" | "failed" | "ignored" | "not-run"; output: string | null; }
 
 interface CheckItem {
-  kind: "test" | "clippy" | "fmt" | "doctest" | "regression" | "answer";
+  kind: "test" | "clippy" | "fmt" | "doctest" | "unit" | "regression" | "answer";
   title: string;            // human label, e.g. "Tests", "Clippy", "Regression test fails on the buggy code"
   status: "passed" | "failed" | "build-error";
   tests: TestResult[];      // empty for non-test checks

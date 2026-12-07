@@ -382,6 +382,45 @@ async fn run_doctest(dir: &Path, env: &CheckEnv) -> CheckItem {
     }
 }
 
+/// The verdict for `cargo test --lib`: the tests must pass, and there must be at least one.
+fn unit_verdict(
+    success: bool,
+    tests_ran: bool,
+    tests: &[TestResult],
+    stderr: &str,
+) -> (Outcome, String) {
+    if !tests_ran {
+        (Outcome::BuildError, tidy_stderr(stderr))
+    } else if tests.is_empty() {
+        (
+            Outcome::Failed,
+            "No unit tests found. Add a #[cfg(test)] mod tests with at least one #[test] to src/lib.rs."
+                .to_string(),
+        )
+    } else if success {
+        (Outcome::Passed, String::new())
+    } else {
+        (Outcome::Failed, String::new())
+    }
+}
+
+/// `cargo test --lib`: the tests inside `src/lib.rs` must pass, and there must be at least one.
+async fn run_unit(dir: &Path, env: &CheckEnv) -> CheckItem {
+    let ran = cargo(dir, env, &["test", "--lib"], BUILD_TIMEOUT).await;
+    let (tests_ran, tests) = parse_test_output(&ran.stdout);
+    let (status, mut output) = unit_verdict(ran.success, tests_ran, &tests, &ran.stderr);
+    if status == Outcome::Failed && !tests.is_empty() {
+        output = ran.stdout.clone();
+    }
+    CheckItem {
+        kind: "unit",
+        title: "Unit tests pass".into(),
+        status,
+        tests,
+        output,
+    }
+}
+
 /// The learner's own test must fail on the untouched starter and pass on their code.
 async fn run_regression(
     challenge: &Challenge,
@@ -536,6 +575,7 @@ pub async fn run_stage(
             }
             CheckSpec::Fmt => items.push(run_fmt(dir, env).await),
             CheckSpec::Doctest => items.push(run_doctest(dir, env).await),
+            CheckSpec::Unit => items.push(run_unit(dir, env).await),
             CheckSpec::Regression { test } => {
                 items.extend(run_regression(challenge, baseline_src, dir, env, test).await)
             }
@@ -579,6 +619,35 @@ failures:
 
 test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
 ";
+
+    #[test]
+    fn unit_check_fails_when_there_are_no_tests() {
+        let (status, output) = unit_verdict(true, true, &[], "");
+        assert_eq!(status, Outcome::Failed);
+        assert_eq!(
+            output,
+            "No unit tests found. Add a #[cfg(test)] mod tests with at least one #[test] to src/lib.rs."
+        );
+    }
+
+    #[test]
+    fn unit_check_is_a_build_error_when_nothing_ran() {
+        let (status, output) = unit_verdict(false, false, &[], "error[E0308]: mismatched types");
+        assert_eq!(status, Outcome::BuildError);
+        assert!(output.contains("E0308"));
+    }
+
+    #[test]
+    fn unit_check_passes_and_fails_with_the_tests() {
+        let (_, tests) = parse_test_output(SAMPLE);
+        assert_eq!(unit_verdict(false, true, &tests, "").0, Outcome::Failed);
+        let passed = vec![TestResult {
+            name: "tests::adds".into(),
+            status: "passed",
+            output: None,
+        }];
+        assert_eq!(unit_verdict(true, true, &passed, "").0, Outcome::Passed);
+    }
 
     #[test]
     fn parses_libtest_output() {

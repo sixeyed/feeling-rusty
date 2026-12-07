@@ -86,7 +86,7 @@ export interface TestResult {
 }
 
 export interface CheckItem {
-  kind: 'test' | 'clippy' | 'fmt' | 'doctest' | 'regression' | 'answer';
+  kind: 'test' | 'clippy' | 'fmt' | 'doctest' | 'unit' | 'regression' | 'answer';
   title: string;
   status: ItemStatus;
   tests: TestResult[];
