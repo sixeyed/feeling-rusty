@@ -47,14 +47,11 @@ fn club_all_finished_checks_every_runner_from_the_club() {
 }
 
 #[test]
-fn average_time_is_the_mean_rounded_down() {
+fn average_time_is_the_mean_rounded_down_or_none() {
     let times = [1865, 1702, 2210, 1702, 2484];
     assert_eq!(average_time(times.iter().copied()), Some(1992));
     assert_eq!(average_time([1500, 1501].iter().copied()), Some(1500));
-}
-
-#[test]
-fn average_time_of_no_times_is_none() {
+    // No times, no average.
     let none: [u32; 0] = [];
     assert_eq!(average_time(none.iter().copied()), None);
 }

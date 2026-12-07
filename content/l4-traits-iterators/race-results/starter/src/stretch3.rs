@@ -53,13 +53,13 @@ pub fn adjust_times(runners: &mut [Runner], seconds: u32) {
     }
 }
 
-/// The names of the runners who finished, in bib order, moved out of the
-/// field.
+/// The names of the runners who finished, in bib order. This copies every
+/// name, although the field is dropped as soon as the function returns.
 pub fn finisher_names(runners: Vec<Runner>) -> Vec<String> {
     let mut names = Vec::new();
-    for runner in runners {
+    for runner in &runners {
         if runner.seconds.is_some() {
-            names.push(runner.name);
+            names.push(runner.name.clone());
         }
     }
     names

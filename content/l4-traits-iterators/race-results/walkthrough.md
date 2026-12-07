@@ -68,7 +68,7 @@ pub fn average_time(times: impl Iterator<Item = u32>) -> Option<u32> {
 
 `average_time` is the one none of the named consumers fit. It needs two numbers, and an iterator can only be gone through once, so `sum` then `count` is the E0382. `fold` carries any value you like through the items; here it's a tuple, taken apart by the closure's pattern and rebuilt each time. You could `collect` into a `Vec` and take its `sum` and `len`, at the cost of building a `Vec` just to measure it.
 
-Level 3's Print room said `pages_waiting` would become `self.queue.iter().map(|job| job.pages).sum()`. That's `sum` with the return type telling it what to add up into.
+Also worth knowing: `count()` and `sum()` give the number and the total of the items, `any` is `all`'s partner for "at least one", and `position` is `find` that gives the index. Level 3's Print room said `pages_waiting` would become `self.queue.iter().map(|job| job.pages).sum()`: that's `sum` with the return type telling it what to add up into.
 
 <!-- stage: stretch2 -->
 Every function here is a core-style chain, and every one ends in `collect`. What differs is what it builds, and `collect` builds any type that implements `FromIterator` for the items it's given.
@@ -160,6 +160,6 @@ pub fn finisher_names(runners: Vec<Runner>) -> Vec<String> {
 
 `free_bibs` goes further: `(from..)` never ends on its own, and the chain is only safe because `take` stops pulling. Collect it without `take` and it would count until the numbers ran out.
 
-A `for` loop calls `IntoIterator::into_iter` on whatever it's given. For `&v` that's `v.iter()`, for `&mut v` it's `v.iter_mut()`, and for `v` it's `v.into_iter()`. `adjust_times` needs `&mut u32`s to change times in place; `as_mut` turns each `&mut Option<u32>` into an `Option<&mut u32>`. `for_each` is a consumer, so it runs the chain; a `map` there would do nothing at all, which is the "unused `Map`" warning.
+A `for` loop calls `IntoIterator::into_iter` on whatever it's given. For `&v` that's `v.iter()`, for `&mut v` it's `v.iter_mut()`, and for `v` it's `v.into_iter()`. `adjust_times` needs `&mut u32`s to change times in place; `as_mut` turns each `&mut Option<u32>` into an `Option<&mut u32>`. `for_each` is a consumer, so it runs the chain; a `map` there would do nothing at all, which is the "unused `Map`" warning. Banning loops is this exercise's rule, not a style rule: when the body of a loop has side effects, like changing a time, a `for` loop over `runners.iter_mut()` or over a chain is normal Rust, and many developers prefer it to `for_each`.
 
-`finisher_names` owns the field, so `into_iter()` hands out each `Runner` by value and `runner.name` moves out, no clone needed. `.iter()` with `runner.name.clone()` also passes the tests, but copies every name while the field is thrown away anyway.
+`finisher_names` owns the field, so `into_iter()` hands out each `Runner` by value and `runner.name` moves out, no clone needed. The starter's `&runners` with `runner.name.clone()` gives the same names, but copies every one while the field is thrown away anyway, which is why this stage checks the file for copies. When E0507 suggests cloning, it's worth asking first whether you could own the value instead.

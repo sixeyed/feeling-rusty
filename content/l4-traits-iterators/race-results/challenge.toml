@@ -42,4 +42,5 @@ checks = [
   { kind = "test" },
   { kind = "clippy" },
   { kind = "source", file = "src/stretch3.rs", forbids = ["for", "while", "loop"], message = "Use iterator methods, not for loops" },
+  { kind = "source", file = "src/stretch3.rs", forbids = ["clone", "cloned", "to_owned", "to_string"], message = "Move the names out, don't copy them" },
 ]

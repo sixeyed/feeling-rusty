@@ -29,10 +29,10 @@ Every loop here builds a collection and is the same shape as the core's push loo
 
 ---
 
-In `names_by_bib`, what's inserted becomes a `map` step that makes a tuple. In `club_count`, the `HashSet` is never returned, so name it on the `collect` call, then ask it for its length. In `results_sheet`, the `if let` and the `format!` together are one `filter_map` step, and the `push_str`s are the `collect`. In `parse_times`, the line with `?` becomes a `map` step that gives a `Result` for each entry, and the `Ok(times)` at the end becomes the `collect`, into the return type.
+In `names_by_bib`, what's inserted becomes a `map` step that makes a tuple. In `club_count`, the `HashSet` is never returned, so the return type can't tell `collect` to build one: something else in your code has to name it. In `results_sheet`, the `if let` and the `format!` together are one `filter_map` step, and the `push_str`s are the `collect`. In `parse_times`, the line with `?` becomes a `map` step that gives a `Result` for each entry, and the `Ok(times)` at the end becomes the `collect`, into the return type.
 
 <!-- stage: stretch3 -->
-For `confirmed_bibs` and `free_bibs`, the loop's `break` is the important line: it stops the work early. Which iterator method stops a chain after a number of items? For the other two, look at what each loop's variable is: a reference, a mutable reference, or the runner itself.
+For `confirmed_bibs` and `free_bibs`, the loop's `break` is the important line: it stops the work early. Which iterator method stops a chain after a number of items? For the other two, think about what each needs from the field: to change the runners where they are, or to keep parts of them for good.
 
 ---
 
@@ -40,4 +40,4 @@ For `confirmed_bibs` and `free_bibs`, the loop's `break` is the important line: 
 
 ---
 
-In `confirmed_bibs`, the order of the steps matters: `take` has to come after the step that calls `confirmed`, so that it counts confirmed runners, and before `collect`. In `free_bibs`, the inner loop that sets `taken` is a question about every runner, asked inside the `filter`'s closure. In `adjust_times`, the loop's body becomes the closure of the consumer that runs on every item, and its `if let` can stay inside that closure or become a step of its own before it. In `finisher_names`, the `if` and the name that's pushed are the two steps, as in the core's `non_finishers`; what's different is the first call, which has to hand out runners you own.
+In `confirmed_bibs`, the loop's `bibs.len() == count` is the counting: think about which step of the chain should be doing it, and what that step should be counting. In `free_bibs`, the inner loop that sets `taken` is a question about every runner, asked inside the closure of the step that keeps the free numbers. In `adjust_times`, the `if let` on `runner.seconds` is what leaves runners with no time alone, and it carries over unchanged into the chain. In `finisher_names`, the `if` and the name that's pushed are the two steps, as in the core's `non_finishers`; the starter's `&runners` and `clone()` are the parts that go, because the function owns the field.

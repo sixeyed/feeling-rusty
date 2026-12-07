@@ -69,13 +69,14 @@ times_under(&[1865, 1702, 2210], 1800)                        // [1702]
 Two errors are almost certain along the way. Collecting `&u32`s into a `Vec<u32>` gives E0277, "a value of type `Vec<u32>` cannot be built from an iterator over elements of type `&u32`", and the same with `Vec<Runner>` and `&Runner`: the items are references, and the `Vec` wants values. And comparing in `filter` without dereferencing gives E0308, "mismatched types", "expected `&&u32`, found `u32`", or "expected `&u32`" if the items were copied first: the closure's argument is a reference to the item.
 
 <!-- stage: stretch1 -->
-Work in `src/stretch1.rs`. These functions don't build a collection; each goes through the field to get one answer. Iterators have a method for most such answers. Each one runs the chain, and some stop as soon as they know:
+Work in `src/stretch1.rs`. These functions don't build a collection; each goes through the field to get one answer. Iterators have a method for most such answers. Each one runs the chain, and some stop as soon as they know. The ones this stage needs:
 
-- `count()`, and `sum()`, which needs to know what type it is adding up into: `let total = times.sum();` gives E0283, "type annotations needed". Write `let total: u32 = ...` or `sum::<u32>()`.
 - `min_by_key(|x| ...)` and `max_by_key(|x| ...)` give the item with the smallest or largest key, as an `Option`. On a tie, `min_by_key` gives the first of the equal items and `max_by_key` the last.
-- `find(|x| ...)` gives the first item the closure says `true` to; `position` gives its index.
-- `any(|x| ...)` and `all(|x| ...)` answer yes-or-no questions about the items.
-- `fold(start, |so_far, x| ...)` carries a value through every item, for the answers none of the others give.
+- `find(|x| ...)` gives the first item the closure says `true` to, as an `Option`.
+- `all(|x| ...)` says whether the closure is `true` for every item.
+- `fold(start, |so_far, x| ...)` carries a value through every item, for the answers no other method gives.
+
+The tests already pass with the starter's loops. The stage is done when `src/stretch1.rs` has no loops left.
 
 ```rust
 pub fn winner(runners: &[Runner]) -> Option<&Runner>
@@ -97,7 +98,7 @@ average_time([1500, 1501].iter().copied())          // Some(1500)
 average_time(finishers(&field).filter_map(|r| r.seconds))   // Some(1992)
 ```
 
-`average_time` takes any iterator of `u32`s, as an `impl Iterator` parameter. An iterator can only be gone through once: `sum` uses it up, so `times.sum()` followed by `times.count()` gives E0382, "use of moved value: `times`". Get both numbers in one pass. The starter's last line, `total.checked_div(count)`, does the division and gives `None` for a count of zero; keep it.
+`average_time` takes any iterator of `u32`s, as an `impl Iterator` parameter. `sum()` adds up an iterator's items and `count()` counts them, but an iterator can only be gone through once: `sum` uses it up, so `times.sum()` followed by `times.count()` gives E0382, "use of moved value: `times`". Get both numbers in one pass. If you try `sum` anyway, it also needs to know what type it adds up into: when nothing else pins that down, as in `let total = times.sum();` followed by arithmetic, you get E0283, "type annotations needed", and `let total: u32` fixes it. The starter's last line, `total.checked_div(count)`, does the division and gives `None` for a count of zero; keep it.
 
 <!-- stage: stretch2 -->
 Work in `src/stretch2.rs`. `collect` can build far more than a `Vec`. It builds any type that implements the `FromIterator` trait, and the standard collections all do:
@@ -129,6 +130,8 @@ parse_times(&["1865", "1702"])                 // Ok(vec![1865, 1702])
 parse_times(&["1865", "19o4", "-5"])           // Err(BadTime("19o4".to_string()))
 ```
 
+The tests already pass with the starter's loops. The stage is done when `src/stretch2.rs` has no loops left.
+
 The starter's `parse_times` is the Level 3 pattern: a loop with `?` on each entry. Keep the `map_err` that turns a parse error into a `BadTime`; it's the loop around it that goes.
 
 <!-- stage: stretch3 -->
@@ -155,9 +158,9 @@ pub fn finisher_names(runners: Vec<Runner>) -> Vec<String>
 ```
 
 - `confirmed_bibs` gives the bibs of the first `count` runners, in bib order, that `confirmed` returns `true` for. Each call to `confirmed` is someone checking the finish-line video, so it must not be called once `count` runners are found. The tests count the calls with an `FnMut` closure, as Sale day's did.
-- `free_bibs` gives the first `count` numbers, counting up from `from`, that no runner is wearing.
+- `free_bibs` gives the first `count` numbers, counting up from `from`, that no runner is wearing. A chain on `(from..)` without a `take` never finishes: the tests would hang until the runner stops them.
 - `adjust_times` adds `seconds` to every finishing time, in place. A runner with no time still has none. `for_each(|x| ...)` is the consumer that runs a closure on every item.
-- `finisher_names` gives the names of the runners with a time, in bib order. It owns the field, so it can move the names out instead of copying them.
+- `finisher_names` gives the names of the runners with a time, in bib order. The starter's loop borrows the field and copies each name, although the field is dropped as soon as the function returns. The function owns the field, so it can move the names out instead. This stage also checks that `src/stretch3.rs` doesn't copy them: no `clone`, `cloned`, `to_owned` or `to_string`.
 
 ```rust
 let mut checks = 0;
@@ -167,4 +170,6 @@ adjust_times(&mut field, 7)              // bib 101's time goes from Some(1865) 
 finisher_names(field)                    // ["Ana Lima", "Cara Doyle", "Dev Patel", "Eve Marsh", "Gus Moreno"]
 ```
 
-Errors you may meet. Passing `confirmed` straight to `filter` gives E0277, "expected an `FnMut(&&Runner)` closure, found `impl FnMut(&Runner) -> bool`": `filter` hands its closure a `&&Runner`, so wrap the call in a closure of your own. Changing times through `iter()` gives E0596, "cannot borrow `runner.seconds` as mutable, as it is behind a `&` reference". Taking names out through `iter()` gives E0507, "cannot move out of `runner.name` which is behind a shared reference".
+Errors you may meet. Passing `confirmed` straight to `filter` gives E0277, "expected an `FnMut(&&Runner)` closure, found `impl FnMut(&Runner) -> bool`": `filter` hands its closure a `&&Runner`, so wrap the call in a closure of your own. Changing times through `iter()` gives E0596, "cannot borrow `runner.seconds` as mutable, as it is behind a `&` reference". Taking names out through `iter()` gives E0507, "cannot move out of `runner.name` which is behind a shared reference". Its help suggests cloning the value; that's the one suggestion not to take here, because the fix is to iterate in a way that hands you the runners themselves.
+
+The tests already pass with the starter's code. The stage is done when `src/stretch3.rs` has no loops left and doesn't copy the names.
