@@ -77,7 +77,7 @@ impl fmt::Display for Gallery {
 impl Label for String {}
 ```
 
-If any crate could implement any trait for any type, two crates could both write `impl Display for Vec<u8>`, each fine alone, and a program using both would have two. Worse, the standard library could never add an impl, say a `Display` for `Vec<T>`, without breaking someone. So only a crate that owns the trait or the type may write the impl, and that crate depends on every crate whose impls could clash with it, so the compiler can check them all.
+If any crate could implement any trait for any type, two crates could both write `impl Display for Vec<u8>`, each fine alone, and a program using both would have two. Worse, the standard library could never add an impl, say a `Display` for `Vec<T>`, without breaking someone. So only a crate that owns the trait or the type may write the impl. That crate is the only one that can see every impl that might overlap with it, so the compiler can check for clashes there.
 
 The precise rule, from the Rust Reference: for `impl<P..> Trait<T1..> for T0`, either the trait is local, or at least one of `T0`, `T1`, ... is a local type, and no bare type parameter like `P` comes before the first local one. A local type is one defined in this crate; `Vec<Exhibit>` isn't, because the outer type is `Vec`. The trait's type arguments count, which is why Paint mixer's `impl From<Rgb> for u32` was allowed: neither `From` nor `u32` is yours, but `Rgb` is. The "uncovered type parameters" in the note are that last condition; this impl had none.
 
@@ -86,22 +86,22 @@ A newtype is the usual way round. `Gallery` is local, so `Display for Gallery` i
 `impl Label for String` is the other allowed shape: your trait, anyone's type. The standard library has never heard of `Label`, so the only crate that can write `Label for String` is yours.
 
 <!-- stage: stretch3 -->
-`impl<T: fmt::Display> Label for T {}` is a blanket impl: one impl for every type that meets a bound.
+The tests' `Fossil` is the reason for a blanket impl: no impl that names a type can cover a type the library has never seen.
 
 ```rust
-// stretch3.rs
+// stretch3.rs: Notice keeps its Display, and loses its impl Label.
 impl<T: fmt::Display> Label for T {}
 
-// stretch1.rs keeps the trait and Specimen with its Display impl, and loses
+// stretch1.rs keeps the trait, and Specimen with its Display impl. It loses
 // impl Label for Exhibit, impl Label for Specimen and impl<T: Label> Label for Case<T>.
 
 // stretch2.rs keeps Gallery and loses impl Label for String.
 ```
 
-The standard library is full of them. `to_string` works on every `Display` type because of `impl<T: fmt::Display + ?Sized> ToString for T`; `?Sized` lets `T` be `str` as well. Paint mixer's free `Into` was `impl<T, U> Into<U> for T where U: From<T>`. Writing one is the same as writing any generic impl, with the bare `T` after `for`.
+It's the core's `impl<T: fmt::Display> fmt::Display for Case<T>` with the bare `T` after `for`: one impl for every type that meets the bound. `to_string` works on every `Display` type because of std's `impl<T: fmt::Display + ?Sized> ToString for T` (`?Sized` lets `T` be `str` too). Because `Label` is your trait, the orphan rule allows it; `impl<T: Label> fmt::Display for T` would be the other way round, and is refused with E0210, a foreign trait for a bare type parameter.
 
-The conflicts are overlap. Coherence means one impl per trait per type, and `Exhibit` matched both `impl Label for Exhibit` and the blanket impl, because `Exhibit` is `Display`. It doesn't matter that both are empty and would give the same `label`: the compiler doesn't compare bodies. Some languages, and nightly Rust behind an unstable feature called specialisation, let the more specific impl win. Stable Rust doesn't, so the hand-written impls had to go. The `Case<_>` conflict shows overlap is checked for generic impls too: any `Case<T>` whose `T` is `Label` is also `Display`, so both impls covered it.
+The conflicts are overlap. Coherence means one impl per trait per type, and `Exhibit` matched both `impl Label for Exhibit` and the blanket impl, because `Exhibit` is `Display`. The compiler doesn't compare bodies. Each pair has one impl that can go: the hand-written one, since the blanket impl gives the same default `label`, and only the blanket impl reaches `Fossil`. `Case<_>` shows overlap is checked between generic impls too: any `Case<T>` whose `T` is `Label` is also `Display`, so both covered it.
 
-What you get is reach. The test file's `Fossil`, `Coin`, `Gallery`, `u32` and every other `Display` type now has a label, with nothing written for them. Because `Label` is your trait, the orphan rule allows a blanket impl of it; `impl<T: Label> fmt::Display for T` is the other way round and is refused with E0210, a foreign trait for a bare type parameter.
+`Notice` is where it costs something. Its own `label` was more specific than the blanket impl, and some languages, and nightly Rust behind an unstable feature called specialisation, would let the more specific impl win. Stable Rust doesn't, so the override had to go, and with the supertrait every label is now the display text in capitals.
 
-There's a cost too. With the blanket impl and the supertrait together, the `Label` types are exactly the `Display` types, and no type can have a label that differs from its display text in capitals. A type that wanted its own `label` would have to change its `Display`, or the blanket impl would have to go.
+If a custom label matters more than reach, there are two real alternatives. Keep a hand-written `impl Label` for each type and no blanket impl, at the price of no labels for types you can't name. Or bound the blanket impl on a marker trait, an empty trait such as `trait PlainLabel {}`, so it's `impl<T: fmt::Display + PlainLabel> Label for T {}`: types opt in with `impl PlainLabel for Coin {}`, and `Notice`, which doesn't, can keep its own `impl Label`. The compiler accepts that because `PlainLabel` is local, so it can see that `Notice` never implements it.

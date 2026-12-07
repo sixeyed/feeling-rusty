@@ -1,7 +1,7 @@
 A small museum prints a label for everything it puts on display. Its label printer was written for one type, `Exhibit`, and someone has started generalising it: a display case should hold anything, and anything that can be printed should get a label. Partway through, the compiler started objecting. The method bodies are right; what's wrong is the `impl` lines around them, and a few impls that are missing or not allowed. The compiler errors are the exercise, so read each one to the end.
 
 <!-- stage: core -->
-In Hire shop, `Fleet<T>` had two `impl` blocks: one for any `T`, and one `where T: Hire` for the methods that needed it. `Case<T>` is split the same way, and goes a step further: it implements a standard trait, `Display`, but only for some `T`.
+In Hire shop, `Fleet<T>` had two `impl` blocks: one for any `T`, and one `where T: Hire` for the methods that needed it. `Case<T>` is split the same way. What's new is the last block: `Fleet<T>` only had methods added to it, and here a trait, `Display`, is implemented for a generic type, for some `T` and not others.
 
 `src/lib.rs` has these items. Fix it so it compiles with them:
 
@@ -116,34 +116,22 @@ pub mod stretch2;
 
 - **E0117** "only traits defined in the current crate can be implemented for types defined outside of the crate", with the label "`Vec` is not defined in the current crate".
 
-This is the *orphan rule*. An `impl` is only allowed if the trait or a type in the `impl` line belongs to your crate. `Display` is the standard library's, and so is `Vec`. The `Exhibit` inside it doesn't count: `Vec<Exhibit>` is still a `Vec`. The first note, "impl doesn't have any local type before any uncovered type parameters", is the rule's full wording for impls with type parameters like `impl<T>`. This impl has none, so it comes down to "no local type", where *local* means defined in this crate. The last note gives the way out: "define and implement a trait or new type instead".
+This is the *orphan rule*. An `impl` is only allowed if the trait belongs to your crate, or a type that the impl is for does: the type after `for`, or one of the trait's type arguments. `Display` is the standard library's, and so is `Vec`. `Vec<Exhibit>` is still a `Vec`, wherever its items come from, so the `Exhibit` inside it doesn't make it yours. The first note, "impl doesn't have any local type before any uncovered type parameters", is the rule's full wording, which also covers impls with type parameters like `impl<T>`. This impl has none, so it comes down to "no local type", where *local* means defined in this crate. The last note gives the way out: "define and implement a trait or new type instead".
 
-You made new types in Kitchen scales: a tuple struct with one field, like `Grams(pub u32)`, is a type of your own wrapped round another. Add one for the gallery and implement `Display` for it instead:
+The museum needs a type of its own for a gallery, which can be displayed. Make it a newtype, the way you made `Grams` in Kitchen scales: a tuple struct called `Gallery` whose one field, a `Vec<Exhibit>`, is public, so the tests can build one as `Gallery(vec![...])` and read the list as `.0`. Then move the guide onto it. The body stays as it is, apart from the way it gets at the list: once the impl is for a `Gallery`, `self` is a `&Gallery`, and the body's uses of it as a list fail with **E0599** "no method named `len` found for reference `&Gallery`", twice, and **E0277** "`&Gallery` is not an iterator".
 
-```rust
-pub struct Gallery(pub Vec<Exhibit>);
+A type alias, `type Gallery = Vec<Exhibit>;`, isn't a way round: it's another name for the same `Vec`, and you get E0117 again.
 
-impl fmt::Display for Gallery {
-    // the body that's already there
-}
-```
-
-With the impl line changed, the body has three errors: **E0599** "no method named `len` found for reference `&Gallery`", twice, and **E0277** "`&Gallery` is not an iterator". `self` is a `&Gallery` now, not a list. Change the line that sets `exhibits` so it borrows the `Vec` inside. A type alias, `type Gallery = Vec<Exhibit>;`, isn't a way round: it's another name for the same `Vec`, and you get E0117 again.
-
-The rule is about whose trait and whose type, and it only refuses one of the four combinations:
+Simplified to the two types that matter here, the rule allows three of these four combinations:
 
 | | your type | another crate's type |
 |---|---|---|
 | **your trait** | allowed | allowed |
-| **another crate's trait** | allowed: `Display for Gallery` | E0117: `Display for Vec<Exhibit>` |
+| **another crate's trait** | allowed | E0117 |
 
-The museum's signs are plain `String`s, like `"Please do not touch"`, and they need labels too. `String` isn't yours, but `Label` is, so this is allowed. Write it where the comment at the bottom of the file says:
+It's simplified because a foreign trait's type arguments count too: Paint mixer's `impl From<Rgb> for u32` was allowed although `From` and `u32` aren't yours, because `Rgb` is. The walkthrough has the full rule.
 
-```rust
-impl Label for String {}
-```
-
-Until it's there, the tests stop with **E0599** "no method named `label` found for struct `String`" and **E0277** "the trait bound `String: Label` is not satisfied", and the build warns "unused import: `crate::stretch1::Label`".
+The gallery is the bottom-left square. Now do one from the top-right. The museum's signs, like `"Please do not touch"`, are plain `String`s, and they need labels: `.label()` has to work on a `String`, through the default `label`. `String` isn't yours, but `Label` is. Write that impl where the comment at the bottom of the file says. Until it's there, the tests stop with **E0599** "no method named `label` found for struct `String`" and **E0277** "the trait bound `String: Label` is not satisfied", and the build warns "unused import: `crate::stretch1::Label`".
 
 ```rust
 Gallery(vec![Exhibit::new("Brass sextant", 1790), Exhibit::new("Ship's compass", 1820)]).to_string()
@@ -154,34 +142,32 @@ String::from("Please do not touch").label()                        // "PLEASE DO
 ```
 
 <!-- stage: stretch3 -->
-Every `impl Label` so far has been an empty block on a type that's already `Display`. Each new kind of thing the museum prints needs another. Add the last module to `lib.rs`:
+Every `impl Label` so far, bar one, has been an empty block on a type that's already `Display`, and each new kind of thing the museum prints needs another. Add the last module to `lib.rs`:
 
 ```rust
 pub mod stretch3;
 ```
 
-`src/stretch3.rs` holds one impl, and it covers every type at once:
+`src/stretch3.rs` has `Notice`, for the notices pinned up round the galleries, which displays its text as written. It's the one type with a `label` of its own: its `impl Label` overrides the default and keeps the text as written, not in capitals.
 
 ```rust
-impl<T: fmt::Display> Label for T {}
+pub struct Notice { pub text: String }   // displays as its text
+impl Notice { pub fn new(text: &str) -> Notice }
 ```
 
-It reads "for every type `T` that is `Display`, `T` is `Label`". An impl for every type that meets a bound, rather than for one named type, is a *blanket impl*. You've been relying on two from the standard library: `ToString` for every `Display` type, which is where `label`'s `self.to_string()` comes from, and in Paint mixer, `Into` for every pair with a `From`. This one is allowed by the orphan rule because `Label` is your trait, so it can reach `String`, `u32` and types from other crates.
+The crate still compiles. This stage's tests don't: they have a type of their own, a `Fossil` with a `Display` impl and nothing else, and they ask for its label. The first errors are **E0599** "no method named `label` found for struct `Fossil` in the current scope" and **E0277** "the trait bound `Fossil: Label` is not satisfied", followed by errors of the same kind for `Coin`, `Gallery`, `u32` and a `Case<Fossil>`. None of them has an `impl Label`, and you can't write one for `Fossil`: it's in the test file.
 
-The first build has **E0119** "conflicting implementations of trait `Label` for type `Exhibit`". It points at the blanket impl, and "first implementation here" points at `impl Label for Exhibit {}`. `Exhibit` is `Display`, so the blanket impl covers it already, and a type can only have one impl of a trait, even when both would do the same thing.
+What the museum wants is one impl that says: every type that can be displayed has a label. An impl for every type that meets a bound, rather than for one named type, is a *blanket impl*. You've been relying on two from the standard library: `ToString` for every `Display` type, which is where `label`'s `self.to_string()` comes from, and in Paint mixer, `Into` for every pair with a `From`. Write it where the comment in `stretch3.rs` says. Its shape is the generic impl you fixed in core, `impl<T: fmt::Display> fmt::Display for Case<T>`, adapted: the trait is `Label`, and the type it's for is not a `Case` of something but the type parameter itself. The orphan rule allows it because `Label` is your trait, so it can reach `String`, `u32` and types from other crates.
 
-The compiler reports the conflicts one at a time. Fix each by deleting the hand-written impl, which the blanket impl makes redundant, and build again. There are four, in this order:
+Your impl then causes **E0119** "conflicting implementations of trait `Label` for type ...". Each one names a type and points at two impls: yours, and "first implementation here", one written earlier for that type. A type can have only one impl of a trait, even when both would do the same thing, and the compiler won't choose between them. It reports them one build at a time, so expect several; work out from each which impl has to go. One reads "for type `Case<_>`": `_` stands for some type, and it means there are `Case` types that both impls would cover. Afterwards, remove any imports the compiler warns are unused.
 
-1. `impl Label for Exhibit {}`, in `stretch1.rs`
-2. `impl Label for Specimen {}`, in `stretch1.rs`
-3. `impl<T: Label> Label for Case<T> {}`, in `stretch1.rs`, reported as "for type `Case<_>`". `_` stands for some type: any case of `Display` items is covered by both impls.
-4. `impl Label for String {}`, in `stretch2.rs`
-
-Then remove the imports the compiler warns are unused. Keep the blanket impl: the tests give a `Fossil` of their own a `Display` impl and no `impl Label`, and ask for its label, and for the labels of coins, galleries and numbers, none of which has an impl of its own.
+One of the conflicts is `Notice`, and its impl isn't empty. Stable Rust has no way to keep a type's own `label` alongside an impl for every `Display` type, so the blanket impl wins and `Notice` loses its custom label: with the blanket impl, a notice's label is its text in capitals like everything else's, and that's what the tests expect. That's the price of a blanket impl. Keep `Notice`'s `Display` as it is; the tests check that too.
 
 ```rust
-Coin { pence: 2, year: 1797 }.label()                          // "2P COIN (1797)"
+Fossil(400).label()                                             // "FOSSIL (400 MILLION YEARS)", in the tests
+Coin { pence: 2, year: 1797 }.label()                           // "2P COIN (1797)"
 Gallery(vec![Exhibit::new("Carriage clock", 1880)]).label()     // "1 EXHIBIT\n- CARRIAGE CLOCK (1880)"
 1851_u32.label()                                                // "1851"
+Notice::new("Gallery closed for cleaning").label()              // "GALLERY CLOSED FOR CLEANING"
 Exhibit::new("Brass sextant", 1790).label()                     // "BRASS SEXTANT (1790)", as before
 ```

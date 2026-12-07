@@ -2,6 +2,7 @@ use std::fmt;
 
 use l4_museum_labels::stretch1::{Label, Specimen};
 use l4_museum_labels::stretch2::Gallery;
+use l4_museum_labels::stretch3::Notice;
 use l4_museum_labels::{Case, Coin, Exhibit};
 
 /// A type the library has never seen, which can be displayed. It has no
@@ -53,6 +54,13 @@ fn a_case_of_anything_displayable_gets_a_label() {
         year: 1860,
     });
     assert_eq!(printed(&tray), "COIN TRAY [1P COIN (1860)]");
+}
+
+#[test]
+fn a_notice_gets_the_same_label_as_everything_else() {
+    let notice = Notice::new("Gallery closed for cleaning");
+    assert_eq!(notice.to_string(), "Gallery closed for cleaning");
+    assert_eq!(notice.label(), "GALLERY CLOSED FOR CLEANING");
 }
 
 #[test]

@@ -7,37 +7,37 @@ Start with the errors that say `T` doesn't exist: where does a function declare 
 
 ---
 
-Put `<T>` straight after the `impl` of the block with `new`, `add` and `count`, with no bound. Add `: fmt::Display` to the `T` after `impl` in the block with `labels`, and in the `Display for Case<T>` block. Then, at the comment under `Coin`, write an `impl fmt::Display for Coin` with the same shape as `Exhibit`'s, writing the pence, `p coin` and the year in brackets.
+The block with `new`, `add` and `count` needs its type parameter declared, with no bound. The other two `Case` blocks need theirs declared with a bound naming the trait that `to_string` and `{item}` rely on. For `Coin`, the place is the comment under it, and the model is `Exhibit`'s `Display` impl just above, with the format from the brief.
 
 <!-- stage: stretch1 -->
 The default `label` runs for every type that implements `Label`, including ones that don't exist yet. What does it need `self` to be able to do, and what does the trait promise about `Self` so far?
 
 ---
 
-A supertrait, `trait Label: Display`, makes `Display` a requirement for implementing `Label`, and lets the trait's default methods, and any code with a `T: Label` bound, use `Display` on the value. The compiler's help offers `ToString`, but the generic impl for `Case<T>` needs `Display` itself.
+A supertrait makes another trait a requirement for implementing this one, and in return lets the trait's default methods, and any code with a `T: Label` bound, use that other trait on the value. The compiler's help offers `ToString`, but the generic impl for `Case<T>` needs `Display` itself.
 
 ---
 
-Change only the trait's header line so `fmt::Display` comes after a colon; leave `label`'s body as it is. Then, at the comment below `impl Specimen`, write an `impl fmt::Display for Specimen` that writes the name, `, found at ` and the place. Leave the three `impl Label` blocks as they are.
+The fix is in the trait's header line, not in `label`'s body: what could the header say about every type that implements `Label`? Once it does, the note on the next error names the trait `Specimen` is missing. Write that impl at the comment below `impl Specimen`, with the format from the brief, and leave the three `impl Label` blocks alone.
 
 <!-- stage: stretch2 -->
 The compiler isn't objecting to the body of the impl, only to its first line: whose trait it names, and whose type. Neither is yours. Which of the two could you make yours?
 
 ---
 
-The orphan rule wants the trait or a type in the `impl` line to be defined in your crate, and a type wrapped in `Vec` doesn't count. A newtype, a tuple struct with one field like Kitchen scales' `Grams`, is a type of your own round a foreign one, so `Display` can go on it. Going the other way, your own trait can go on a foreign type.
+The orphan rule wants the trait, or the type the impl is for, to be defined in your crate, and a type wrapped in `Vec` doesn't count. A newtype, a tuple struct with one field like Kitchen scales' `Grams`, is a type of your own round a foreign one, so a foreign trait can go on it. Going the other way, your own trait can go on a foreign type, and a trait whose only method has a default needs nothing in its block.
 
 ---
 
-Above the impl, declare `pub struct Gallery` as a tuple struct with one public `Vec<Exhibit>` field, and change the type after `for` to `Gallery`. In the body, change the first line so `exhibits` is a reference to field `.0` rather than `self`. At the comment at the bottom of the file, write an `impl Label` for `String` with an empty block.
+Declare the newtype just above the guide's impl and make the impl's `for` type the newtype. In the body, only the line that sets `exhibits` changes: it has to reach the list through the newtype's field instead of being `self`. For the signs, the place is the comment at the bottom of the file: an impl of the museum's trait for the standard library's owned text type.
 
 <!-- stage: stretch3 -->
-The blanket impl gives `Label` to every type that is `Display`. Which types already had an `impl Label`, written by hand, and are they `Display`?
+The tests' `Fossil` can't have an `impl Label` written for it by name: it lives in the test file. What impl could cover it without naming it? Then, once you've written it, ask which types now have two impls of `Label`.
 
 ---
 
-A type can have at most one impl of a trait. When a blanket impl and a hand-written one both cover a type, the compiler won't pick one, even if they're identical: choosing the more specific impl is called specialisation, and it isn't available in stable Rust. The blanket impl already gives each of those types the same default `label`.
+A blanket impl is generic over the type itself: one impl for every `T` that meets a bound. Its shape is the generic `Display for Case<T>` impl from core, with the bare type parameter where the `Case<T>` was. A type can have at most one impl of a trait, and stable Rust has no specialisation, so it can't prefer the more specific of two overlapping impls.
 
 ---
 
-Leave `stretch3.rs` as it is. Delete the empty `impl Label` blocks for `Exhibit` and `Specimen` and the generic one for `Case<T>` from `stretch1.rs`, and the one for `String` from `stretch2.rs`, building after each to see the next conflict. Then take out the imports the warnings name.
+Write the blanket impl at the comment at the bottom of `stretch3.rs`, bounded on the trait every label is built from. Each E0119 then names a pair of impls for one type: yours, and one written earlier. Decide which of the two can stay, given that the tests' `Fossil` needs yours, and why the compiler can't choose for you. `Notice`'s pair is the same decision, even though its impl has a body. Then remove the imports the warnings name.
