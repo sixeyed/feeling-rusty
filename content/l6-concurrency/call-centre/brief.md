@@ -207,4 +207,4 @@ println!("{count} readings, the highest {highest}");   // readings is still here
 - `s.spawn` returns a `ScopedJoinHandle`, and its `join` works as `JoinHandle`'s does.
 - `thread::scope` returns what its closure returns, and not before every thread spawned in it has finished. Any thread you haven't joined is joined for you at the end, and if one of those panicked, `scope` panics too.
 
-Wrapping the price list in an `Arc` would need a `PriceList` of the function's own, and it was only lent one. Cloning the queues into `move` closures copies every call, and a `Priced` has to point into the caller's queues, not into a copy. So this stage checks that `src/stretch3.rs` uses `thread::scope`, written out like that: a `use std::thread::scope;` with a bare `scope(...)` call won't satisfy it.
+Wrapping the price list in an `Arc` would need a `PriceList` of the function's own, and it was only lent one. Cloning the queues into `move` closures copies every call, and a `Priced` has to point into the caller's queues, not into a copy. So this stage looks for the text `thread::scope` in `src/stretch3.rs`: write the call as `thread::scope(...)`.
