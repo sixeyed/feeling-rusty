@@ -1,0 +1,25 @@
+id = "l5-band-practice"
+title = "Band practice"
+level = 5
+order = 60
+kind = "fix-bug"
+summary = "Every member of a band gets a copy of the set list, so nobody sees anyone else's changes. Share one list with Rc, change it with RefCell, and count with Cell."
+estimate_minutes = 45
+topics = ["rc", "refcell", "cell", "interior-mutability"]
+prerequisites = ["l5-settings-loader"]
+
+[[stage]]
+id = "core"
+title = "One list, every member"
+
+[[stage]]
+id = "stretch1"
+title = "Changes everyone can see"
+
+[[stage]]
+id = "stretch2"
+title = "Already borrowed"
+
+[[stage]]
+id = "stretch3"
+title = "Counting through &self"
