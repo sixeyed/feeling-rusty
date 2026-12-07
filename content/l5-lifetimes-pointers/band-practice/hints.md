@@ -18,7 +18,7 @@ Three members hold the same list. If one of them could change it through their `
 
 ---
 
-In `lib.rs`, the type changes in four places: the two fields and the two `set_list` return types; then `Band::new` puts the list in a `RefCell` before the `Rc`. After that, every method that touches the list, in `lib.rs` and in `stretch1.rs`, asks the `RefCell` for a borrow first: a shared one to read, a mutable one to change.
+Start in `lib.rs` with the types and let the compiler's errors lead you on: `Band::new` first, then each method that touches the list, then `stretch1.rs`. Each method asks the `RefCell` for the kind of borrow that matches what it does.
 
 <!-- stage: stretch2 -->
 The panic points at the borrow that was refused, in `knows` or `add_song`. Which function called that one, and what was it still holding when it made the call?
@@ -29,7 +29,7 @@ A borrow from a `RefCell` lasts as long as the guard value that `borrow` or `bor
 
 ---
 
-Both fixes are in `stretch2.rs`. In `suggest`, the mutable borrow taken on the first line is still held when the check runs: either it starts later, or it does the checking itself. In `encore`, the opener is a reference into a borrow that's still alive when `add_song` runs; get an owned copy of the title, so that borrow has ended before the call.
+Both fixes are in `stretch2.rs`. In `suggest`, check where the mutable borrow begins relative to the call to `knows`. In `encore`, check what `opener` points into when `add_song` runs; that borrow has to be over by then.
 
 <!-- stage: stretch3 -->
 The tests call `whats_next` through `&Member` and through an `Rc<Member>`. Neither can give out `&mut`. So what receiver must it have, and how can a method with that receiver change a number?

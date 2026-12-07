@@ -21,7 +21,7 @@ pub fn join(&self, name: &str, instrument: &str) -> Member {
 
 The starter is the reason for writing `Rc::clone(&x)` rather than `x.clone()`. Here `SetList::clone` and `Rc::clone` differ by one word, and `x.clone()` could be either, depending on a type you can't see on the line. Written the long way, a reader knows nothing was copied. Clippy's `clone_on_ref_ptr` lint, off by default, enforces it.
 
-Timetable shared without copying too, with a borrow: a `Member<'a>` holding `&'a SetList`. That works when one owner outlives every borrower, and it costs nothing at run time. Members join and leave whenever they like, and no scope outlives them all, so the count decides at run time when the last one has gone. In Shared tab one owner lent the tab for the length of a call; here several long-lived values each keep the list. When a borrow fits, prefer it.
+A borrow would also share without copying: a `Member<'a>` holding `&'a SetList`, as Timetable's departures borrow their text. That works when one owner outlives every borrower, and it costs nothing at run time. Members join and leave whenever they like, and no scope outlives them all, so the count decides at run time when the last one has gone. In Shared tab one owner lent the tab for the length of a call; here several long-lived values each keep the list. When a borrow fits, prefer it.
 
 `Rc` only gives shared access: there's no way to change the list through one yet.
 
@@ -57,7 +57,7 @@ E0596 was the compiler keeping the borrowing rule. An `Rc` can't know whether an
 
 Two things that look like fixes aren't. Both need `&mut` to the `Rc`, which a method taking `&self` hasn't got, and neither shares a change. `Rc::make_mut` copies the value when there's another handle, which is core's bug again, and `Rc::get_mut` is `None` when there's another handle, so with a band it always is.
 
-`Rc` can't free a cycle: two values holding `Rc`s to each other keep each other's count above zero forever. `Weak` is the tool for that, and a set list doesn't need it. `Rc` and `RefCell` are for one thread; Level 6 has the thread-safe pair, `Arc` and `Mutex`.
+`Rc` can't free a cycle: two values holding `Rc`s to each other keep each other's count above zero forever. `Weak` is the tool for that, and a set list doesn't need it. `Rc`, `RefCell` and `Cell` are for one thread; Level 6 has the thread-safe pair, `Arc` and `Mutex`.
 
 <!-- stage: stretch2 -->
 In `suggest`, `set_list` held a `RefMut` from the first line to the last, so when `knows` asked for a shared borrow, the `RefCell` refused: "RefCell already mutably borrowed". In `encore`, `opener` was a `&String` into a live `Ref`, and `add_song` asked for a mutable borrow while it was there: "RefCell already borrowed". Both happened every time those lines ran. That isn't bad luck; it's the logic.
@@ -84,7 +84,7 @@ pub fn encore(&self) -> Option<String> {
 
 A guard lives to the end of its scope, not to its last use, because it has a `Drop` impl that ends the borrow. A plain reference stops counting at its last use. So a guard in a variable at the top of a function holds the `RefCell` for the whole function; `drop(set_list)` or an inner block ends it sooner.
 
-With plain references this is a compile error. Holding `&mut self.set_list` while calling `self.knows` is E0502, "cannot borrow `*self` as immutable because it is also borrowed as mutable". `RefCell` doesn't make the mistake legal, it only moves the check. `try_borrow_mut` returns `Err(BorrowMutError)` instead of panicking, but using it to step round the clash turns a loud bug into a quiet one: a duplicate check that says "not found", an encore that never lands.
+With plain references this is a compile error. With `&mut self` and a `&mut` borrow of a field still alive, calling `self.knows` is E0502, "cannot borrow `*self` as immutable because it is also borrowed as mutable". `RefCell` doesn't make the mistake legal, it only moves the check. `try_borrow_mut` returns `Err(BorrowMutError)` instead of panicking, but using it to step round the clash turns a loud bug into a quiet one: a duplicate check that says "not found", an encore that never lands.
 
 <!-- stage: stretch3 -->
 The field becomes a `Cell<u32>`, `join` starts it with `Cell::new(0)`, and the methods use `get` and `set`:
@@ -105,8 +105,8 @@ pub fn looks(&self) -> u32 {
 
 `whats_next` has to take `&self`: the tests call it through an `&Member` and an `Rc<Member>`, and neither gives out `&mut`. The count goes up first, so a question with no answer still counts.
 
-`Cell` never hands out a reference to its contents. `get` copies the value out, which is why it needs `T: Copy`, and `set` replaces it. With no reference to the inside, there's nothing to keep track of: no counter, no check, no panic, and a `Cell<u32>` is the size of a `u32`. For a type that isn't `Copy`, `replace` swaps in a new value and hands back the old one, and `take` leaves the default behind. `RefCell` does hand out references, `Ref` and `RefMut`, which is exactly why it needs its counter and its panics. A `RefCell<u32>` passes these tests too, as the brief said; a test can't see which one you chose. `Cell` is the right one for a number: smaller, and it can't fail.
+`Cell` never hands out a reference to its contents through `&self`. `get` copies the value out, which is why it needs `T: Copy`, and `set` replaces it. With no reference to the inside, there's nothing to keep track of: no counter, no check, no panic, and a `Cell<u32>` is the size of a `u32`. For a type that isn't `Copy`, `replace` swaps in a new value and hands back the old one, and `take` leaves the default behind. `RefCell` does hand out references, `Ref` and `RefMut`, which is exactly why it needs its counter and its panics. A `RefCell<u32>` would pass the tests, which is why this stage checks for `Cell<u32>` by name. `Cell` is the right one for a number: smaller, and it can't fail.
 
-Changing a field through `&self` isn't cheating the borrow rules. `whats_next` is a question, and it leaves the set list as it was; the count is bookkeeping beside it. That's *interior mutability*: a type whose public behaviour is reading, changing something inside that it owns. The standard library does it too. `Rc` keeps its counts in `Cell`s, which is how `Rc::clone`, taking `&self`, adds one.
+Changing a field through `&self` isn't cheating the borrow rules. `whats_next` is a question, and it leaves the set list as it was; the count is bookkeeping beside it. That's *interior mutability*: changing a value through a shared reference (`&self`), because the type itself keeps the changes safe. `Cell` and `RefCell` are the two std offers for one thread. The standard library does it too. `Rc` keeps its counts in `Cell`s, which is how `Rc::clone`, taking `&self`, adds one.
 
 Use it for counters and caches. A method that takes `&self` and changes what the value means to its callers is a surprise, and the signature was meant to warn them.

@@ -96,6 +96,8 @@ scores.borrow_mut().push(4);                       // a mutable borrow, for this
 scoreboard.borrow().len()                          // 3
 ```
 
+Changing a value through a shared handle like this is called *interior mutability*.
+
 Change the set list in `Band` and `Member` to an `Rc<RefCell<SetList>>`, and both `set_list` methods to return `&Rc<RefCell<SetList>>`: this stage's tests name that type. Keep the field names, `SetList`'s methods and `Band::new`'s signature. Core's tests keep passing, because all they do with the `Rc` is compare and count it.
 
 Changing the two fields brings new errors in `lib.rs`:
@@ -131,7 +133,7 @@ Run the tests, and four of them panic, every time:
 - "RefCell already mutably borrowed", from `suggest`, at the `borrow()` in `knows`.
 - "RefCell already borrowed", from `encore`, at the `borrow_mut()` in `add_song`.
 
-That's the rule from stretch 1, broken at run time: something asked for a borrow while a borrow that doesn't allow it was still alive. The line in the message is the borrow that was refused. `knows` and `add_song` are right; the borrow that's still alive is in the function that called them, in `src/stretch2.rs`. Fix it there.
+That's the rule from stretch 1, broken at run time: something asked for a borrow while a borrow that doesn't allow it was still alive. The line in the message is the borrow that was refused. `knows` and `add_song` are right; the borrow that's still alive is in the function that called them, in `src/stretch2.rs`. Fix it there. The app's runner shows only the panic message. To see the whole chain of calls in a terminal, run `RUST_BACKTRACE=1 cargo test --test stretch2`: under the `borrow` it lists `Member::knows`, and under that `Member::suggest`, the method that called it.
 
 A borrow from a `RefCell` lasts as long as the value `borrow` or `borrow_mut` handed back. Kept in a variable, that's to the end of the block; used in one expression and not kept, it's to the end of the statement. Make each borrow end before the next one starts.
 
@@ -163,7 +165,7 @@ ben.looks()                       // 2: a question with no answer still counts
 
 The starter's `whats_next` takes `&mut self`, and the tests ask through a shared reference and through an `Rc<Member>`, so there are three kinds of **E0596**: "cannot borrow `*member` as mutable, as it is behind a `&` reference", "cannot borrow `ana` as mutable, as it is not declared as mutable", and "cannot borrow data in an `Rc` as mutable". Asking what comes next doesn't change the band's list, so `whats_next` takes `&self`. Change that and the next error is **E0594** "cannot assign to `self.looks`, which is behind a `&` reference", whose help puts the `&mut self` back.
 
-A `RefCell<u32>` would get you through, and the tests can't tell the difference. For a value that's `Copy`, though, `std::cell` has a simpler tool, and this stage is about it: `Cell`. A `Cell` never lends out its contents. `get` copies the value out and `set` puts a new one in:
+For a value that's `Copy`, `std::cell` has a simpler tool than `RefCell`, and this stage is about it: `Cell`. A `Cell` never lends out its contents. `get` copies the value out and `set` puts a new one in:
 
 ```rust
 use std::cell::Cell;
@@ -173,4 +175,4 @@ lap.set(7);
 lap.get()    // 7
 ```
 
-Make `looks` a `Cell<u32>`. On the way, `self.looks += 1` is **E0368** "binary assignment operation `+=` cannot be applied to type `Cell<u32>`", and returning `self.looks` from `looks` is **E0308** "mismatched types", "expected `u32`, found `Cell<u32>`".
+Make `looks` a `Cell<u32>` in `src/lib.rs`; the tests can't tell it from a `RefCell<u32>`, so the stage checks for it. On the way, `self.looks += 1` is **E0368** "binary assignment operation `+=` cannot be applied to type `Cell<u32>`", and returning `self.looks` from `looks` is **E0308** "mismatched types", "expected `u32`, found `Cell<u32>`".
