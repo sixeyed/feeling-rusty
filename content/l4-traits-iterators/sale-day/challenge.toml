@@ -1,0 +1,29 @@
+id = "l4-sale-day"
+title = "Sale day"
+level = 4
+order = 50
+kind = "write"
+summary = "A shop's discount rules are closures: pass them in, let them count, use a voucher up once, and write functions that make new rules."
+estimate_minutes = 45
+topics = ["closures", "fn-traits", "impl-trait"]
+prerequisites = ["l4-museum-labels"]
+
+[[stage]]
+id = "core"
+title = "Rules for every price"
+
+[[stage]]
+id = "stretch1"
+title = "Rules that keep count"
+
+[[stage]]
+id = "stretch2"
+title = "A voucher is used once"
+checks = [
+  { kind = "test" },
+  { kind = "source", file = "src/lib.rs", needs = ["move"], message = "Move the voucher into the closure" },
+]
+
+[[stage]]
+id = "stretch3"
+title = "Rules that make rules"
