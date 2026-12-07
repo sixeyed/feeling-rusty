@@ -2,7 +2,8 @@
 # to ghcr.io/sixeyed/feeling-rusty.
 #
 #   push to main      -> :edge and :sha-<short>
-#   tag vX.Y.Z        -> :X.Y.Z, :X.Y and :latest (the tag must match Cargo.toml)
+#   tag vX.Y.Z        -> :X.Y.Z, :X.Y and :latest (the tag must match Cargo.toml),
+#                        and the Helm chart to ghcr.io/sixeyed/charts/feeling-rusty
 #   pull request      -> builds both platforms, pushes nothing
 name: image
 
@@ -123,3 +124,29 @@ jobs:
 
       - name: Show the result
         run: docker buildx imagetools inspect "${{ env.IMAGE }}:${{ steps.meta.outputs.version }}"
+
+  # The Helm chart goes to the same registry as an OCI artifact, so a cluster
+  # needs nothing but ghcr.io: oci://ghcr.io/<owner>/charts/feeling-rusty.
+  chart:
+    needs: publish
+    if: github.server_url == 'https://github.com' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Check the tag matches the chart version
+        run: |
+          version=$(grep -m1 '^version:' chart/Chart.yaml | awk '{print $2}')
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::tag is $GITHUB_REF_NAME but chart/Chart.yaml says $version"
+            exit 1
+          fi
+
+      - name: Package and push the chart
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          echo "$GITHUB_TOKEN" | helm registry login ghcr.io --username "${{ github.actor }}" --password-stdin
+          helm package chart --destination /tmp/chart
+          helm push /tmp/chart/feeling-rusty-*.tgz "oci://ghcr.io/$OWNER/charts"

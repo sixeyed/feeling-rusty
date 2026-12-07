@@ -130,3 +130,26 @@ jobs:
             echo "::error::web/dist is stale: run 'cd web && npm ci && npm run build' and commit web/dist"
             exit 1
           }
+
+  chart:
+    # The same repo is mirrored to a Forgejo instance, which would otherwise try
+    # to run this too.
+    if: github.server_url == 'https://github.com'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # No job pushes, so don't leave the token in .git/config.
+          persist-credentials: false
+
+      # Helm is preinstalled on GitHub's Ubuntu runners.
+      - name: Lint
+        run: helm lint chart --strict
+
+      - name: Render
+        run: helm template rusty chart > /dev/null
+
+      # A release publishes the image and the chart under one version number.
+      - name: Check the chart version matches the crate
+        run: scripts/check-versions.sh

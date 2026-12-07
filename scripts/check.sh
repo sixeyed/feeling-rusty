@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# Run what CI runs, before you push: the commands of the rust, challenges, deny
-# and web jobs in .github/workflows/ci.yml, one job after another in that order
-# (CI runs the jobs in parallel), stopping at the first failure. CI doesn't call this script, so keep the two in step: a change
-# to a command there belongs here too.
+# Run what CI runs, before you push: the commands of the rust, challenges, deny,
+# web and chart jobs in .github/workflows/ci.yml, one job after another in that
+# order (CI runs the jobs in parallel), stopping at the first failure. CI doesn't
+# call this script, so keep the two in step: a change to a command there belongs
+# here too.
 #
-# Needs rustup, cargo-deny (cargo install cargo-deny --locked) and Node with npm.
+# Needs rustup, cargo-deny (cargo install cargo-deny --locked), Node with npm,
+# and Helm.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -42,5 +44,13 @@ test -z "$(git status --porcelain -- web/dist)" || {
   echo "web/dist is stale: run 'cd web && npm ci && npm run build' and commit web/dist" >&2
   exit 1
 }
+
+# chart
+step "Lint the Helm chart"
+helm lint chart --strict
+step "Render the Helm chart"
+helm template rusty chart > /dev/null
+step "Check the chart version matches the crate"
+scripts/check-versions.sh
 
 printf '\nAll checks passed.\n'

@@ -10,7 +10,7 @@ Run:
 scripts/check.sh
 ```
 
-It runs the same commands as CI (`.github/workflows/ci.yml`), one job after another, and stops at the first failure. You need rustup, Node with npm, and cargo-deny (`cargo install cargo-deny --locked`).
+It runs the same commands as CI (`.github/workflows/ci.yml`), one job after another, and stops at the first failure. You need rustup, Node with npm, Helm, and cargo-deny (`cargo install cargo-deny --locked`).
 
 What each check is for:
 
@@ -19,6 +19,7 @@ What each check is for:
 - `cargo test --locked`: the engine's unit tests pass, with the versions in `Cargo.lock`.
 - `cargo run --locked -- --content content verify`: every challenge's starter fails, its solution passes every stage, and the solution is clean under clippy and rustfmt.
 - `cargo deny --all-features check`: dependencies meet the policy in `deny.toml`.
+- `helm lint` and `helm template` on `chart/`, and `scripts/check-versions.sh`: the chart is valid and carries the same version as the crate.
 - `npm ci`, `npm run check` and `npm run build` in `web/`: the UI installs from its lockfile, type-checks and builds.
 - `test -z "$(git status --porcelain -- web/dist)"`: the committed `web/dist`, which the binary embeds, matches a fresh build, with no changed or new files. If it fails, commit the rebuilt `web/dist`.
 
