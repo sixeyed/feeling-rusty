@@ -1,0 +1,110 @@
+# Checks every push and pull request: formatting, lints, tests, the challenges,
+# the dependency policy and the web UI.
+#
+# scripts/check.sh runs the same commands locally, in the same order. Keep the
+# two in step: a change to a command here belongs there too.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to the same branch or pull request cancels the run it replaces.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust:
+    # The same repo is mirrored to a Forgejo instance, which would otherwise try
+    # to run this too.
+    if: github.server_url == 'https://github.com'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # rustup is on the runner already; with no arguments it installs the
+      # toolchain and components named in rust-toolchain.toml.
+      - name: Install the Rust toolchain
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Formatting
+        run: cargo fmt --check
+
+      - name: Clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: Tests
+        run: cargo test --locked
+
+  challenges:
+    # The same repo is mirrored to a Forgejo instance, which would otherwise try
+    # to run this too.
+    if: github.server_url == 'https://github.com'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # verify runs clippy and rustfmt on every solution; both come with the
+      # toolchain file.
+      - name: Install the Rust toolchain
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Verify every challenge
+        run: cargo run --locked -- --content content verify
+
+  deny:
+    # The same repo is mirrored to a Forgejo instance, which would otherwise try
+    # to run this too.
+    if: github.server_url == 'https://github.com'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Advisories, licences, bans and sources, as set in deny.toml. By default
+      # the action runs `cargo deny --all-features check`.
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+
+  web:
+    # The same repo is mirrored to a Forgejo instance, which would otherwise try
+    # to run this too.
+    if: github.server_url == 'https://github.com'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Nothing in web/ pins a Node version, so this uses the current LTS.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install
+        working-directory: web
+        run: npm ci
+
+      - name: Type check
+        working-directory: web
+        run: npm run check
+
+      - name: Build
+        working-directory: web
+        run: npm run build
+
+      # The binary embeds the committed web/dist, so it must match the source.
+      - name: Check web/dist is current (if stale, run npm run build in web/ and commit web/dist)
+        run: |
+          git diff --exit-code -- web/dist || {
+            echo "::error::web/dist is stale: run 'cd web && npm ci && npm run build' and commit web/dist"
+            exit 1
+          }
