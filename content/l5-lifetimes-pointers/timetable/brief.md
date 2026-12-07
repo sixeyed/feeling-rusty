@@ -50,7 +50,7 @@ Then declare the struct for a whole timetable yourself, below `Departure`. Stret
 pub struct Timetable
 ```
 
-The lifetimes are yours to write, and this stage checks that `src/lib.rs` declares `Timetable` with a lifetime parameter. Written with none, it fails with two **E0106** "missing lifetime specifier" errors, labelled "expected named lifetime parameter": one at the `&str`, and one at `Departure`, because `Departure` has a lifetime parameter too and a struct field must say what it is. Each comes with "help: consider introducing a named lifetime parameter" and shows the fix for its own field. In Phrase book that help was often a trap; this time take it, for both fields. Elision only works in function signatures; in a struct, every borrowed field names its lifetime. Declare `<'a>` and use it on neither field and you get **E0392** "lifetime parameter `'a` is never used"; use `'a` without declaring it and you get **E0261** "use of undeclared lifetime name `'a`".
+The lifetimes are yours to write, and this stage checks that `src/lib.rs` declares `Timetable` with a lifetime parameter. Written with none, it fails with two **E0106** "missing lifetime specifier" errors, labelled "expected named lifetime parameter": one at the `&str`, and one at `Departure`, because `Departure` has a lifetime parameter too and a struct field must say what it is. Each comes with "help: consider introducing a named lifetime parameter" and shows the fix for its own field. In Phrase book that help was often a trap; this time take it, for both fields. Elision doesn't fill in a struct's field types: every borrowed field names its lifetime. Declare `<'a>` and use it on neither field and you get **E0392** "lifetime parameter `'a` is never used"; use `'a` without declaring it and you get **E0261** "use of undeclared lifetime name `'a`".
 
 <!-- stage: stretch1 -->
 Methods on a struct with a lifetime parameter go in an `impl` block that declares the parameter, then uses it, just as `impl<T> Fleet<T>` did in Hire shop:
@@ -118,7 +118,7 @@ timetable.departures.len()           // 3
 timetable.trains_to("Bérigny")       // [the 07:42]
 ```
 
-Nothing is copied. The `Vec` of departures is new, but every `&str` in the timetable is a slice of `text`, and a test checks it. Its helper, `lies_inside(part, text)`, takes `as_ptr()`, the address of a `&str`'s first byte (Moving day used it on `String`s), turns the two addresses into numbers with `as usize`, and checks that every byte of `part` lies within `text`; a copy with the same letters is somewhere else in memory and fails. No `unsafe` is needed to look at an address, only to use one.
+Nothing is copied. The `Vec` of departures is new, but every `&str` in the timetable is a slice of `text`, and a test checks it. Its helper, `lies_inside(part, text)`, takes `as_ptr()`, the address of a `&str`'s first byte (Moving day used it on `String`s), turns the two addresses into numbers with `as usize`, and checks that `part` starts at or after the start of `text` and ends (its start plus its length) at or before the end of `text`; a copy with the same letters is somewhere else in memory and fails. No `unsafe` is needed to look at an address, only to use one.
 
 `trains_to` returns two lifetimes in one type. The `&` is borrowed from the timetable, because the departures live in its `Vec`, and rule 3 gives it `self`'s lifetime. The `'a` inside is the text's, as always. Writing `&'a Departure<'a>` claims the departures live as long as the text, which isn't true, and fails with "lifetime may not live long enough".
 

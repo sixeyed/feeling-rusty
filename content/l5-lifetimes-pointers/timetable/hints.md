@@ -1,5 +1,5 @@
 <!-- stage: core -->
-Every field of a `Departure` is a piece of the line, so there's nothing to build: find the four pieces, check them, and put them in the struct. For `Timetable`, work out which of its fields borrow from the text, directly or through something else.
+Every field of a `Departure` is a piece of the line, so there's nothing to build. Work out what has to be true of the pieces before you hand them back. For `Timetable`, work out which of its fields borrow from the text, directly or through something else.
 
 ---
 
@@ -29,7 +29,7 @@ A timetable is a first line, then lines that are exactly what `parse_departure` 
 
 ---
 
-In `parse_timetable`, the station and the departures come from one `lines()` iterator: the station is its first item, and the departures are whatever is left in it after that, so there's no counting or skipping by position. `trains_to` goes in an `impl<'a> Timetable<'a>` block and hands back references into `self.departures`, so nothing is cloned.
+In `parse_timetable`, the two cases hint 2 doesn't cover each have their own place: a missing station name is settled on the first line, before any departure is read, and blank lines are dealt with among the rest, before they reach `parse_departure`. `trains_to` goes in an `impl<'a> Timetable<'a>` block and hands back references into `self.departures`, so nothing is cloned.
 
 <!-- stage: stretch3 -->
 Most names need nothing, or only trimming, and neither of those needs new text. Decide first whether a name has anything to collapse; only then think about building a new one.

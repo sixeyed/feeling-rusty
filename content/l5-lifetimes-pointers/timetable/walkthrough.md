@@ -33,7 +33,7 @@ pub struct Timetable<'a> {
 
 `Timetable` borrows in two ways: `station` directly, and `departures` through the `Departure`s in its `Vec`. Both come from the same text, so one lifetime covers both. That's why E0106 appeared at `Departure` as well as at `&str`: a type with a lifetime parameter needs one given wherever a struct uses it, because elision only fills in lifetimes in function signatures. The help was right this time because a field's lifetime can only be one the struct declares, or `'static`, which would rule out reading a timetable from a `String`. Declaring one is all the help does.
 
-A struct with `String` fields would also have passed this stage's tests. The next two stages are where it stops working.
+A `Timetable` with `String` fields would also pass this stage; stretch 2 is where it stops working.
 
 <!-- stage: stretch1 -->
 The methods read slices out of `calling_points`, which is itself a slice of the text, so their answers are slices of the text too:
@@ -105,7 +105,7 @@ impl<'a> Timetable<'a> {
 }
 ```
 
-`lines` keeps working on the same iterator after `next()` has taken the first line, so the departures start at the second. Collecting into `Option<Vec<_>>` stops at the first `None`, as collecting into `Result` did in Race results.
+`lines` keeps working on the same iterator after `next()` has taken the first line, so the departures start at the second. Collecting into `Option<Vec<_>>` stops at the first `None`, as collecting into `Result` did in Race results. A `None` doesn't say which line was bad, though; a real parser would return an error type that does, like the one you wrote in Paint mixer.
 
 "Zero-copy" means the text isn't copied; it doesn't mean nothing is allocated. The `Vec` of departures is on the heap, and each `Departure` in it is four pointer-and-length pairs, 64 bytes on a 64-bit machine. What isn't there is a second copy of any station name, however long the timetable is. The pointer test makes that a fact you can check: every field's bytes lie inside the caller's `String`. A version with `String` fields doesn't get past that test: its fields aren't `&str`s for the helper to take, and if they were turned into some, a copy's bytes would sit somewhere else.
 

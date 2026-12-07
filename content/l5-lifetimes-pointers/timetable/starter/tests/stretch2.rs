@@ -1,4 +1,4 @@
-use l5_timetable::{parse_departure, parse_timetable};
+use l5_timetable::{parse_departure, parse_timetable, Departure};
 
 const BOARD: &str = "Ashcombe Central
 07:15 | Millbrook Parkway | 2 | Ashby Road, Coldwater
@@ -72,11 +72,9 @@ fn nothing_is_copied_out_of_the_text() {
 #[test]
 fn trains_to_finds_every_train_that_stops_at_a_station() {
     let timetable = parse_timetable(BOARD).unwrap();
-    let times: Vec<&str> = timetable
-        .trains_to("Coldwater")
-        .iter()
-        .map(|d| d.time)
-        .collect();
+    // References into the timetable, not copies of its departures.
+    let found: Vec<&Departure> = timetable.trains_to("Coldwater");
+    let times: Vec<&str> = found.iter().map(|d| d.time).collect();
     assert_eq!(times, ["07:15", "08:30"]);
     assert!(timetable.trains_to("Ashcombe Central").is_empty());
 }
