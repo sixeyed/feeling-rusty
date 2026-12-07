@@ -1,0 +1,29 @@
+id = "l5-settings-loader"
+title = "Settings loader"
+level = 5
+order = 50
+kind = "refactor"
+summary = "A settings loader has an error enum with a From impl for everything. Swap it for Box<dyn Error>, write error types that fit in the box, get the type back out, and decide where a precise error is worth keeping."
+estimate_minutes = 50
+topics = ["box-dyn-error", "downcasting", "trait-objects", "question-mark-operator"]
+prerequisites = ["l5-pocket-calculator"]
+
+[[stage]]
+id = "core"
+title = "One box for every error"
+checks = [
+  { kind = "test" },
+  { kind = "source", file = "src/lib.rs", forbids = ["enum"], message = "Replace the error enum with Box<dyn Error>" },
+]
+
+[[stage]]
+id = "stretch1"
+title = "Errors of your own"
+
+[[stage]]
+id = "stretch2"
+title = "Getting the type back"
+
+[[stage]]
+id = "stretch3"
+title = "Precise outside, boxed inside"
