@@ -1,0 +1,33 @@
+id = "l6-call-centre"
+title = "Call centre"
+level = 6
+order = 20
+kind = "fix-compile"
+summary = "A call centre's operators each answer calls on a thread of their own, from one shared price list, and the compiler won't let an Rc cross between threads. Share with Arc, read the Send and Sync errors to find the field at fault, stop sharing what each thread can keep to itself, and borrow with scoped threads."
+estimate_minutes = 45
+topics = ["send-and-sync", "arc", "scoped-threads", "rc"]
+prerequisites = ["l6-pizza-ovens"]
+
+[[stage]]
+id = "core"
+title = "Rc stays on one thread"
+
+[[stage]]
+id = "stretch1"
+title = "Send, Sync, and the field at fault"
+
+[[stage]]
+id = "stretch2"
+title = "A tally nobody needs to share"
+checks = [
+  { kind = "test" },
+  { kind = "source", file = "src/stretch2.rs", forbids = ["RefCell", "Mutex", "RwLock"], message = "Give each operator a tally of their own" },
+]
+
+[[stage]]
+id = "stretch3"
+title = "Borrow for the length of a scope"
+checks = [
+  { kind = "test" },
+  { kind = "source", file = "src/stretch3.rs", needs = ["thread::scope"], message = "Borrow with thread::scope" },
+]
