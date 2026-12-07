@@ -1,0 +1,25 @@
+id = "l5-spam-filter"
+title = "Spam filter"
+level = 5
+order = 30
+kind = "extend"
+summary = "A mail filter knows two kinds of rule, held in an enum. Add a third, then open the set up with a trait and boxed trait objects, meet a method a trait object can't have, and store closures as rules."
+estimate_minutes = 50
+topics = ["trait-objects", "dyn-compatibility", "returning-closures", "box", "closures"]
+prerequisites = ["l5-timetable"]
+
+[[stage]]
+id = "core"
+title = "One more kind of rule"
+
+[[stage]]
+id = "stretch1"
+title = "Rules the crate has never seen"
+
+[[stage]]
+id = "stretch2"
+title = "A method that doesn't fit in a box"
+
+[[stage]]
+id = "stretch3"
+title = "Rules that are just closures"
