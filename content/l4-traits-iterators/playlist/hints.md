@@ -7,7 +7,7 @@ Integer division and remainder split seconds into minutes and the seconds left o
 
 ---
 
-In the trait's `formatted`, take `self.seconds()` once into a variable and build the string from its `/ 60` and its `% 60`, with the padding on the seconds only. `Track`'s `fmt` can call `self.formatted()` for the time in brackets. `Playlist::seconds` is the one method that goes through the tracks: get from each track to its length, then add up; the return type tells the consumer what type to add into.
+The arithmetic lives in one place: the default body of `formatted` in the trait, written once and working only from `self.seconds()`, so no `impl` block mentions minutes. `Track`'s `fmt` calls `formatted` for the time in brackets, and `impl Timed for Playlist` only supplies a total in `seconds`; the playlist's `formatted` then comes free.
 
 <!-- stage: stretch1 -->
 `.into()` and `.parse()` each come free from a trait you implement, as they did for `Rgb` in Paint mixer. For the parsing, write the steps down first: split, check the count, split the duration, parse two numbers, check the range. For `import`, think of a file as a list of lines, each of which is one `parse`.
@@ -25,19 +25,19 @@ Each method starts from `self.tracks.iter()`. Then decide which adapter does the
 
 ---
 
-`tracks` and `longer_than` are Race results' `finishers` again, and `longer_than`'s closure outlives the call, so it needs Sale day's `move`. `count_where` passes the caller's closure on through `filter`, which hands its closure a `&&Track`. `fits_in` needs `take_while` and a closure that changes a variable it captured; `numbered` needs `zip` and an endless range.
+`tracks` and `longer_than` are Race results' `finishers` again, and `longer_than`'s closure outlives the call, so it needs Sale day's `move`. `count_where` passes the caller's closure on through `filter`, which hands its closure a `&&Track`. `fits_in` needs an adapter that stops for good at the first no, with a closure that changes a variable it captured (`FnMut`, as in Sale day). `numbered` needs an adapter that pairs two iterators.
 
 ---
 
-In `count_where`, wrap `predicate` in a closure of your own inside `filter`, as `confirmed_bibs` did, then count. In `fits_in`, declare a running total before the chain; the `take_while` closure adds each track's length to it and compares the new total with the budget, and `collect` gives the `Vec`. In `numbered`, the numbers come from a range with no end, paired with the tracks, and each pair becomes one line; `{}` on a track uses your `Display`.
+`count_where` needs a closure of your own around `predicate`, as `confirmed_bibs` had. `fits_in` is a `take_while` whose closure keeps a running count in a variable declared before the chain. `numbered` uses `zip`, with its numbers from a range with no end and its text from your `Display`.
 
 <!-- stage: stretch3 -->
 An iterator is a struct that remembers where it has got to, plus one method that produces the next item. What does `Alternate` need to remember between calls, and when does that change?
 
 ---
 
-The impl needs `type Item`, set to the type the inner iterators yield, and `fn next(&mut self) -> Option<Self::Item>`. On each call, note whose turn it is and flip the flag for next time. Ask the side whose turn it was, and if it gives `None`, ask the other before giving up. `Option::or_else` means "this, or if it's `None`, try that", and only runs the fallback when it's needed.
+The impl needs `type Item`, set to the type the inner iterators yield, and `fn next(&mut self) -> Option<Self::Item>`. The `first_is_next` flag is the state: it records whose turn it is. For "this, or if it's `None`, try that", `Option` has `or_else`, which only works out the fallback when it's needed.
 
 ---
 
-`new` sets the flag so that `first` goes first. All the logic is in `next`, which needs the flag's old value after it has flipped it, so keep a copy before flipping. Flip it on every call, even after one side has run out; the fallback takes care of the rest. Don't use `or` for the fallback: its argument is worked out first, so it would pull an item from the other side every time and lose it.
+`new` sets the flag so that `first` goes first. All the logic lives in `next`. It works from the flag's value as it was before this call flips it, and it is one decision on that old value. The flip happens on every call, even after one side has run out.
