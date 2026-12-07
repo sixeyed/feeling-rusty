@@ -11,10 +11,18 @@ prerequisites = ["l3-vending-machine"]
 [[stage]]
 id = "core"
 title = "Nobody gets in twice"
+checks = [
+  { kind = "test" },
+  { kind = "source", file = "src/lib.rs", needs = ["HashSet"], message = "Store the guests in a HashSet" },
+]
 
 [[stage]]
 id = "stretch1"
 title = "The same report every time"
+checks = [
+  { kind = "test" },
+  { kind = "source", file = "src/stretch1.rs", needs = ["BTreeMap"], message = "Keep the tables in a BTreeMap" },
+]
 
 [[stage]]
 id = "stretch2"
@@ -23,3 +31,7 @@ title = "No-shows and gatecrashers"
 [[stage]]
 id = "stretch3"
 title = "Lookups that do nothing"
+checks = [
+  { kind = "test" },
+  { kind = "source", file = "src/stretch3.rs", needs = ["if let"], message = "Use if let for the lookups" },
+]

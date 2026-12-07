@@ -64,18 +64,3 @@ fn claim_by_code_says_what_went_wrong() {
     );
     assert_eq!(tickets.len(), 1);
 }
-
-#[test]
-fn stretch3_rs_has_no_match_left() {
-    let source = include_str!("../src/stretch3.rs");
-    for line in source.lines() {
-        let code = line.trim();
-        if code.starts_with("//") {
-            continue;
-        }
-        assert!(
-            !code.contains("match "),
-            "src/stretch3.rs still has a match: {code}"
-        );
-    }
-}

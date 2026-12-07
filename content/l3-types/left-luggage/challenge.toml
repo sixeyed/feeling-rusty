@@ -26,4 +26,5 @@ title = "Chains instead of matches"
 checks = [
   { kind = "test" },
   { kind = "clippy" },
+  { kind = "source", file = "src/stretch3.rs", forbids = ["match"], message = "Replace every match with an Option or Result method" },
 ]

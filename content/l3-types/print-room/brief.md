@@ -61,7 +61,7 @@ queue.run(20);    // vec!["Minutes", "Agenda"]: the report needs 40 sheets and o
 queue.waiting();  // Annual report, then Rota
 ```
 
-This stage is also checked with clippy: `cargo clippy --all-targets -- -D warnings` must be clean.
+This stage is also checked with clippy: `cargo clippy --all-targets -- -D warnings` must be clean. It also checks that `src/lib.rs` uses `while let`.
 
 <!-- stage: stretch2 -->
 Some jobs can't wait. The print room keeps a separate queue where the most urgent job always prints next. Add these types and methods:

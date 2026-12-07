@@ -153,6 +153,6 @@ pub fn badge(plus_ones: &HashMap<String, Vec<String>>, guest: &str) -> String {
 
 `get_mut` hands back a `&mut Vec<String>` pointing into the map, so the `push` lands where later calls will see it. `friends` doesn't need `mut`: the reference stays the same, and only the `Vec` it points at changes.
 
-The two forms suit different shapes. `let ... else` fits when the missing case means "give up now" and the rest of the function works with the value, unindented. `if let ... else` fits when both cases produce a result, as in `badge`. Both are shorter ways to write a `match` with a `Some(friends)` arm and a `None` arm, which is also a correct answer.
+The two forms suit different shapes. `let ... else` fits when the missing case means "give up now" and the rest of the function works with the value, unindented. `if let ... else` fits when both cases produce a result, as in `badge`. Both are shorter ways to write a `match` with a `Some(friends)` arm and a `None` arm. A `match` works too, but this stage checks for at least one `if let`.
 
 Its relative `while let` keeps looping for as long as a pattern matches, such as `while let Some(name) = queue.pop()`, which works through a `Vec` until it's empty.

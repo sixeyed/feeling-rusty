@@ -18,6 +18,7 @@ title = "Run until the paper runs out"
 checks = [
   { kind = "test" },
   { kind = "clippy" },
+  { kind = "source", file = "src/lib.rs", needs = ["while let"], message = "Run the queue with while let" },
 ]
 
 [[stage]]

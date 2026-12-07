@@ -151,7 +151,7 @@ pub fn ticket_number(code: &str) -> Option<u32>
 pub fn claim_by_code(tickets: &mut Vec<Ticket<u32, Suitcase>>, code: &str) -> Result<Suitcase, DeskError>
 ```
 
-This stage is also checked with clippy, across the whole crate: `cargo clippy --all-targets -- -D warnings` must be clean. At the start it reports "manual implementation of `Option::map`" in `weight_in` and "manual implementation of `ok`" in `ticket_number`. Clippy doesn't recognise every `match` that could be a method, so one of this stage's tests reads `src/stretch3.rs` and fails while any line that isn't a comment still contains `match ` (a line starting with `//` is a comment). `?` is still allowed.
+This stage is also checked with clippy, across the whole crate: `cargo clippy --all-targets -- -D warnings` must be clean. At the start it reports "manual implementation of `Option::map`" in `weight_in` and "manual implementation of `ok`" in `ticket_number`. Clippy doesn't recognise every `match` that could be a method, so this stage also checks that `src/stretch3.rs` has no `match` left outside comments. `?` is still allowed.
 
 ```rust
 weight_in(&locker)             // Some(18) for Asha's case; None for an empty locker
