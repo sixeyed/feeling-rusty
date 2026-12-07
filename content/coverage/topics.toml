@@ -1136,63 +1136,130 @@ links = [
 [[topic]]
 id = "threads"
 level = 6
+title = "Threads"
+links = [
+  { title = "Creating a new thread with spawn (The Rust Book)", url = "https://doc.rust-lang.org/book/ch16-01-threads.html#creating-a-new-thread-with-spawn" },
+  { title = "std::thread (std docs)", url = "https://doc.rust-lang.org/std/thread/index.html" },
+]
 
 [[topic]]
 id = "join-handle"
 level = 6
+title = "Join handles"
+links = [
+  { title = "Waiting for all threads to finish using join handles (The Rust Book)", url = "https://doc.rust-lang.org/book/ch16-01-threads.html#waiting-for-all-threads-to-finish-using-join-handles" },
+  { title = "JoinHandle (std docs)", url = "https://doc.rust-lang.org/std/thread/struct.JoinHandle.html" },
+]
 
 [[topic]]
 id = "move-closures"
 level = 6
+title = "Move closures with threads"
+links = [
+  { title = "Using move closures with threads (The Rust Book)", url = "https://doc.rust-lang.org/book/ch16-01-threads.html#using-move-closures-with-threads" },
+  { title = "Capturing (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/fn/closures/capture.html" },
+]
 
 [[topic]]
 id = "arc-mutex"
 level = 6
+title = "Arc and Mutex"
+links = [
+  { title = "Sharing a Mutex<T> between multiple threads (The Rust Book)", url = "https://doc.rust-lang.org/book/ch16-03-shared-state.html#sharing-a-mutext-between-multiple-threads" },
+  { title = "Multiple ownership with multiple threads (The Rust Book)", url = "https://doc.rust-lang.org/book/ch16-03-shared-state.html#multiple-ownership-with-multiple-threads" },
+  { title = "Mutex (std docs)", url = "https://doc.rust-lang.org/std/sync/struct.Mutex.html" },
+]
 
 [[topic]]
 id = "mpsc-channels"
 level = 6
+title = "Message passing with channels"
+links = [
+  { title = "Using message passing to transfer data between threads (The Rust Book)", url = "https://doc.rust-lang.org/book/ch16-02-message-passing.html#using-message-passing-to-transfer-data-between-threads" },
+  { title = "std::sync::mpsc (std docs)", url = "https://doc.rust-lang.org/std/sync/mpsc/index.html" },
+]
 
 [[topic]]
 id = "scoped-threads"
 level = 6
+title = "Scoped threads"
+links = [
+  { title = "thread::scope (std docs)", url = "https://doc.rust-lang.org/std/thread/fn.scope.html" },
+  { title = "Scope (std docs)", url = "https://doc.rust-lang.org/std/thread/struct.Scope.html" },
+]
 
 [[topic]]
 id = "rwlock"
 level = 6
+title = "RwLock"
+links = [
+  { title = "RwLock (std docs)", url = "https://doc.rust-lang.org/std/sync/struct.RwLock.html" },
+  { title = "RwLock::read (std docs)", url = "https://doc.rust-lang.org/std/sync/struct.RwLock.html#method.read" },
+]
 
 # not yet covered
 [[topic]]
 id = "arc"
 level = 6
+title = "Arc"
+links = [
+  { title = "Atomic reference counting with Arc<T> (The Rust Book)", url = "https://doc.rust-lang.org/book/ch16-03-shared-state.html#atomic-reference-counting-with-arct" },
+  { title = "Arc (std docs)", url = "https://doc.rust-lang.org/std/sync/struct.Arc.html" },
+]
 
 [[topic]]
 id = "send-and-sync"
 level = 6
+title = "Send and Sync"
+links = [
+  { title = "Extensible concurrency with the Send and Sync traits (The Rust Book)", url = "https://doc.rust-lang.org/book/ch16-04-extensible-concurrency-sync-and-send.html#extensible-concurrency-with-send-and-sync" },
+  { title = "Send and Sync (The Rustonomicon)", url = "https://doc.rust-lang.org/nomicon/send-and-sync.html" },
+]
 
 [[topic]]
 id = "atomics"
 level = 6
-
-[[topic]]
-id = "rayon"
-level = 6
+title = "Atomics"
+links = [
+  { title = "std::sync::atomic (std docs)", url = "https://doc.rust-lang.org/std/sync/atomic/index.html" },
+  { title = "Atomics (The Rustonomicon)", url = "https://doc.rust-lang.org/nomicon/atomics.html" },
+]
 
 [[topic]]
 id = "thread-local"
 level = 6
+title = "Thread-local storage"
+links = [
+  { title = "thread_local! (std docs)", url = "https://doc.rust-lang.org/std/macro.thread_local.html" },
+  { title = "LocalKey (std docs)", url = "https://doc.rust-lang.org/std/thread/struct.LocalKey.html" },
+]
 
 [[topic]]
 id = "deadlocks"
 level = 6
+title = "Deadlocks"
+links = [
+  { title = "Similarities between RefCell<T>/Rc<T> and Mutex<T>/Arc<T> (The Rust Book)", url = "https://doc.rust-lang.org/book/ch16-03-shared-state.html#similarities-between-refcelltrct-and-mutextarct" },
+  { title = "Mutex::lock (std docs)", url = "https://doc.rust-lang.org/std/sync/struct.Mutex.html#method.lock" },
+]
 
 [[topic]]
 id = "once-and-lazy-lock"
 level = 6
+title = "OnceLock and LazyLock"
+links = [
+  { title = "OnceLock (std docs)", url = "https://doc.rust-lang.org/std/sync/struct.OnceLock.html" },
+  { title = "LazyLock (std docs)", url = "https://doc.rust-lang.org/std/sync/struct.LazyLock.html" },
+]
 
 [[topic]]
 id = "condvar-and-barrier"
 level = 6
+title = "Condvar and Barrier"
+links = [
+  { title = "Condvar (std docs)", url = "https://doc.rust-lang.org/std/sync/struct.Condvar.html" },
+  { title = "Barrier (std docs)", url = "https://doc.rust-lang.org/std/sync/struct.Barrier.html" },
+]
 
 # ---- Level 7 ----
 [[topic]]
@@ -1258,6 +1325,10 @@ level = 7
 
 [[topic]]
 id = "external-crates"
+level = 7
+
+[[topic]]
+id = "rayon"
 level = 7
 
 [[topic]]
