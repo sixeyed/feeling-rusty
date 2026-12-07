@@ -18,8 +18,9 @@ description = "Structs, enums and pattern matching, with Option and Result for e
 
 [[level]]
 level = 4
+ready = true
 title = "Traits, iterators and closures"
-description = "Shared behaviour across types, and the iterator chains that idiomatic Rust is written in."
+description = "Shared behaviour across types, and the iterator chains that idiomatic Rust is written in. Traits and conversions, operators and the Eq, Hash and Ord contracts, generic and blanket impls, closures, and writing an iterator of your own."
 
 [[level]]
 level = 5

@@ -591,7 +591,6 @@ links = [
   { title = "HashMap (std docs)", url = "https://doc.rust-lang.org/std/collections/struct.HashMap.html" },
 ]
 
-# not yet covered
 [[topic]]
 id = "generics"
 level = 3
@@ -800,7 +799,6 @@ links = [
   { title = "Implementing Iterator (std iter docs)", url = "https://doc.rust-lang.org/std/iter/index.html#implementing-iterator" },
 ]
 
-# not yet covered
 [[topic]]
 id = "trait-bounds"
 level = 4

@@ -1,6 +1,6 @@
 # Plan: finish Level 4, "Traits, iterators and closures"
 
-Status: approved 2026-12-07.
+Status: built.
 
 ## Goal
 
@@ -66,7 +66,7 @@ Prerequisites chain in order: each challenge lists the one before it, and Hire s
 - stretch2: `collect` into a `HashMap`, a `String`, and a `Result<Vec<_>, _>`.
 - stretch3: laziness (a chain does nothing until consumed; `take` on an endless range) and the three ways to iterate a `Vec`: `&v`, `&mut v`, `v`.
 
-Each Race results stage has a `source` check that forbids `for` in that stage's file, and a clippy check.
+Each Race results stage has a `source` check that forbids loops in that stage's file, and a clippy check.
 
 **Playlist** (exists)
 - Reviewed after the six are written, for repetition: by then the learner has met everything in its core and first two stretches. The review decides what its briefs can stop explaining, whether any stage should be harder, and whether its last stage carries associated types on its own.
@@ -76,11 +76,13 @@ Each Race results stage has a `source` check that forbids `for` in that stage's 
 
 Used only where one construct is the stage's teaching point, and stated in the brief:
 
-| Challenge | Stage | Rule |
-|---|---|---|
-| Race results | every stage | forbids `for` in the stage's file |
-| Sale day | stretch2 | needs `move` |
-| Hire shop | stretch3 | needs `where` |
+| Challenge | Stage | Rule | Message |
+|---|---|---|---|
+| Hire shop | core | needs `impl Hire for Drill` in `src/lib.rs` | Implement Hire for Drill |
+| Hire shop | stretch3 | needs `where` in `src/lib.rs` | Write the bounds in a where clause |
+| Sale day | stretch3 | needs `move` in `src/lib.rs` | Use move in the closures you return |
+| Race results | every stage | forbids `for`, `while` and `loop` in the stage's file | Use iterator methods, not for loops |
+| Race results | stretch3 | forbids `clone`, `cloned`, `to_owned` and `to_string` in `src/stretch3.rs` | Move the names out, don't copy them |
 
 ## Other work
 
@@ -103,3 +105,13 @@ Used only where one construct is the stage's teaching point, and stated in the b
 
 - **Split Playlist into the introductions.** Rejected: it means rewriting a finished challenge, and the level would have no challenge that uses traits, closures and iterators together.
 - **Leave Playlist first.** Rejected: it meets traits, conversions, closures and iterator chains in one sitting, which is too much for a first look at traits.
+
+## As built
+
+The challenges follow the stage lists above, with these differences.
+
+- **Hire shop:** the core gives the `Hire` trait in the starter and has the learner write an `impl` block. `Ladder` has one with a `todo!` body, and `Drill` has none, so the learner writes it. The core's source check looks for `impl Hire for Drill`.
+- **Sale day:** stretch2 is `FnOnce` only. `move`, and returning closures with `impl Fn`, are both in stretch3, which has the source check for `move`.
+- **Museum labels:** in stretch3 the learner writes the blanket impl. It conflicts with the hand-written impls, so they go. `Notice` loses its custom label as a result, because stable Rust can't keep one beside a blanket impl.
+- **Race results:** the source check forbids `while` and `loop` as well as `for`. Stretch3 also forbids `clone`, `cloned`, `to_owned` and `to_string`.
+- **Playlist:** stretch1 gained an import function, `Playlist::import`, that reads a whole text file of tracks using the new `FromStr` impl.
