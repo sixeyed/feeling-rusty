@@ -85,6 +85,9 @@ It coaches. It reads your files and the latest check results, explains errors in
 | `crates/feeling-rusty/` | The engine: a Rust binary (axum, tokio) that serves the UI, watches your files, runs cargo, and drives the tutor |
 | `web/` | The UI (Svelte). `web/dist` is the built copy the binary embeds |
 | `Dockerfile`, `chart/` | The container image and a Helm chart for it; `.github/workflows/image.yml` builds and publishes the image |
+| `.github/workflows/ci.yml`, `codeql.yml` | CI for pushes to main, pull requests and a weekly run (format, lints, tests, challenges, dependencies, web build), and CodeQL scanning |
+| `rust-toolchain.toml` | The Rust version and components the repo is built and tested with |
+| `deny.toml` | The dependency policy `cargo deny check` enforces: advisories, licences, bans and sources |
 | `content/` | The challenges, one cargo project each, plus the level list and the topic plan with its reading links |
 | `docs/design.md` | The design: goals and the decisions behind it |
 | `docs/authoring.md` | How to write a challenge |
@@ -97,7 +100,10 @@ cargo run -- --content content        # engine, reading challenges live from the
 cd web && npm install && npm run dev  # UI with hot reload, proxying /api to the engine
 cd web && npm run build               # refresh web/dist before building a release binary
 cargo run -- --content content verify # check all challenges
+scripts/check.sh                      # run what CI runs: fmt, clippy, tests, challenges, cargo-deny, web build
 ```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for what the checks are for and the lint policy, and [SECURITY.md](SECURITY.md) for how to report a vulnerability.
 
 ## Licence
 

@@ -57,7 +57,7 @@ impl App {
     pub fn new(content: Content, cfg: Config, tutor: ToolInfo, cargo: ToolInfo) -> Result<App> {
         std::fs::create_dir_all(&cfg.workspace_root)?;
         std::fs::create_dir_all(&cfg.data_dir)?;
-        let progress = ProgressStore::open(&cfg.data_dir.join("progress.json"))?;
+        let progress = ProgressStore::open(&cfg.data_dir.join("progress.json"));
         let env = CheckEnv {
             target_dir: cfg.data_dir.join("target"),
             scratch_dir: cfg.data_dir.join("scratch"),
@@ -213,7 +213,7 @@ async fn run_check(app: &Arc<App>, id: &str, hub: &Arc<Hub>) {
         result.stages.push(r);
     }
     result.status = checks::overall(&result.stages);
-    result.duration_ms = Some(clock.elapsed().as_millis() as u64);
+    result.duration_ms = Some(u64::try_from(clock.elapsed().as_millis()).unwrap_or(u64::MAX));
     *hub.last_check.lock().unwrap() = Some(result.clone());
     let _ = hub.tx.send(Event::Check(result.clone()));
 
@@ -257,7 +257,7 @@ pub fn spawn_watcher(app: Arc<App>) -> Result<()> {
             tokio::pin!(deadline);
             loop {
                 tokio::select! {
-                    _ = &mut deadline => break,
+                    () = &mut deadline => break,
                     more = rx.recv() => match more {
                         Some(p) => batch.push(p),
                         None => break,

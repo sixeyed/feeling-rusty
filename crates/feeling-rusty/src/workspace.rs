@@ -19,7 +19,7 @@ pub fn is_ignored_path(rel: &Path) -> bool {
 pub fn copy_tree(from: &Path, to: &Path, skip: &dyn Fn(&Path) -> bool) -> Result<()> {
     for entry in walkdir::WalkDir::new(from)
         .into_iter()
-        .filter_map(|e| e.ok())
+        .filter_map(std::result::Result::ok)
     {
         let rel = entry.path().strip_prefix(from).unwrap();
         if rel.as_os_str().is_empty() || is_ignored_path(rel) || skip(rel) {
@@ -93,7 +93,7 @@ fn git(dir: &Path, args: &[&str]) -> Result<()> {
         .stderr(std::process::Stdio::null())
         .status()?;
     if !status.success() {
-        bail!("git {:?} failed", args);
+        bail!("git {args:?} failed");
     }
     Ok(())
 }

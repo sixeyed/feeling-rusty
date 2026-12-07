@@ -439,7 +439,7 @@ async fn run_unit(dir: &Path, env: &CheckEnv) -> CheckItem {
     let (tests_ran, tests) = parse_test_output(&ran.stdout);
     let (status, mut output) = unit_verdict(ran.success, tests_ran, &tests, &ran.stderr);
     if status == Outcome::Failed && tests.iter().any(|t| t.status != "ignored") {
-        output = ran.stdout.clone();
+        output.clone_from(&ran.stdout);
     }
     CheckItem {
         kind: "unit",
@@ -489,7 +489,7 @@ async fn run_regression(
     let prepared = crate::workspace::copy_tree(baseline_src, &baseline, &|rel| {
         challenge.stage_of_test_file(rel).is_some()
     })
-    .and_then(|_| {
+    .and_then(|()| {
         std::fs::create_dir_all(baseline.join("tests"))?;
         std::fs::copy(&theirs, baseline.join(&rel))?;
         Ok(())
@@ -676,9 +676,9 @@ fn contains_construct(normalized: &str, pattern: &str) -> bool {
         let at = from + found;
         let before = normalized[..at].chars().next_back();
         let after = normalized[at + pattern.len()..].chars().next();
-        if !(word_start && before.is_some_and(is_ident_char))
-            && !(word_end && after.is_some_and(is_ident_char))
-        {
+        let joins_before = word_start && before.is_some_and(is_ident_char);
+        let joins_after = word_end && after.is_some_and(is_ident_char);
+        if !(joins_before || joins_after) {
             return true;
         }
         from = at + normalized[at..].chars().next().map_or(1, char::len_utf8);
@@ -762,7 +762,7 @@ pub async fn run_stage(
                     .iter()
                     .all(|i: &CheckItem| i.status == Outcome::Passed)
                 {
-                    items.push(run_clippy(dir, env).await)
+                    items.push(run_clippy(dir, env).await);
                 } else {
                     items.push(CheckItem {
                         kind: "clippy",
@@ -770,14 +770,14 @@ pub async fn run_stage(
                         status: Outcome::Failed,
                         tests: Vec::new(),
                         output: "Runs once the checks above pass.".into(),
-                    })
+                    });
                 }
             }
             CheckSpec::Fmt => items.push(run_fmt(dir, env).await),
             CheckSpec::Doctest => items.push(run_doctest(dir, env).await),
             CheckSpec::Unit => items.push(run_unit(dir, env).await),
             CheckSpec::Regression { test } => {
-                items.extend(run_regression(challenge, baseline_src, dir, env, test).await)
+                items.extend(run_regression(challenge, baseline_src, dir, env, test).await);
             }
             CheckSpec::Answer { file, expect } => items.push(run_answer(dir, file, expect)),
             CheckSpec::Source {
@@ -831,7 +831,7 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
     }
 
     fn strings(items: &[&str]) -> Vec<String> {
-        items.iter().map(|s| s.to_string()).collect()
+        items.iter().map(std::string::ToString::to_string).collect()
     }
 
     #[test]
@@ -924,23 +924,20 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
         ));
         assert!(uses(r#"let s = "/* not a comment"; match x {}"#, "match"));
         assert!(uses(r#"let q = '"'; let s: HashSet<u8>; // "#, "HashSet"));
-        assert!(uses(r#"let c = '/'; let d = '/'; match x {}"#, "match"));
+        assert!(uses(r"let c = '/'; let d = '/'; match x {}", "match"));
         assert!(uses(
-            r#"fn f<'a>(s: &'a str) -> &'a str { s } // match"#,
+            r"fn f<'a>(s: &'a str) -> &'a str { s } // match",
             "&'a str"
         ));
-        assert!(!uses(r#"fn f<'a>(s: &'a str) {} // match"#, "match"));
+        assert!(!uses(r"fn f<'a>(s: &'a str) {} // match", "match"));
     }
 
     #[test]
     fn raw_strings_do_not_confuse_the_rest_of_the_file() {
-        assert!(uses(r##"let r = r"C:\path\"; match x {}"##, "match"));
-        assert!(uses(
-            r###"let r = r#"say "//" here"#; match x {}"###,
-            "match"
-        ));
-        assert!(!uses(r###"let r = r#"a "# ; // match"###, "match"));
-        assert!(uses(r###"let b = br#"/*"#; match x {}"###, "match"));
+        assert!(uses(r#"let r = r"C:\path\"; match x {}"#, "match"));
+        assert!(uses(r##"let r = r#"say "//" here"#; match x {}"##, "match"));
+        assert!(!uses(r##"let r = r#"a "# ; // match"##, "match"));
+        assert!(uses(r##"let b = br#"/*"#; match x {}"##, "match"));
     }
 
     #[test]

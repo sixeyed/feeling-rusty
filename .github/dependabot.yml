@@ -1,0 +1,34 @@
+# Weekly dependency update pull requests. Minor and patch updates for each
+# ecosystem arrive together in one grouped PR; major updates come one at a time.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  # No docker entry: the Dockerfile's FROM lines use the RUST_VERSION and DEBIAN
+  # ARGs, which Dependabot can't update. Bump RUST_VERSION by hand, together
+  # with the channel in rust-toolchain.toml.

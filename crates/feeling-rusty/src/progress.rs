@@ -60,7 +60,7 @@ impl ChallengeProgress {
     }
 
     pub fn stage_state(&self, id: &str) -> StageState {
-        self.stages.get(id).map(|s| s.state).unwrap_or_default()
+        self.stages.get(id).map_or_default(|s| s.state)
     }
 
     /// The first stage that is not finished, if the challenge is started.
@@ -129,15 +129,15 @@ pub struct ProgressStore {
 }
 
 impl ProgressStore {
-    pub fn open(path: &Path) -> Result<ProgressStore> {
+    pub fn open(path: &Path) -> ProgressStore {
         let data = match std::fs::read_to_string(path) {
             Ok(text) => serde_json::from_str(&text).unwrap_or_default(),
             Err(_) => ProgressFile::default(),
         };
-        Ok(ProgressStore {
+        ProgressStore {
             path: path.to_path_buf(),
             data,
-        })
+        }
     }
 
     pub fn get(&self, id: &str) -> ChallengeProgress {

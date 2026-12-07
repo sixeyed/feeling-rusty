@@ -1,0 +1,132 @@
+# Checks pushes to main, pull requests and a weekly run: formatting, lints,
+# tests, the challenges, the dependency policy and the web UI.
+#
+# scripts/check.sh runs the same commands locally (the jobs here run in
+# parallel; the script runs them one after another). Keep the two in step: a
+# change to a command here belongs there too.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    # Weekly, so new RustSec advisories are noticed even when nothing is pushed.
+    - cron: "23 5 * * 1"
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels the run it replaces. Runs on main are
+# never cancelled, so every commit there gets a complete result.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  rust:
+    # The same repo is mirrored to a Forgejo instance, which would otherwise try
+    # to run this too.
+    if: github.server_url == 'https://github.com'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # No job pushes, so don't leave the token in .git/config.
+          persist-credentials: false
+
+      # rustup is on the runner already; with no arguments it installs the
+      # toolchain and components named in rust-toolchain.toml.
+      - name: Install the Rust toolchain
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Formatting
+        run: cargo fmt --check
+
+      - name: Clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: Tests
+        run: cargo test --locked
+
+  challenges:
+    # The same repo is mirrored to a Forgejo instance, which would otherwise try
+    # to run this too.
+    if: github.server_url == 'https://github.com'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # No job pushes, so don't leave the token in .git/config.
+          persist-credentials: false
+
+      # verify runs clippy and rustfmt on every solution; both come with the
+      # toolchain file.
+      - name: Install the Rust toolchain
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Verify every challenge
+        run: cargo run --locked -- --content content verify
+
+  deny:
+    # The same repo is mirrored to a Forgejo instance, which would otherwise try
+    # to run this too.
+    if: github.server_url == 'https://github.com'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # No job pushes, so don't leave the token in .git/config.
+          persist-credentials: false
+
+      # Advisories, licences, bans and sources, as set in deny.toml. By default
+      # the action runs `cargo deny --all-features check`.
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+
+  web:
+    # The same repo is mirrored to a Forgejo instance, which would otherwise try
+    # to run this too.
+    if: github.server_url == 'https://github.com'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # No job pushes, so don't leave the token in .git/config.
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: web/.nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install
+        working-directory: web
+        run: npm ci
+
+      - name: Type check
+        working-directory: web
+        run: npm run check
+
+      - name: Build
+        working-directory: web
+        run: npm run build
+
+      # The binary embeds the committed web/dist, so it must match the source.
+      # git status also catches new files the build added.
+      - name: Check web/dist is current (if stale, run npm run build in web/ and commit web/dist)
+        run: |
+          test -z "$(git status --porcelain -- web/dist)" || {
+            git status --short -- web/dist
+            echo "::error::web/dist is stale: run 'cd web && npm ci && npm run build' and commit web/dist"
+            exit 1
+          }

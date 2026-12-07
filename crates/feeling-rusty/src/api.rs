@@ -152,7 +152,7 @@ fn detail(app: &App, c: &Challenge) -> Value {
             } else {
                 StageState::Locked
             };
-            let revealed = p.stages.get(&s.id).map(|sp| sp.hints_revealed).unwrap_or(0);
+            let revealed = p.stages.get(&s.id).map_or(0, |sp| sp.hints_revealed);
             json!({
                 "id": s.id,
                 "title": s.title,
@@ -199,7 +199,7 @@ async fn get_state(State(app): State<Shared>) -> Json<Value> {
             level_numbers.push(c.level);
         }
     }
-    level_numbers.sort();
+    level_numbers.sort_unstable();
     let mut in_progress = None;
     let mut first_new = None;
     for n in level_numbers {
