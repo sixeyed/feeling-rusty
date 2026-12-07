@@ -57,6 +57,23 @@ fn static_problems(c: &Challenge) -> Vec<String> {
                 s.id, s.id
             ));
         }
+        // A source check that the starter already passes would teach nothing.
+        for check in &s.checks {
+            if let CheckSpec::Source {
+                file,
+                needs,
+                forbids,
+                message,
+            } = check
+                && checks::run_source(&c.starter_dir(), file, needs, forbids, message).status
+                    == Outcome::Passed
+            {
+                problems.push(format!(
+                    "{}: the source check \"{message}\" already passes on the starter",
+                    s.id
+                ));
+            }
+        }
     }
     problems
 }
