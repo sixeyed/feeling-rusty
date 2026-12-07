@@ -157,5 +157,3 @@ tidy_name("Kirkby  Fell")       // Cow::Owned(String::from("Kirkby Fell"))
 A `Cow<str>` can be used as a `&str`: `str` methods work on it, and `&name` can be passed where a `&str` is wanted. `into_owned()` turns it into a `String`, copying the text only if it was borrowed. Returning a bare `&str` or `String` where a `Cow` is wanted fails with **E0308** "mismatched types": "expected `Cow<'_, str>`, found `&str`" (or "found `String`").
 
 The tests check which variant they got with `matches!`. `matches!(value, pattern)` is `true` if the value fits the pattern, a one-arm `match`: `matches!(tidied, Cow::Borrowed(_))` is true for a borrowed `Cow`, whatever it holds. A `tidy_name` that always copies fails those tests, and so does one that never does.
-
-This stage checks that `src/lib.rs` uses `Cow`.

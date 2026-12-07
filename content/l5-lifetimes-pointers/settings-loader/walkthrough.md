@@ -35,7 +35,7 @@ fn number(key: &str, value: &str, min: u32, max: u32) -> Result<u32, Box<dyn Err
 
 `?` on an `Err(e)` returns `Err(From::from(e))`. The starter needed a `From` impl for each error it wrapped; now the standard library's `impl<'a, E: Error + 'a> From<E> for Box<dyn Error + 'a>` covers every error type there is, in one blanket impl. `From<String>` and `From<&str>` wrap a message in a small error type of the standard library's own, so a message is an error too.
 
-A `Box<dyn Error>` is a trait object, as `Box<dyn Rule>` was: a pointer to the error on the heap and a pointer to its vtable. Boxing an error allocates, unless the error has no size, and printing it goes through the vtable. For errors, which are rare and mostly printed, that cost rarely matters.
+A `Box<dyn Error>` is a trait object, as `Box<dyn Rule>` was: a pointer to the error on the heap and a pointer to its vtable. Boxing an error allocates, unless the error takes no space, and printing it goes through the vtable. For errors, which are rare and mostly printed, that cost rarely matters.
 
 One thing that looks odd: `Box<dyn Error>` doesn't implement `Error` itself. If it did, the blanket impl would also give `From<Box<dyn Error>> for Box<dyn Error>`, which collides with the standard `impl<T> From<T> for T`. So you can't box a box, and you never need to.
 

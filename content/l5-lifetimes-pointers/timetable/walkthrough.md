@@ -31,7 +31,7 @@ pub struct Timetable<'a> {
 
 `Departure<'a>` says its fields are borrowed from something valid for `'a`. It doesn't say what: at each call to `parse_departure`, `'a` becomes the lifetime of whatever `line` borrows. From then on, the compiler checks every use of that `Departure` against it, wherever the value goes. A `Departure` can't be used after its text is dropped or changed, any more than a bare `&str` could. The parameter is how the struct carries that rule with it.
 
-`Timetable` borrows in two ways: `station` directly, and `departures` through the `Departure`s in its `Vec`. Both come from the same text, so one lifetime covers both. That's why E0106 appeared at `Departure` as well as at `&str`: a type with a lifetime parameter needs one given wherever a struct uses it, because elision only fills in lifetimes in function signatures. The help was right this time because a field's lifetime can only be one the struct declares, or `'static`, which would rule out reading a timetable from a `String`. Declaring one is all the help does.
+`Timetable` borrows in two ways: `station` directly, and `departures` through the `Departure`s in its `Vec`. Both come from the same text, so one lifetime covers both. That's why E0106 appeared at `Departure` as well as at `&str`: a type with a lifetime parameter needs one given wherever a struct uses it, because elision doesn't fill in a struct's field types. The help was right this time because a field's lifetime can only be one the struct declares, or `'static`, which would rule out reading a timetable from a `String`. Declaring one is all the help does.
 
 A `Timetable` with `String` fields would also pass this stage; stretch 2 is where it stops working.
 

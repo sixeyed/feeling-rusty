@@ -88,7 +88,7 @@ Show one or two example calls and results.
 ...
 ```
 
-- **brief.md**: say precisely what to implement, including signatures. The learner should never have to read the tests to find out the function name. Don't teach the concept at length; link ideas in a sentence and let them work.
+- **brief.md**: say precisely what to implement, including signatures. The learner should never have to read the tests to find out the function name. Introduce a concept the stage needs in a few sentences, with a skeleton on something that isn't the exercise; keep the reasoning for the walkthrough.
 - **hints.md**: exactly three hints per stage, separated by a line containing only `---`, written to the standard in *Hints* below.
 - **walkthrough.md**: per stage, the "working it out": the reasoning, the stage's solution code in a ```rust block, and what the alternatives or common mistakes are. This is where the teaching happens. 150–350 words per stage plus code.
 
@@ -102,9 +102,9 @@ The three hints for a stage are graded: each one gets a stuck learner a little f
 
 Each hint adds something to the one before. If hint 3 only says hint 2 again more loudly, the hints don't grade.
 
-Hint 3 never contains a function body, a finished line or expression, an iterator chain, or the whole algorithm in prose. A sentence that lists every step in order is the algorithm, even with no code in it. In a `refactor`, hint 3 may say which loop becomes which kind of step, never the chain. In a `fix-compile`, it may say which line the fix goes on and what kind of change it needs, never the corrected line.
+Hint 3 never contains a function body, a finished line or expression, an iterator chain, or the whole algorithm in prose. A sentence that lists every step in order is the algorithm, even with no code in it. In a `refactor`, hint 3 may say which loop becomes which kind of step, never the chain. In a `fix-compile`, it may say which line the fix goes on and what kind of change it needs, never the corrected line. What hint 3 may not contain, hints 1 and 2 may not either.
 
-A hint can fail the other way too. Level 4 had a hint 3 cut down to "it is one decision on that old value", which no longer told a stuck learner where to look: hint 3 always names the place.
+A hint can fail the other way too. Level 4 had a hint 3 cut down to "it is one decision on that old value", which no longer told a stuck learner where to look: hint 3 always names the place. In a stage with several functions, it names each place, and spends the approach on the hardest one.
 
 A test for both failures: after hint 3, the learner should know which function to open and what kind of thing to write there, with every line still left for them to work out.
 

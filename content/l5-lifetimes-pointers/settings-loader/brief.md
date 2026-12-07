@@ -28,7 +28,7 @@ The standard library's error types all implement one trait, `std::error::Error`,
 impl<'a, E: Error + 'a> From<E> for Box<dyn Error + 'a>
 ```
 
-and two more that turn a message into an error: `From<&str>` and `From<String>`. So with `Box<dyn Error>` as the error type, `?` takes any error, and `.into()` turns any message into one. Here are both on something that isn't a setting:
+(The `'a`s let the box hold an error that borrows something; with none written it is `'static`, as in Spam filter.) There are two more that turn a message into an error: `From<&str>` and `From<String>`. So with `Box<dyn Error>` as the error type, `?` takes any error, and `.into()` turns any message into one. Here are both on something that isn't a setting:
 
 ```rust
 use std::error::Error;

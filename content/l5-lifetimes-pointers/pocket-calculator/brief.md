@@ -185,7 +185,7 @@ The first build has two errors:
 
 Leave both lines alone. Using the field instead (`&checked.expr`) makes the library compile, and then the tests fail with **E0599** "no method named `eval` found for struct `Checked` in the current scope", the same E0308 at `render(&checked)`, and the same E0614. The tests can't see the field, and neither can anyone else outside the module. Methods on `Checked` that pass each call on to the `Expr` don't help either: they fix the first and not the other two.
 
-`*` is a trait, `std::ops::Deref`, as `+` was `Add` in Tape measure. Where `Add` had `type Output`, `Deref` has `type Target`: the type you get to when you look through the value.
+Behind `*` is a trait, `std::ops::Deref`, as `+` was `Add` in Tape measure. Where `Add` had `type Output`, `Deref` has `type Target`: the type you get to when you look through the value.
 
 ```rust
 use std::ops::Deref;

@@ -1011,7 +1011,7 @@ level = 5
 title = "Interior mutability"
 links = [
   { title = "Using interior mutability (The Rust Book)", url = "https://doc.rust-lang.org/book/ch15-05-interior-mutability.html#using-interior-mutability" },
-  { title = "Shareable mutable containers (std docs)", url = "https://doc.rust-lang.org/std/cell/index.html" },
+  { title = "Interior mutability (The Rust Reference)", url = "https://doc.rust-lang.org/reference/interior-mutability.html" },
 ]
 
 [[topic]]
@@ -1091,8 +1091,9 @@ id = "mem-swap-replace-take"
 level = 5
 title = "mem::swap, replace and take"
 links = [
-  { title = "mem::take (std docs)", url = "https://doc.rust-lang.org/std/mem/fn.take.html" },
   { title = "mem::swap (std docs)", url = "https://doc.rust-lang.org/std/mem/fn.swap.html" },
+  { title = "mem::replace (std docs)", url = "https://doc.rust-lang.org/std/mem/fn.replace.html" },
+  { title = "mem::take (std docs)", url = "https://doc.rust-lang.org/std/mem/fn.take.html" },
 ]
 
 [[topic]]
@@ -1128,7 +1129,7 @@ level = 5
 title = "Dyn compatibility"
 links = [
   { title = "Dyn compatibility (The Rust Reference)", url = "https://doc.rust-lang.org/reference/items/traits.html#dyn-compatibility" },
-  { title = "Using trait objects to abstract over shared behavior (The Rust Book)", url = "https://doc.rust-lang.org/book/ch18-02-trait-objects.html#using-trait-objects-to-abstract-over-shared-behavior" },
+  { title = "E0038 (Rust error codes index)", url = "https://doc.rust-lang.org/error_codes/E0038.html" },
 ]
 
 # ---- Level 6 ----

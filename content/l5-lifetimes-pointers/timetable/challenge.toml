@@ -27,7 +27,3 @@ title = "The whole board, copied nowhere"
 [[stage]]
 id = "stretch3"
 title = "Copy only what changes"
-checks = [
-  { kind = "test" },
-  { kind = "source", file = "src/lib.rs", needs = ["Cow"], message = "Return a Cow, and borrow when nothing changes" },
-]

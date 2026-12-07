@@ -107,7 +107,7 @@ pub fn with_stats(self, stats: &Rc<RefCell<Stats>>) -> Self
 - `highlight` keeps its signature, `&self` included: the stats change through the `RefCell`, as Band practice's members changed their set list.
 - A highlighter that was never given stats works as before. `matches` doesn't record anything.
 
-`Stats` holds a `String`, so it isn't `Copy`, and Band practice's `Cell` can't help: its `get` copies the value out. A `RefCell` lends the `Stats` out in place, so one `borrow_mut()` makes all three changes. The struct now borrows some things and shares ownership of another: the stats add no lifetime to it, and stay usable after every highlighter, and every needle, that fed them has gone. That's why `last_needle` is a `String` of its own and not a `&str`.
+`Stats` holds a `String`, so it isn't `Copy`, and Band practice's `Cell` is a poor fit: its `get` copies the value out, so every change would mean taking the whole `Stats` out and putting it back. A `RefCell` lends the `Stats` out in place, so one `borrow_mut()` makes all three changes. The struct now borrows some things and shares ownership of another: the stats add no lifetime to it, and stay usable after every highlighter, and every needle, that fed them has gone. That's why `last_needle` is a `String` of its own and not a `&str`.
 
 `with_stats` takes `self` by value, changes it and hands it back. To assign to one of its fields, the parameter must be written `mut self`; without it you get **E0594** "cannot assign to `self.stats`, as `self` is not declared as mutable".
 

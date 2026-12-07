@@ -18,7 +18,7 @@ The barrier has to close on every way out of a block: the end, an early `return`
 
 ---
 
-Three places to write code: `open`, `hold` in `impl Passage<'_>`, and one `Drop` impl per guard. In `hold`, the guard must borrow from the passage, so look at what the compiler says about moving out of `self.barrier`.
+Four places to write code: `open`, `hold` in `impl Passage<'_>`, and one `Drop` impl per guard. In `hold`, the guard must borrow from the passage, so look at what the compiler says about moving out of `self.barrier`.
 
 <!-- stage: stretch2 -->
 Treat each state as a type of its own, and decide which of them each method belongs to. A method that only exists in one state can only be called in that state.
@@ -29,7 +29,7 @@ A type per state, and methods that exist for only one of them: in Hire shop, an 
 
 ---
 
-`open`, `close` and `log` each go in the `impl` block named for the state they work in. The transitions own the old barrier, so what's inside it can be reused in the new one. The doc test goes on `open`; write it without `compile_fail` first and read the error.
+`open` goes in an `impl` block for `Barrier<Closed>` alone and `close` in one for `Barrier<Open>`, each written with the state's name where a generic `impl` has its parameter; `log` goes in an `impl<State>` block that covers every state. The transitions own the old barrier, so what's inside it can be reused in the new one. The doc test goes on `open`; write it without `compile_fail` first and read the error.
 
 <!-- stage: stretch3 -->
 The barrier never looks at its `state` value, only at its type. And once the states have no values, there's nothing to put in that field. What would let the struct mention `State` without holding one?

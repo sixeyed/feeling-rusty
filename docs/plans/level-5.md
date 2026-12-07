@@ -86,7 +86,6 @@ Only where one construct is the stage's teaching point and tests can't pin it, e
 | Challenge | Stage | Check | Rule | Message |
 |---|---|---|---|---|
 | Timetable | core | source | needs `struct Timetable<'` | Declare Timetable with a lifetime parameter |
-| Timetable | stretch3 | source | needs `Cow` | Return a Cow, and borrow when nothing changes |
 | Settings loader | core | source | forbids `enum` in `src/lib.rs` | Replace the error enum with Box<dyn Error> |
 | Band practice | stretch3 | source | needs `Cell<u32>` | Make looks a Cell<u32> |
 | Ticket barrier | core | source | needs `mem::` | Move the value out with std::mem |
@@ -126,6 +125,7 @@ Where the challenges differ from the stage lists above.
 
 - Phrase book's core is the case where the answer always comes from one input. Stretch1 is the case where it can come from either.
 - Timetable's core has the learner declare a struct with a lifetime, checked by name.
+- Timetable's planned `Cow` source check was dropped because the tests already pin both variants.
 - Spam filter's enum is called `BuiltIn` from the start, and stays for the built-in rules.
 - Pocket calculator pins "moved, not copied" with an address test, not a source check.
 - Settings loader's core forbids the enum in `lib.rs`. The public enum of stretch3 lives in `stretch3.rs`.

@@ -96,7 +96,7 @@ scores.borrow_mut().push(4);                       // a mutable borrow, for this
 scoreboard.borrow().len()                          // 3
 ```
 
-Changing a value through a shared handle like this is called *interior mutability*.
+Changing a value through a shared reference, as `borrow_mut` does through `&self`, is called *interior mutability*.
 
 Change the set list in `Band` and `Member` to an `Rc<RefCell<SetList>>`, and both `set_list` methods to return `&Rc<RefCell<SetList>>`: this stage's tests name that type. Keep the field names, `SetList`'s methods and `Band::new`'s signature. Core's tests keep passing, because all they do with the `Rc` is compare and count it.
 

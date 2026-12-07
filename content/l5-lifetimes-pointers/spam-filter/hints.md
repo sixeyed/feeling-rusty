@@ -25,11 +25,11 @@ Read one E0038 to the end: it names the method and the reason. The question isn'
 
 ---
 
-A `where` clause can go on one method, and in a trait, `Self` is whichever type is implementing it. The trait that `dyn Rule` lacks, the one stretch 1's E0277 named, can be asked for on one method; a method that asks for it is left out of the trait object's table, and can't be called through a `dyn Rule`.
+A `where` clause can go on one method, and in a trait, `Self` is whichever type is implementing it. The trait that `dyn Rule` lacks, `Sized`, the one stretch 1's E0277 named, can be asked for on one method; a method that asks for it is left out of the trait object's table, and can't be called through a `dyn Rule`.
 
 ---
 
-In `rules.rs`, `count_flagged` alone gets the bound `Self: Sized`, in a `where` clause between its return type and its body; the rest of the trait is unchanged. `tally` goes in `filter.rs`, next to `reasons`, and is built the same way: one pair for each rule in the list, its description and a count of the messages its `flags` says yes to.
+In `rules.rs`, only `count_flagged` changes, and only its signature: a `where` clause between its return type and its body, saying what `Self` has to be for the method to exist. The rest of the trait is unchanged. `tally` goes in `filter.rs`, next to `reasons`, and is built the same way: one pair for each rule in the list, made with the two methods a `dyn Rule` still has.
 
 <!-- stage: stretch3 -->
 There are two pieces: a way into the filter for a closure, and a function that picks a closure. The filter's list holds `Box<dyn Rule>`, and a closure has no `describe`, so something has to stand between the two.
