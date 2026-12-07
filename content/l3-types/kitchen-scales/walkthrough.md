@@ -1,7 +1,7 @@
 <!-- stage: core -->
 A `u32` says how big a number is, not what it counts. In the starter, `hydration(flour: u32, water: u32)` accepts its arguments either way round, and `dough_summary` did call it the wrong way round: `hydration(water, flour)` works out 500 as a percentage of 350 and prints 142%. Names on parameters are documentation, and the compiler doesn't read documentation.
 
-A newtype is a tuple struct with one field that gives a plain value a new name and a new type. `Grams(500)` and `Millilitres(500)` hold the same number but are as different to the compiler as a `String` and a `bool`. In memory a `Grams` is exactly a `u32`, so the safety costs nothing at run time.
+A newtype is a tuple struct with one field that gives a plain value a new name and a new type. `Grams(500)` and `Millilitres(500)` hold the same number but are as different to the compiler as a `String` and a `bool`. A `Grams` is the same size in memory as a `u32`, so the safety costs nothing at run time.
 
 ```rust
 #[derive(Clone, Copy)]
@@ -46,7 +46,7 @@ The second mix-up was `dough_weight(flour, salt, water)`. It added the same thre
 
 The `#[derive(Clone, Copy)]` line is there because `dough_summary` uses `flour` three times. A new struct is moved when you pass it, not copied, until you say it may be copied. The next stage looks at what that line and its neighbours do.
 
-Adding `Grams + Grams` with a real `+` needs a trait implementation, which is Level 4. Until then, unwrap, add and wrap.
+Adding `Grams + Grams` with a real `+` needs a trait implementation, which comes later, once you've met traits. Until then, unwrap, add and wrap.
 
 <!-- stage: stretch1 -->
 `derive` asks the compiler to write the code for a standard ability, based on the fields. For a struct with one `u32` field, each derived ability behaves just as it does on the `u32`:
@@ -168,5 +168,7 @@ Compare `scaled` with `scale_grams`. The arithmetic is identical, but `scale_gra
 `ZeroServings` is a unit struct, a type with no fields at all. With only one way to fail, there is nothing for an error to carry, and a named type reads better in a signature than `()`. If you later add a maximum, it can grow into an enum like `VendError`.
 
 The tests show the caller's side: a test function can return `Result<(), ZeroServings>`, and `Servings::new(4)?` either gives the value or ends the test with the error.
+
+The tests can't check that the field is private, because code that builds `Servings(0)` from outside simply wouldn't compile, and a test file can't hold code that doesn't compile. Check it yourself: there should be no `pub` inside `Servings(...)`.
 
 `get` is how other code reads the number. There is no `set`; a `Servings` that could be changed to zero after it was made would undo the whole idea.

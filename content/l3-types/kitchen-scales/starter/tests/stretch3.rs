@@ -2,8 +2,8 @@ use l3_kitchen_scales::{Grams, Millilitres, Servings, ZeroServings};
 
 #[test]
 fn servings_can_be_any_number_above_zero() {
-    assert_eq!(Servings::new(6).map(Servings::get), Ok(6));
-    assert_eq!(Servings::new(1).map(Servings::get), Ok(1));
+    assert_eq!(Servings::new(6).unwrap().get(), 6);
+    assert_eq!(Servings::new(1).unwrap().get(), 1);
 }
 
 #[test]

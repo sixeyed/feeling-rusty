@@ -33,7 +33,7 @@ dough_summary(Grams(500), Millilitres(350), Grams(10))
 
 There are two mix-ups in the starter. One gives a wrong answer, and a test catches it. The other happens to give the right number today, and no test could catch it. You don't need to hunt for either: once the signatures change, the compiler points at both. Fix them the way the compiler suggests, by passing the right value, not by changing a signature back.
 
-One more error will turn up in `dough_summary`: "use of moved value". A `u32` is copied every time you pass it, but a struct you have just defined is moved, so once `flour` has gone to `dough_weight` it can't go to `hydration` as well. Put this line above both structs to make them copy like the numbers they replace:
+Two more errors will turn up in `dough_summary`. The first is from `format!`: "`Grams` doesn't implement `std::fmt::Display`", which means `{}` doesn't know how to print your new type. Print the number inside instead. `{flour.0}` isn't allowed inside the braces, so write `{}` in the string and pass `flour.0` and the others as arguments after it. The second is "use of moved value". A `u32` is copied every time you pass it, but a struct you have just defined is moved, so once `flour` has gone to `dough_weight` it can't go to `hydration` as well. Put this line above both structs to make them copy like the numbers they replace:
 
 ```rust
 #[derive(Clone, Copy)]
