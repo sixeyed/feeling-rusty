@@ -382,7 +382,7 @@ pub fn read_text_tree(dir: &Path) -> Vec<(String, String)> {
     for entry in walkdir::WalkDir::new(dir)
         .sort_by_file_name()
         .into_iter()
-        .filter_map(|e| e.ok())
+        .filter_map(std::result::Result::ok)
     {
         if !entry.file_type().is_file() {
             continue;

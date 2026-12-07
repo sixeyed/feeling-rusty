@@ -110,6 +110,9 @@ fn cargo_info() -> ToolInfo {
     }
 }
 
+// main reads the options and runs one arm per subcommand; splitting it would
+// spread the startup sequence over several functions for no gain in clarity.
+#[allow(clippy::too_many_lines)]
 #[tokio::main]
 async fn main() -> Result<()> {
     let cli = Cli::parse();
@@ -121,13 +124,12 @@ async fn main() -> Result<()> {
         .unwrap_or_else(|| home.join(".feeling-rusty"));
     std::fs::create_dir_all(&data_dir)?;
 
-    let content_dir = match &cli.content {
-        Some(dir) => dir.clone(),
-        None => {
-            let dir = data_dir.join("content");
-            unpack_embedded(&dir).context("unpacking built-in challenges")?;
-            dir
-        }
+    let content_dir = if let Some(dir) = &cli.content {
+        dir.clone()
+    } else {
+        let dir = data_dir.join("content");
+        unpack_embedded(&dir).context("unpacking built-in challenges")?;
+        dir
     };
     let content = content::Content::load(&content_dir)
         .with_context(|| format!("loading challenges from {}", content_dir.display()))?;

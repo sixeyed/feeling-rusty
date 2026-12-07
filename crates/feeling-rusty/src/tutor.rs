@@ -136,11 +136,7 @@ fn context_block(
         .collect();
     s.push_str(&format!("Stages: {}\n", states.join("; ")));
     if let Some(active) = progress.active_stage(challenge) {
-        let revealed = progress
-            .stages
-            .get(active)
-            .map(|p| p.hints_revealed)
-            .unwrap_or(0);
+        let revealed = progress.stages.get(active).map_or(0, |p| p.hints_revealed);
         s.push_str(&format!(
             "Hints already revealed for {active}: {revealed} of 3\n"
         ));
@@ -199,7 +195,7 @@ pub fn ask(app: Arc<App>, challenge_id: String, req: Request) -> mpsc::Receiver<
                         role: "assistant".into(),
                         kind: req.kind.clone(),
                         text: text.clone(),
-                    })
+                    });
                 });
                 TutorEvent::Done(text)
             }
@@ -324,7 +320,10 @@ struct Failure {
 }
 
 /// Run one `claude -p` call and stream its reply to `tx`.
-#[allow(clippy::too_many_arguments)]
+// One call to the CLI, start to finish: spawning it, reading its stream and
+// handling each way it can end. It reads best in one place, and its inputs
+// are all different things, so a struct to bundle them would only add noise.
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 async fn call_claude(
     app: &Arc<App>,
     id: &str,

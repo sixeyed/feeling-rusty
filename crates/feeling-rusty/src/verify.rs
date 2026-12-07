@@ -102,7 +102,7 @@ async fn dynamic_problems(c: &Challenge, env: &CheckEnv) -> Vec<String> {
     }
     match (c.kind, r.status) {
         (Kind::FixCompile, Outcome::Failed) => {
-            problems.push("kind is fix-compile but the starter compiles".into())
+            problems.push("kind is fix-compile but the starter compiles".into());
         }
         (Kind::Write | Kind::FixBug | Kind::Issue, Outcome::BuildError) => problems.push(format!(
             "kind is {:?} but the starter doesn't compile with the core tests",
@@ -114,7 +114,7 @@ async fn dynamic_problems(c: &Challenge, env: &CheckEnv) -> Vec<String> {
     // 2. With the solution laid over the full starter, every stage must pass.
     let _ = std::fs::remove_dir_all(&dir);
     let overlay = copy_tree(&starter, &dir, &|_| false)
-        .and_then(|_| copy_tree(&c.solution_dir(), &dir, &|_| false));
+        .and_then(|()| copy_tree(&c.solution_dir(), &dir, &|_| false));
     if let Err(e) = overlay {
         return vec![format!("could not overlay the solution: {e:#}")];
     }
@@ -251,7 +251,7 @@ pub async fn run(content: &Content, data_dir: &Path, opts: Options) -> bool {
                 "  Used by challenges but missing from coverage/topics.toml: {}",
                 unknown
                     .iter()
-                    .map(|t| t.to_string())
+                    .map(std::string::ToString::to_string)
                     .collect::<Vec<_>>()
                     .join(", ")
             );

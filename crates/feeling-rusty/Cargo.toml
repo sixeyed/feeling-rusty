@@ -2,6 +2,9 @@
 name = "feeling-rusty"
 version = "0.1.2"
 edition = "2024"
+# The version this is built and tested with (see rust-toolchain.toml), not a
+# researched minimum: older compilers may work but nothing checks them.
+rust-version = "1.100"
 license = "MIT"
 description = "A local practice app that takes Rust learners from beginner to maintainer."
 repository = "https://github.com/sixeyed/feeling-rusty"
@@ -31,3 +34,6 @@ tokio-stream = "0.1.19"
 toml = "1.2.3"
 uuid = { version = "1.29.3", features = ["v4"] }
 walkdir = "2.5.1"
+
+[lints]
+workspace = true
