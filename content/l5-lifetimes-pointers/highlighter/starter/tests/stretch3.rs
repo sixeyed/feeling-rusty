@@ -4,19 +4,16 @@ use std::rc::Rc;
 use l5_highlighter::{Highlighter, Stats};
 
 #[test]
-fn stats_start_at_zero() {
-    assert_eq!(
-        Stats::default(),
-        Stats {
-            searches: 0,
-            matches: 0
-        }
-    );
-}
-
-#[test]
 fn a_highlighter_reports_each_search_and_its_matches() {
     let stats = Rc::new(RefCell::new(Stats::default()));
+    assert_eq!(
+        *stats.borrow(),
+        Stats {
+            searches: 0,
+            matches: 0,
+            last_needle: None
+        }
+    );
     let highlighter = Highlighter::new("tide").with_stats(&stats);
     highlighter.highlight("tide after tide");
     highlighter.highlight("the tide comes in");
@@ -33,7 +30,8 @@ fn a_search_that_finds_nothing_still_counts_as_a_search() {
         *stats.borrow(),
         Stats {
             searches: 1,
-            matches: 0
+            matches: 0,
+            last_needle: Some(String::from("moon"))
         }
     );
 }
@@ -57,9 +55,23 @@ fn several_highlighters_add_to_the_same_stats() {
         *stats.borrow(),
         Stats {
             searches: 3,
-            matches: 4
+            matches: 4,
+            last_needle: Some(String::from("tide"))
         }
     );
+}
+
+#[test]
+fn the_last_needle_is_the_one_searched_for_most_recently() {
+    let stats = Rc::new(RefCell::new(Stats::default()));
+    let tide = Highlighter::new("tide").with_stats(&stats);
+    let moon = Highlighter::new("moon").with_stats(&stats);
+    tide.highlight("tide after tide");
+    assert_eq!(stats.borrow().last_needle.as_deref(), Some("tide"));
+    moon.highlight("tide after tide");
+    assert_eq!(stats.borrow().last_needle.as_deref(), Some("moon"));
+    tide.matches("tide after tide");
+    assert_eq!(stats.borrow().last_needle.as_deref(), Some("moon"));
 }
 
 #[test]
@@ -75,13 +87,15 @@ fn each_highlighter_holds_its_own_handle_on_the_stats() {
 }
 
 #[test]
-fn the_stats_outlive_the_highlighters_that_fed_them() {
+fn the_stats_outlive_the_highlighters_and_needles_that_fed_them() {
     let stats = Rc::new(RefCell::new(Stats::default()));
     {
-        let highlighter = Highlighter::new("tide").with_stats(&stats);
+        let needle = String::from("tide");
+        let highlighter = Highlighter::new(&needle).with_stats(&stats);
         highlighter.highlight("tide after tide");
     }
     assert_eq!(stats.borrow().matches, 2);
+    assert_eq!(stats.borrow().last_needle.as_deref(), Some("tide"));
 }
 
 #[test]

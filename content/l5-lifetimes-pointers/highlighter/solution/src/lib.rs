@@ -50,12 +50,14 @@ pub fn offset_of(text: &str, part: &str) -> Option<usize> {
 }
 
 /// Running totals that several highlighters can share.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Stats {
     /// How many times `highlight` has been called.
     pub searches: usize,
     /// How many matches those calls found in total.
     pub matches: usize,
+    /// The needle of the most recent `highlight` call, if there has been one.
+    pub last_needle: Option<String>,
 }
 
 /// Finds a needle in any text and marks it up. Borrows the needle and the
@@ -109,6 +111,7 @@ impl<'a> Highlighter<'a> {
             let mut stats = stats.borrow_mut();
             stats.searches += 1;
             stats.matches += count;
+            stats.last_needle = Some(self.needle.to_string());
         }
         if count == 0 {
             return Cow::Borrowed(text);

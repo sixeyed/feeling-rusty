@@ -18,7 +18,7 @@ The struct and its `impl` line follow Timetable's `Departure<'a>`, and inside th
 
 ---
 
-In `needle`, the return type takes the lifetime the needle came in with, which the struct already has a name for, and the body copies the stored reference out. In `matches`, the text and the result share a lifetime that is neither `self`'s nor the struct's `'a`, so the method declares one; the body can hand the work to `find_all`.
+Both signatures are in the `impl` block. `needle` and `matches` each need one lifetime written where the compiler's default (rule 3) is wrong. Decide, for each, which input the answer really comes from, then name that lifetime.
 
 <!-- stage: stretch2 -->
 There are two outcomes, and it's cheapest to know which one you're in before building anything. Then think about how to walk through the text once, copying the unchanged stretches and adding markers around each match.
@@ -29,15 +29,15 @@ There are two outcomes, and it's cheapest to know which one you're in before bui
 
 ---
 
-`new` passes its needle to `with_markers`, with the square brackets. In `highlight`, settle the match count first (`matches` can tell you) and return the borrowed text straight away when there's nothing to mark. Otherwise build the `String` from a slice of the text that starts as all of it and moves past each match as you copy; whatever is left after the last match still has to go on the end.
+`highlight` is where this goes: settle which of the two outcomes you are in before allocating anything, then walk the text a match at a time, keeping track of how much of it is still unread. Check what happens after the last match.
 
 <!-- stage: stretch3 -->
 Two separate problems are being solved here. Several highlighters need to own the same `Stats` at once, and `highlight` needs to change those stats through a `&self`. Band practice solved both, with one tool each, nested one inside the other. Not every highlighter has stats.
 
 ---
 
-`Rc::clone` makes another handle on the same value, and `borrow_mut()` on a `RefCell` gives a mutable guard through a shared reference. A field that may or may not be there is an `Option`. `with_stats` changes `self` and gives it back, which needs `mut self`.
+`Rc::clone` makes another handle on the same value, and `borrow_mut()` on a `RefCell` gives a mutable guard through a shared reference. A field that may or may not be there is an `Option`. `with_stats` changes `self` and gives it back, which needs `mut self`. The stats outlive every needle they record, so the needle they keep has to be text of their own.
 
 ---
 
-The new field starts empty in `with_markers`, and `with_stats` fills it with a clone of the handle it was given. In `highlight`, the stats are updated once the match count is known and before the early return for text with no match, or a search that finds nothing won't count. Keep the guard in a block of its own, or a single statement, so the `RefCell` is free again straight away.
+The new field starts empty in `with_markers`, and `with_stats` fills it with a clone of the handle it was given. In `highlight`, the stats are updated once the match count is known and before the early return for text with no match, or a search that finds nothing won't be recorded. One guard can make all three changes; keep it in a block of its own so the `RefCell` is free again straight away.

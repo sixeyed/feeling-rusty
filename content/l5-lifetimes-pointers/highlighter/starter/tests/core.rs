@@ -3,25 +3,14 @@ use l5_highlighter::{find_all, find_first, first_line_with, offset_of};
 const POEM: &str = "the tide comes in\nthe tide goes out\nnobody minds the tide";
 
 #[test]
-fn finds_every_occurrence_in_order() {
+fn finds_every_occurrence_in_order_without_overlaps() {
     assert_eq!(find_all(POEM, "tide"), ["tide", "tide", "tide"]);
     assert_eq!(find_all(POEM, "goes"), ["goes"]);
     assert!(find_all(POEM, "moon").is_empty());
-}
-
-#[test]
-fn matches_do_not_overlap_and_an_empty_needle_finds_nothing() {
     assert_eq!(find_all("aaaaa", "aa").len(), 2);
+    // An empty needle finds nothing, and nothing is found in empty text.
     assert!(find_all("aaaaa", "").is_empty());
     assert!(find_all("", "a").is_empty());
-}
-
-#[test]
-fn matches_are_slices_of_the_text_not_copies() {
-    let text = String::from("the tide comes in, the tide goes out");
-    let found = find_all(&text, "tide");
-    assert_eq!(offset_of(&text, found[0]), Some(4));
-    assert_eq!(offset_of(&text, found[1]), Some(23));
 }
 
 #[test]
@@ -49,9 +38,12 @@ fn first_line_with_returns_the_whole_line_without_its_newline() {
 }
 
 #[test]
-fn offset_of_tells_a_real_slice_from_an_equal_copy() {
-    let text = String::from("the tide comes in");
-    assert_eq!(offset_of(&text, &text[4..8]), Some(4));
+fn matches_are_slices_of_the_text_not_copies() {
+    let text = String::from("the tide comes in, the tide goes out");
+    let found = find_all(&text, "tide");
+    assert_eq!(offset_of(&text, found[0]), Some(4));
+    assert_eq!(offset_of(&text, found[1]), Some(23));
+    assert_eq!(offset_of(&text, &text[9..14]), Some(9));
     assert_eq!(offset_of(&text, &text), Some(0));
     // Same characters, different allocation: not a slice of `text`.
     let copy = String::from("tide");

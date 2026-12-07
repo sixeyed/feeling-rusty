@@ -10,7 +10,7 @@ pub fn find_first<'t, 'n>(text: &'t str, needles: &[&'n str]) -> Option<(&'n str
 pub fn offset_of(text: &str, part: &str) -> Option<usize>
 ```
 
-The first two are Phrase book's `translate` again: the answer borrows from `text`, and the needle only has to last for the call. `find_first` names two lifetimes, `<'t, 'n>`, because its answer comes from two places: the needle is one of the caller's strings, valid for `'n`, and the match is a slice of `text`, valid for `'t`, so a caller can keep either after the other has gone. The list itself only has to last for the call: the needle is copied out of it, as Timetable's `next_stop` copied a `&'a str` out of a `Departure`.
+`'t` is the text's lifetime and `'n` is a needle's; from stretch 1, `'a` is the struct's. The first two are Phrase book's `translate` again: the answer borrows from `text`, and the needle only has to last for the call. `find_first` names two lifetimes, `<'t, 'n>`, because its answer comes from two places: the needle is one of the caller's strings, valid for `'n`, and the match is a slice of `text`, valid for `'t`, so a caller can keep either after the other has gone. The list itself only has to last for the call: the needle is copied out of it, as Timetable's `next_stop` copied a `&'a str` out of a `Departure`.
 
 - `find_all` returns every occurrence of `needle` in `text`, left to right, each one a slice of `text`. Matches don't overlap: `"aa"` occurs twice in `"aaaaa"`. An empty needle finds nothing.
 - `first_line_with` returns the first line that contains `needle`, without its line ending, or `None`.
@@ -85,13 +85,14 @@ html.highlight("tide");                       // "<mark>tide</mark>"
 ```
 
 <!-- stage: stretch3 -->
-The app wants a running total across all its highlighters: how many searches, how many matches. Add this type as written:
+The app wants a running total across all its highlighters: how many searches, how many matches, and what was searched for last. Add this type as written:
 
 ```rust
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Stats {
     pub searches: usize,
     pub matches: usize,
+    pub last_needle: Option<String>,
 }
 ```
 
@@ -102,11 +103,11 @@ pub fn with_stats(self, stats: &Rc<RefCell<Stats>>) -> Self
 ```
 
 - `with_stats` gives the highlighter its own handle on the shared `Stats` (a clone of the `Rc`, not of the `Stats`) and returns the highlighter. Several highlighters can be given the same one.
-- From then on, every call to `highlight` adds 1 to `searches` and the number of matches it found to `matches`. A search that finds nothing still counts as a search, though it returns early with the borrowed text.
+- From then on, every call to `highlight` adds 1 to `searches`, adds the number of matches it found to `matches`, and sets `last_needle` to its needle. A search that finds nothing still counts as a search and still sets `last_needle`, though it returns early with the borrowed text.
 - `highlight` keeps its signature, `&self` included: the stats change through the `RefCell`, as Band practice's members changed their set list.
 - A highlighter that was never given stats works as before. `matches` doesn't record anything.
 
-The struct now borrows some things and shares ownership of another: the stats add no lifetime to it, and stay usable after every highlighter that fed them has gone.
+`Stats` holds a `String`, so it isn't `Copy`, and Band practice's `Cell` can't help: its `get` copies the value out. A `RefCell` lends the `Stats` out in place, so one `borrow_mut()` makes all three changes. The struct now borrows some things and shares ownership of another: the stats add no lifetime to it, and stay usable after every highlighter, and every needle, that fed them has gone. That's why `last_needle` is a `String` of its own and not a `&str`.
 
 `with_stats` takes `self` by value, changes it and hands it back. To assign to one of its fields, the parameter must be written `mut self`; without it you get **E0594** "cannot assign to `self.stats`, as `self` is not declared as mutable".
 
@@ -117,5 +118,5 @@ let moon = Highlighter::new("moon").with_stats(&stats);
 
 tide.highlight("tide after tide");
 moon.highlight("tide after tide");
-*stats.borrow();    // Stats { searches: 2, matches: 2 }
+*stats.borrow();    // Stats { searches: 2, matches: 2, last_needle: Some("moon") }
 ```

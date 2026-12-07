@@ -34,9 +34,9 @@ Written with no lifetimes, `find_first` gets E0106, whose help says the signatur
 
 The text and the needles: a test keeps a match after its needles have gone, and another keeps a needle after the text has gone, and they fail with E0597 "`tide` does not live long enough" and "`text` does not live long enough". Each half of the answer comes from one place, so each half gets that place's name, `'t` or `'n`.
 
-The list and the needles: `&'n [&'n str]` says the needle is borrowed from the list itself. Both of those tests make their list in a block and use the answer after it, so they also get E0597 "`needles` does not live long enough", even the one whose needles live on; the one that passes a temporary array gets E0716 "temporary value dropped while borrowed". The list only has to last for the call, so its lifetime is left out. The `|&needle|` pattern copies each `&'n str` out of it, as reading `self.destination` through a short `&self` gave Timetable's `next_stop` a `&'a str`.
+The list and the needles: `&'n [&'n str]` says the needle is borrowed from the list itself. The test that passes a temporary array gets E0716 "temporary value dropped while borrowed", and the test that builds its list in a block and uses the needle after it gets E0597 "`needles` does not live long enough". (With all-`'a`, the other block test gets that E0597 too: five.) The list only has to last for the call, so its lifetime is left out. The `|&needle|` pattern copies each `&'n str` out of it, as reading `self.destination` through a short `&self` gave Timetable's `next_stop` a `&'a str`.
 
-`min_by_key` returns the first of equal minimums, which is the tie rule; a loop that only replaces its best on a strictly smaller position does the same. Two wrong answers the tests catch: the first needle in the list that occurs anywhere, and a forgotten empty needle, which `find` reports at 0, so it would win every time.
+`min_by_key` returns the first of equal minimums, which is the tie rule. Two wrong answers the tests catch: the first needle in the list that occurs anywhere, and a forgotten empty needle, which `find` reports at 0, so it would win every time.
 
 <!-- stage: stretch1 -->
 The struct and the `impl` line are Timetable's. The stage is in the two return types.
@@ -151,6 +151,7 @@ impl<'a> Highlighter<'a> {
             let mut stats = stats.borrow_mut();
             stats.searches += 1;
             stats.matches += count;
+            stats.last_needle = Some(self.needle.to_string());
         }
         if count == 0 {
             return Cow::Borrowed(text);
@@ -164,6 +165,6 @@ impl<'a> Highlighter<'a> {
 
 The struct now holds two kinds of thing. The needle and the markers are borrowed, and `'a` ties every highlighter to them. The stats are owned, jointly, by every handle on them, so they need no lifetime, and the struct gets none from them. The two kinds don't constrain each other: a highlighter still can't outlive its needle, and the stats outlive every highlighter that fed them: one test reads the numbers afterwards, and the `strong_count` test watches the count go 1, 3, and back to 1.
 
-Where the update goes matters because of stretch 2's early return. Put it on the owned path only, after the `if count == 0`, and a search that finds nothing isn't counted; that's the bug `a_search_that_finds_nothing_still_counts_as_a_search` catches. The guard lives only inside the `if let` block, so the `RefCell` is free again before the function builds anything. Holding it across a call into code that might borrow the same stats is how Band practice's `suggest` panicked with "RefCell already mutably borrowed".
+Where the update goes matters because of stretch 2's early return. Put it on the owned path only, after the `if count == 0`, and a search that finds nothing isn't counted; that's the bug `a_search_that_finds_nothing_still_counts_as_a_search` catches. Updating the counts first and `last_needle` only on the owned path fails it too, and two more tests. The guard lives only inside the `if let` block, so the `RefCell` is free again before the function builds anything. Holding it across a call into code that might borrow the same stats is how Band practice's `suggest` panicked with "RefCell already mutably borrowed".
 
-A `&'a RefCell<Stats>` field would also have shared the stats, with no count at all, at the cost of a second lifetime and a caller who has to keep the stats alive longer than every highlighter; with `Rc`, nobody has to be the one that outlives the rest. Since `Stats` is `Copy`, Band practice's `Cell` would have worked too: `get` a copy, change it, `set` it back. `RefCell` lets `highlight` change two fields in place under one guard, and the API names it. `Rc`, `RefCell` and `Cell` are all for one thread; `Arc` and `Mutex` arrive at Level 6.
+`last_needle` is why this is a `RefCell` and not Band practice's `Cell`. `Stats` holds a `String`, so it isn't `Copy`, and `Cell`'s `get`, which copies the value out, isn't available. `RefCell` lends the `Stats` out in place, so one guard makes all three changes, as one `borrow_mut()` changed Band practice's set list. The needle is copied into a `String` because the stats have no lifetime and outlive every needle they record; a `&'a str` would need `Stats<'a>`, tying the shared totals to one needle's lifetime. `Rc` and `RefCell` are for one thread; `Arc` and `Mutex` arrive at Level 6.
