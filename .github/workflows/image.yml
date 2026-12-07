@@ -4,7 +4,8 @@
 #   push to main      -> :edge and :sha-<short>
 #   tag vX.Y.Z        -> :X.Y.Z, :X.Y and :latest (the tag must match Cargo.toml),
 #                        and the Helm chart to ghcr.io/sixeyed/charts/feeling-rusty
-#   pull request      -> builds both platforms, pushes nothing
+#   pull request      -> builds both platforms, pushes nothing; only when the
+#                        pull request changes something the image is built from
 name: image
 
 on:
@@ -12,6 +13,17 @@ on:
     branches: [main]
     tags: ["v*.*.*"]
   pull_request:
+    # Everything the Dockerfile copies in, plus the files that define the build.
+    # A pull request that only touches docs, the chart or CI skips this workflow.
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - Cargo.toml
+      - Cargo.lock
+      - crates/**
+      - web/dist/**
+      - content/**
+      - .github/workflows/image.yml
   workflow_dispatch:
 
 permissions:
