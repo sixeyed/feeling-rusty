@@ -10,9 +10,9 @@ use std::rc::Rc;
 /// Every non-overlapping occurrence of `needle` in `text`, left to right.
 /// An empty needle finds nothing.
 ///
-/// The `'a` says the slices in the result borrow from `text`, and only from
+/// The `'t` says the slices in the result borrow from `text`, and only from
 /// `text`: the needle can be thrown away as soon as the call returns.
-pub fn find_all<'a>(text: &'a str, needle: &str) -> Vec<&'a str> {
+pub fn find_all<'t>(text: &'t str, needle: &str) -> Vec<&'t str> {
     if needle.is_empty() {
         return Vec::new();
     }
@@ -20,8 +20,24 @@ pub fn find_all<'a>(text: &'a str, needle: &str) -> Vec<&'a str> {
 }
 
 /// The first line of `text` that contains `needle`, without its line ending.
-pub fn first_line_with<'a>(text: &'a str, needle: &str) -> Option<&'a str> {
+pub fn first_line_with<'t>(text: &'t str, needle: &str) -> Option<&'t str> {
     text.lines().find(|line| line.contains(needle))
+}
+
+/// Which of `needles` occurs earliest in `text`: that needle, and its match
+/// in `text`. A tie goes to the needle listed first, and an empty needle
+/// never matches.
+///
+/// The needle comes back borrowed from wherever the caller keeps it, with
+/// `'n`, and the match from `text`, with `'t`: either one can be kept after
+/// the other has gone.
+pub fn find_first<'t, 'n>(text: &'t str, needles: &[&'n str]) -> Option<(&'n str, &'t str)> {
+    let (at, needle) = needles
+        .iter()
+        .filter(|needle| !needle.is_empty())
+        .filter_map(|&needle| text.find(needle).map(|at| (at, needle)))
+        .min_by_key(|&(at, _)| at)?;
+    Some((needle, &text[at..at + needle.len()]))
 }
 
 /// If `part` is a slice of `text` (the very same bytes in memory, not just

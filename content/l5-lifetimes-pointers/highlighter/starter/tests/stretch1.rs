@@ -42,6 +42,18 @@ fn matches_outlive_the_highlighter_that_found_them() {
 }
 
 #[test]
+fn matches_outlive_the_needle_they_were_found_with() {
+    let text = String::from("tide after tide");
+    let found = {
+        let needle = String::from("tide");
+        let highlighter = Highlighter::new(&needle);
+        highlighter.matches(&text)
+    };
+    // The needle and the text are borrowed separately: only `text` is still needed.
+    assert_eq!(found, ["tide", "tide"]);
+}
+
+#[test]
 fn the_needle_outlives_the_highlighter_that_held_it() {
     let needle = String::from("tide");
     let from_highlighter = {

@@ -1,11 +1,12 @@
 id = "l5-highlighter"
 title = "Highlighter"
 level = 5
+order = 80
 kind = "write"
-summary = "Search and mark up text while handing back slices of the input, and only allocate when something actually changes."
+summary = "The Level 5 capstone: search and mark up text with the lifetimes of the text, the needles and the highlighter kept apart, a Cow that only allocates when something changes, and statistics shared through Rc<RefCell<_>>."
 estimate_minutes = 50
 topics = ["lifetimes", "lifetime-elision", "structs-with-references", "zero-copy", "cow", "rc", "refcell", "interior-mutability"]
-prerequisites = ["l4-playlist"]
+prerequisites = ["l5-ticket-barrier"]
 
 [[stage]]
 id = "core"
