@@ -63,7 +63,7 @@ pub fn sell_best_available(
 
 Now Bo's window waits at `lock()` until Ada's sale is done, then finds A2. The `?` returns with the guard dropped, so a sold-out answer unlocks too.
 
-Two fixes that look right aren't. Finding the seat under one lock and then selling it with core's `sell` under another refuses the second window with `AlreadySold` while A2 sits empty: still two locks, failing safe but wrong. Calling `plan.lock()` again while `seats` is alive waits for ever, as the tests said, because this thread holds the guard it's waiting for.
+Three fixes that look right aren't. Finding the seat under one lock and then selling it with core's `sell` under another refuses the second window with `AlreadySold` while A2 sits empty: still two locks, failing safe but wrong. Calling `plan.lock()` again while `seats` is alive waits for ever, as the tests said, because this thread holds the guard it's waiting for. Moving the second `lock()` above `between`, so a guard is held while the hook runs, passes the tests and is still two locks: the seat is found under one guard and issued under another, and the gap between them is one the tests can't reach, because `between` is the only place they can send Bo in.
 
 Holding the lock longer is the price. If something slow, a card payment, had to happen in the middle, the usual design is to mark the seat as held under the lock, let go for the payment, and lock again to confirm or release it. Taking two different locks at once is where real care is needed; Canal lock is about that.
 

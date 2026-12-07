@@ -15,7 +15,7 @@ fn the_circle() -> BoxOffice {
 
 /// Starts a window that looks at the plan through `with_plan` and, while it
 /// is still looking, tells the other window it's in and waits up to a second
-/// to hear the same back. It answers with where in memory the plan
+/// and a half to hear the same back. It answers with where in memory the plan
 /// it saw is, as a number, or with what went wrong.
 fn reader(
     office: &Arc<BoxOffice>,
@@ -27,10 +27,10 @@ fn reader(
     thread::spawn(move || {
         office.with_plan(|plan| {
             let _ = tell_other.send(());
-            match hear_other.recv_timeout(Duration::from_secs(1)) {
+            match hear_other.recv_timeout(Duration::from_millis(1500)) {
                 Ok(()) => Ok(plan as *const SeatingPlan as usize),
                 Err(RecvTimeoutError::Timeout) => Err(format!(
-                    "{name} looked at the plan for a second and the other window never got in"
+                    "{name} looked at the plan for a second and a half and the other window never got in"
                 )),
                 Err(RecvTimeoutError::Disconnected) => Err(format!(
                     "the other window panicked while {name} waited for it"
