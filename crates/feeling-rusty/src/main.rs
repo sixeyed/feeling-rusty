@@ -110,9 +110,10 @@ fn cargo_info() -> ToolInfo {
     }
 }
 
-// main reads the options and runs one arm per subcommand; splitting it would
-// spread the startup sequence over several functions for no gain in clarity.
-#[allow(clippy::too_many_lines)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one arm per subcommand; splitting main would only spread the startup sequence out"
+)]
 #[tokio::main]
 async fn main() -> Result<()> {
     let cli = Cli::parse();

@@ -16,6 +16,8 @@ pedantic = { level = "warn", priority = -1 }
 dbg_macro = "warn"
 todo = "warn"
 unimplemented = "warn"
+# An #[allow] or #[expect] on an item must say why, with reason = "...".
+allow_attributes_without_reason = "warn"
 # Pedantic lints that are noise here. Each one needs a reason.
 # The tutor's prompts are built with push_str(&format!(..)), which reads more
 # plainly than write! and its ignored fmt::Result; the allocation doesn't matter.

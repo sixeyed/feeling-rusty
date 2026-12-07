@@ -29,11 +29,6 @@ updates:
       minor-and-patch:
         update-types: [minor, patch]
 
-  - package-ecosystem: docker
-    directory: /
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 3
-    groups:
-      minor-and-patch:
-        update-types: [minor, patch]
+  # No docker entry: the Dockerfile's FROM lines use the RUST_VERSION and DEBIAN
+  # ARGs, which Dependabot can't update. Bump RUST_VERSION by hand, together
+  # with the channel in rust-toolchain.toml.

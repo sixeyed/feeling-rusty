@@ -20,6 +20,7 @@ jobs:
     # to run this too.
     if: github.server_url == 'https://github.com'
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     # Only what CodeQL needs: read the code and workflow runs, upload results.
     permissions:
       actions: read
@@ -32,6 +33,9 @@ jobs:
         language: [rust, javascript-typescript, actions]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Nothing here pushes, so don't leave the token in .git/config.
+          persist-credentials: false
 
       - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:

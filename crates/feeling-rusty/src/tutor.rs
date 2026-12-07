@@ -320,10 +320,12 @@ struct Failure {
 }
 
 /// Run one `claude -p` call and stream its reply to `tx`.
-// One call to the CLI, start to finish: spawning it, reading its stream and
-// handling each way it can end. It reads best in one place, and its inputs
-// are all different things, so a struct to bundle them would only add noise.
-#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+#[expect(
+    clippy::too_many_arguments,
+    clippy::too_many_lines,
+    reason = "one CLI call start to finish reads best in one place, and its inputs are \
+              all different things, so a struct to bundle them would only add noise"
+)]
 async fn call_claude(
     app: &Arc<App>,
     id: &str,

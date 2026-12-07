@@ -85,7 +85,7 @@ It coaches. It reads your files and the latest check results, explains errors in
 | `crates/feeling-rusty/` | The engine: a Rust binary (axum, tokio) that serves the UI, watches your files, runs cargo, and drives the tutor |
 | `web/` | The UI (Svelte). `web/dist` is the built copy the binary embeds |
 | `Dockerfile`, `chart/` | The container image and a Helm chart for it; `.github/workflows/image.yml` builds and publishes the image |
-| `.github/workflows/ci.yml`, `codeql.yml` | CI on every push and pull request (format, lints, tests, challenges, dependencies, web build) and CodeQL scanning |
+| `.github/workflows/ci.yml`, `codeql.yml` | CI for pushes to main, pull requests and a weekly run (format, lints, tests, challenges, dependencies, web build), and CodeQL scanning |
 | `rust-toolchain.toml` | The Rust version and components the repo is built and tested with |
 | `deny.toml` | The dependency policy `cargo deny check` enforces: advisories, licences, bans and sources |
 | `content/` | The challenges, one cargo project each, plus the level list and the topic plan with its reading links |

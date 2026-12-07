@@ -10,7 +10,7 @@ Run:
 scripts/check.sh
 ```
 
-It runs the same commands as CI (`.github/workflows/ci.yml`), in the same order, and stops at the first failure. You need rustup, Node with npm, and cargo-deny (`cargo install cargo-deny --locked`).
+It runs the same commands as CI (`.github/workflows/ci.yml`), one job after another, and stops at the first failure. You need rustup, Node with npm, and cargo-deny (`cargo install cargo-deny --locked`).
 
 What each check is for:
 
@@ -20,7 +20,9 @@ What each check is for:
 - `cargo run --locked -- --content content verify`: every challenge's starter fails, its solution passes every stage, and the solution is clean under clippy and rustfmt.
 - `cargo deny --all-features check`: dependencies meet the policy in `deny.toml`.
 - `npm ci`, `npm run check` and `npm run build` in `web/`: the UI installs from its lockfile, type-checks and builds.
-- `git diff --exit-code -- web/dist`: the committed `web/dist`, which the binary embeds, matches a fresh build. If it fails, commit the rebuilt `web/dist`.
+- `test -z "$(git status --porcelain -- web/dist)"`: the committed `web/dist`, which the binary embeds, matches a fresh build, with no changed or new files. If it fails, commit the rebuilt `web/dist`.
+
+CI builds the web UI with the Node version in `web/.nvmrc`; use the same major locally if you can.
 
 CodeQL also scans the code on GitHub (`.github/workflows/codeql.yml`); there's no local equivalent in the script.
 
@@ -32,18 +34,22 @@ The policy covers the engine only. The challenges under `content/` are separate 
 
 ## Adding a lint exception
 
-Fix the code if you can. If a lint is wrong for one item, allow it on that item with a comment above it that says why:
+Fix the code if you can. If a lint is wrong for one item, put an `expect` on that item with the reason:
 
 ```rust
-// One arm per subcommand; splitting it would only spread the startup sequence out.
-#[allow(clippy::too_many_lines)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one arm per subcommand; splitting main would only spread the startup sequence out"
+)]
 ```
+
+`expect` works like `allow`, but warns if the lint stops firing, so stale exceptions don't pile up. Clippy's `allow_attributes_without_reason` lint fails the build if the reason is missing.
 
 If a lint is noise for the whole codebase, allow it in the `[workspace.lints.clippy]` table with a one-line comment giving the reason. An exception without a reason won't be accepted.
 
 ## Dependencies
 
-`deny.toml` sets the policy that `cargo deny check` enforces: no crates with known vulnerabilities or unmaintained status, only the licences on its allow list, no wildcard versions, and crates from crates.io only. A new licence or an advisory fails the check until someone looks at it. If an advisory can't be fixed with `cargo update -p <crate>`, add it to `ignore` with a reason. Dependabot opens weekly update pull requests for the crates, the web UI, the actions and the container image.
+`deny.toml` sets the policy that `cargo deny check` enforces: no crates with known vulnerabilities, no direct dependencies that are unmaintained, only the licences on its allow list, no wildcard versions, and crates from crates.io only. A new licence or an advisory fails the check until someone looks at it. If an advisory can't be fixed with `cargo update -p <crate>`, add it to `ignore` with a reason. CI also runs weekly, so new advisories show up without a push. Dependabot opens weekly update pull requests for the crates, the web UI's packages and the actions. The Rust version in the Dockerfile and `rust-toolchain.toml` is bumped by hand, the two together.
 
 ## Challenges
 

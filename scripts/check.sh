@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run what CI runs, before you push: the commands of the rust, challenges, deny
-# and web jobs in .github/workflows/ci.yml, in the same order, stopping at the
-# first failure. CI doesn't call this script, so keep the two in step: a change
+# and web jobs in .github/workflows/ci.yml, one job after another in that order
+# (CI runs the jobs in parallel), stopping at the first failure. CI doesn't call this script, so keep the two in step: a change
 # to a command there belongs here too.
 #
 # Needs rustup, cargo-deny (cargo install cargo-deny --locked) and Node with npm.
@@ -36,7 +36,9 @@ step "Type check the web UI"
 step "Build the web UI"
 (cd web && npm run build)
 step "Check web/dist is current"
-git diff --exit-code -- web/dist || {
+# git status also catches new files the build added.
+test -z "$(git status --porcelain -- web/dist)" || {
+  git status --short -- web/dist
   echo "web/dist is stale: run 'cd web && npm ci && npm run build' and commit web/dist" >&2
   exit 1
 }

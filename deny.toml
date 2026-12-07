@@ -4,8 +4,10 @@
 
 # Security advisories from the RustSec database. Vulnerabilities always fail.
 [advisories]
-# Fail on any crate in the tree that RustSec lists as unmaintained.
-unmaintained = "all"
+# Fail when a direct dependency is listed as unmaintained on RustSec. Deeper in
+# the tree we can't swap the crate ourselves, and "all" would turn CI red with
+# no change on our side.
+unmaintained = "workspace"
 # A yanked version in Cargo.lock is worth a look, but the release may be fine.
 yanked = "warn"
 # Advisories we've reviewed and accepted. Each needs a reason.
