@@ -11,17 +11,17 @@ pub fn translate<'a>(entries: &'a [(String, String)], english: &str) -> Option<&
 }
 ```
 
-Here are the elision rules as the Rust Reference states them for functions:
+The elision rules, which the Rust Reference sets out under "Lifetime elision", are:
 
-1. Each elided lifetime in the parameters becomes a distinct lifetime parameter.
-2. If there is exactly one lifetime used in the parameters (elided or not), that lifetime is assigned to all elided output lifetimes.
-3. If the receiver has type `&Self` or `&mut Self`, then the lifetime of that reference to `Self` is assigned to all elided output lifetime parameters.
+1. Every lifetime left out of the parameters becomes a separate lifetime parameter of its own.
+2. If the parameters use exactly one lifetime, written or left out, every lifetime left out of the output is that one.
+3. If the method's receiver is `&self` or `&mut self`, every lifetime left out of the output is the lifetime of that reference to `self`.
 
-Otherwise, leaving out an output lifetime is an error, which is E0106. `parse_entry` is rule 2 at work: written out in full it's `fn parse_entry<'a>(line: &'a str) -> (&'a str, &'a str)`, and so is every function in Level 2 that returned a slice.
+If none of them applies and an output lifetime is left out, that's an error: E0106. `parse_entry` is rule 2 at work: written out in full it's `fn parse_entry<'a>(line: &'a str) -> (&'a str, &'a str)`, and so is every function in Level 2 that returned a slice.
 
 A lifetime parameter is a generic parameter, which is why it sits in `<>` where `T` would. Like a type parameter, the caller's code picks it: at each call, the compiler finds a lifetime that `entries` is valid for and the answer is used within. `english` has a lifetime of its own that nothing else depends on, which is why the tests can drop the typed word straight after the call.
 
-None of this exists when the program runs. Lifetimes are checked at compile time and change nothing at run time: the generated code for `translate` is the same with or without `'a`. An annotation doesn't change how long anything lives, either. It describes a relationship between references that the body already has, so that callers can be checked against it without reading the body.
+Lifetimes are checked at compile time and change nothing at run time: the generated code for `translate` is the same with or without `'a`. An annotation doesn't change how long anything lives, either. It describes a relationship between references that the body already has, so that callers can be checked against it without reading the body.
 
 The compiler's suggestion, `'a` on all three references, would have compiled the library. It's also a promise you'd regret: the answer would be treated as borrowing the word, so a caller couldn't drop the word while the translation was still in use, and the tests' callers do exactly that.
 
@@ -86,7 +86,7 @@ pub fn flashcard(english: &str, french: &str) -> String {
 }
 ```
 
-The local `String` is owned by the function and dropped when it returns, and a reference to it would dangle. No signature can change that, because lifetimes only describe: they're checked at compile time, and they don't change when anything is dropped. The `'a` already on `flashcard` was the proof. It described the inputs correctly, and the result still wasn't borrowed from them. When a borrow can't be described truthfully, the answer is to stop borrowing and hand over ownership. Returning a `String` moves it, which copies a pointer, a length and a capacity, not the text.
+The local `String` is owned by the function and dropped when it returns, and a reference to it would dangle. No signature can change that. An annotation describes how references relate to what they borrow from; it can't make a value live any longer, and it's checked at compile time without changing when anything is dropped. The `'a` already on `flashcard` was the proof. It described the inputs correctly, and the result still wasn't borrowed from them. When a borrow can't be described truthfully, the answer is to stop borrowing and hand over ownership. Returning a `String` moves it, which copies a pointer, a length and a capacity, not the text.
 
 `'static`, the help's first idea for `price`, is right for text that exists for the whole program. A function that returns one of a few fixed words, like `fn yes_or_no(answer: bool) -> &'static str`, can hand out string literals that way, because they're part of the program, not made at run time. Here the text is made at run time, so `'static` only moved the error to E0515. The help offers it because a function with no reference inputs has nothing else to borrow from, not because it's likely to be right; the help itself says it's "uncommon". When E0106 suggests `'static`, the question to ask is the one from core: what is the answer borrowed from? Here, nothing, so it shouldn't be a borrow.
 

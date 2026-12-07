@@ -32,10 +32,10 @@ pub fn translate(entries: &[(String, String)], english: &str) -> Option<&str>
 You say it with a lifetime parameter. Here is the shape on a function that isn't in the book:
 
 ```rust
-fn after<'a>(text: &'a str, marker: &str) -> &'a str
+fn after<'a>(marker: &str, text: &'a str) -> &'a str
 ```
 
-Read it aloud as "for some lifetime `'a`, `after` takes a `text` that is valid for `'a` and a `marker`, and returns a `&str` that is valid for `'a`". The result is borrowed from `text`. `marker` has no name in common with the result, so a caller can drop it as soon as the call returns. A lifetime parameter is a generic parameter, so `<'a>` declares it where `<T>` declares a type, and `&'a str` uses it, as `Vec<T>` uses `T`. The names start with an apostrophe and are usually one letter.
+Read it aloud as "for some lifetime `'a`, `after` takes a `marker`, and a `text` that is valid for `'a`, and returns a `&str` that is valid for `'a`". The result is borrowed from `text`. `marker` has no name in common with the result, so a caller can drop it as soon as the call returns. A lifetime parameter is a generic parameter, so `<'a>` declares it where `<T>` declares a type, and `&'a str` uses it, as `Vec<T>` uses `T`. The names start with an apostrophe and are usually one letter.
 
 The first build has two errors, one per function:
 
@@ -78,7 +78,7 @@ The first build has two errors:
 
 This time the answer can come from more than one input. `easier` returns `first` or `second`, depending on the words in them, and the compiler checks the signature without running the body, so the signature has to cover both. The same lifetime name can go on more than one parameter. `'a` on two inputs means "some lifetime that both are valid for", so the result is treated as valid only for as long as the shorter-lived of the two. That's the cost to the caller: both inputs stay borrowed for as long as the answer is in use. One of the tests picks between a phrase that lives to the end of the test and one that lives inside a block, and uses the answer inside that block.
 
-Give each signature one lifetime, on the output and on each input the answer can come from, and on no other. For `easier`, the help's suggested signature is exactly that. For `translate_or` it isn't: as in core, it names an input the answer never comes from, and the tests' callers drop that one early (**E0597** "`typed` does not live long enough"). Naming too few gives **E0621** "explicit lifetime required in the type of ...", naming an input the body does return.
+Give each signature one lifetime, on the output and on each input the answer can come from, and on no other. Check `easier` against that rule, and `translate_or` against the help: the help's suggestion isn't right for `translate_or`, because, as in core, it names an input the answer never comes from, and the tests' callers drop that one early (**E0597** "`typed` does not live long enough"). Naming too few gives **E0621** "explicit lifetime required in the type of ...", naming an input the body does return.
 
 ```rust
 easier("je voudrais un café", "un café")          // "un café"
@@ -124,7 +124,8 @@ let mut book = PhraseBook::new();
 book.add("where", "où");
 book.add("is", "est");
 book.lookup("where")                                 // Some("où")
-book.first_unknown("where is the museum")            // Some("the")
+book.add("the", "la");
+book.first_unknown("where is the museum")            // Some("museum")
 ```
 
 <!-- stage: stretch3 -->
@@ -148,9 +149,9 @@ The first build has two errors:
 
 `'static` is the lifetime of something valid for the whole run of the program, such as a string literal, whose text is part of the program itself. It isn't the fix for a missing lifetime, and it isn't here. The `String` that `format!` makes belongs to the function and is dropped when it returns, so a reference to it can't be valid for `'static` or for anything else: take the first help and the next build gives E0515 at `&tag`, too. The second help is no better. `&u32` gives the signature an input lifetime, so the E0106 goes, but the text still isn't in `cents`, and you get the same E0515.
 
-`flashcard` shows the same thing from the other side. Someone has already written `<'a>` on it, as the E0106 help would have suggested, and it changed nothing. An annotation describes how long references already live; it can't make a value live any longer.
+`flashcard` shows the same thing from the other side. Someone has already written `<'a>` on it, as the E0106 help would have suggested, and it changed nothing. An annotation describes how references relate to what they borrow from; it can't make a value live any longer.
 
-What both functions return is new text that nobody else owns, so the caller has to own it. The tests keep the results as `String`s, long after the words a flashcard was made from have gone. Change each function to hand its text over instead of a reference to it.
+What both functions return is new text that nobody else owns, so the caller has to own it. The tests keep the results as `String`s, long after the words a flashcard was made from have gone. Change each function to hand its text over instead of a reference to it. Once the return type changes, the last line gets **E0308** "mismatched types"; that is the compiler pointing at the other half of the change.
 
 ```rust
 price(250)                         // "2,50 EUR"

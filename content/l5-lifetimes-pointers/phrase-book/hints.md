@@ -14,7 +14,7 @@ Read each body again. Which inputs can `easier`'s answer come from? Which can `t
 
 ---
 
-One lifetime name can go on more than one input. Then the output is valid for some lifetime that all of them are valid for, so it's treated as valid only for as long as the shortest-lived of them. Only the inputs the answer can come from should carry the name.
+One lifetime name can go on more than one input. Then the output is valid for some lifetime that all of them are valid for, so it's treated as valid only for as long as the shortest-lived of them.
 
 ---
 
@@ -25,18 +25,18 @@ The errors are in the tests, but each test does something reasonable with a phra
 
 ---
 
-A signature that names one lifetime on every reference makes callers keep every input alive, and for `&self`, unchanged, for as long as they use the answer. Rule 3 gives a method's output `self`'s lifetime when none is written. That default is right for one of these methods and wrong for the other.
+A signature that names one lifetime on every reference makes callers keep every input alive, and `&self` borrowed and unchanged, for as long as they use the answer. Rule 3 gives a method's output `self`'s lifetime when none is written. That default is right for one of these methods and wrong for the other.
 
 ---
 
-Both fixes are on the methods' `pub fn` lines; neither body changes. `lookup` borrows from the place rule 3 already picks, so its fix is to take annotations away. `first_unknown` borrows from its argument, so it still needs a lifetime, but `self` mustn't be the reference that shares it with the output.
+Both fixes are on the methods' `pub fn` lines; neither body changes. For each method, decide whether rule 3's default already says the right thing. Where it doesn't, the answer's lifetime has to be tied, by name, to the argument it actually comes from, and to nothing else.
 
 <!-- stage: stretch3 -->
 Who owns the `String` that `format!` makes inside each function, and what happens to it when the function returns? Could any change to a signature keep it alive?
 
 ---
 
-A lifetime annotation describes how long references already live; it can't make a value live longer. `'static` means valid for the whole program, which a `String` built at run time can't be. When a function makes new text, ownership of it has to go to the caller, as with `due_notice` in Library loans.
+An annotation describes how references relate to what they borrow from; it can't make a value live any longer. `'static` means valid for the whole program, which a local `String` can't be. When a function makes new text, ownership of it has to go to the caller, as with `due_notice` in Library loans.
 
 ---
 

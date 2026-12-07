@@ -31,6 +31,8 @@ fn easier_hands_back_one_of_the_two_phrases_not_a_copy() {
     assert_eq!(pick.as_ptr(), casual.as_ptr());
 }
 
+// Shows what the shared lifetime costs the caller: the answer is used inside
+// the block where the shorter-lived phrase lives. Any signature that compiles passes.
 #[test]
 fn easier_works_on_phrases_that_live_for_different_lengths_of_time() {
     let formal = String::from("pourriez-vous répéter s'il vous plaît");
