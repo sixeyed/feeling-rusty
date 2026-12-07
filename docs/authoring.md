@@ -89,8 +89,32 @@ Show one or two example calls and results.
 ```
 
 - **brief.md**: say precisely what to implement, including signatures. The learner should never have to read the tests to find out the function name. Don't teach the concept at length; link ideas in a sentence and let them work.
-- **hints.md**: exactly three hints per stage, separated by a line containing only `---`. Hint 1 is a nudge (what to think about), hint 2 names the concept or std item, hint 3 points at the exact place and approach, short of pasting the answer.
+- **hints.md**: exactly three hints per stage, separated by a line containing only `---`, written to the standard in *Hints* below.
 - **walkthrough.md**: per stage, the "working it out": the reasoning, the stage's solution code in a ```rust block, and what the alternatives or common mistakes are. This is where the teaching happens. 150–350 words per stage plus code.
+
+## Hints
+
+The three hints for a stage are graded: each one gets a stuck learner a little further, and none of them does the work.
+
+- **Hint 1** is a nudge: what to think about.
+- **Hint 2** names the concept or the std item.
+- **Hint 3** gives the place (which function, impl or line) and the approach.
+
+Each hint adds something to the one before. If hint 3 only says hint 2 again more loudly, the hints don't grade.
+
+Hint 3 never contains a function body, a finished line or expression, an iterator chain, or the whole algorithm in prose. A sentence that lists every step in order is the algorithm, even with no code in it. In a `refactor`, hint 3 may say which loop becomes which kind of step, never the chain. In a `fix-compile`, it may say which line the fix goes on and what kind of change it needs, never the corrected line.
+
+A hint can fail the other way too. Trimmed until it no longer tells a stuck learner where to look ("it is one decision on that old value"), it's no help to anyone: hint 3 always names the place.
+
+An example from Paint mixer's stretch1, where the learner writes `impl TryFrom<u32> for Rgb` to unpack a colour code, rejecting codes above `0xffffff`. Both versions of hint 3 open by naming that impl; this is the rest. It fails:
+
+> In `try_from`, first return `Err(OutOfRange(code))` if the code is above `LARGEST_CODE`; otherwise build the `Rgb` inside `Ok`. Each channel is a shift and a cast: red is the one the brief shows, and green and blue sit 8 and 0 bits further down.
+
+It hands over the finished error expression and the shift amounts, so all that's left is typing. This one passes:
+
+> `try_from` has two jobs, in this order: turn away a code above `LARGEST_CODE`, with the code inside the error, then unpack the three channels. Each channel is a shift and a cast: red is the one the brief shows, and green and blue sit lower down.
+
+It names the two jobs and the kind of operation each needs, not how to write them: the expressions and the numbers are left to the learner.
 
 ## starter/
 
@@ -111,7 +135,7 @@ Show one or two example calls and results.
 - **Stretches of `fix-compile` and `fix-bug` challenges.** Later stages' broken code can't be live from the start, or it would break core. Ship each stretch's code as `src/stretch1.rs` (and so on) *without* declaring the module, and have that stage's brief say "add `pub mod stretch1;` to `lib.rs`". Until the learner adds the line the stage's tests fail with an unresolved import; once they add it, earlier stages stop compiling until the new module is fixed. Say so in the brief. `cargo fmt` doesn't reach undeclared modules, so format them by hand with `rustfmt`.
 - **Stubs.** Write `todo!("add up the coins in {coins:?}")` rather than a bare `todo!()`: using the parameters avoids unused-variable warnings, and the panic message tells the learner what to do.
 - **Formatting.** Everything in `starter/`, tests included, must be rustfmt-clean, except code that is deliberately broken. Starters need not be clippy-clean when the clumsy code is the point.
-- **Idiomatic versus the learner's level.** The solution may only use what the learner has met by that level. At levels 1–3 that means loops and `match` where an experienced developer might chain iterator adapters or use `?`; show the idiomatic form as an aside in the walkthrough.
+- **Idiomatic versus the learner's level.** The solution may only use what the learner has met by that challenge. Levels 1 and 2 have loops and `match`; `?` arrives in Level 3's Vending machine, closures in Level 4's Sale day, iterator chains in Race results, and trait objects, `Box` and lifetime annotations in Level 5. Where an experienced developer would reach for something the learner hasn't met yet, use what they have and show the idiomatic form as an aside in the walkthrough.
 - **Endless loops.** The runner stops a stage's tests after 30 seconds and tells the learner to look for a loop with no exit.
 
 ## solution/
@@ -123,6 +147,15 @@ Only the files that differ from the starter, at the same relative paths. With th
 - `content/levels.toml` lists the levels. A level is greyed out and its challenges can't be opened until it has `ready = true`; `rusty serve --all-levels` opens everything for authoring.
 - `content/coverage/topics.toml` lists every topic. Give a topic a `title` and `links` (`{ title, url }` pairs to official docs or other free, stable pages) and they appear in the Library section of every challenge that lists the topic.
 - `rusty verify` fails if a ready level has a topic with no challenge, no title or no links.
+
+## What reviews keep finding
+
+- Check every hint 3 against *Hints* above before anything else: a hint 3 that gives the answer is the most common finding of all.
+- Show a skeleton of each construct the learner meets for the first time (the first `dyn Trait`, the first lifetime annotation), in the brief or the starter, because nobody can guess syntax they've never seen.
+- Name the compiler errors the learner will meet, with the error code and the toolchain's exact wording, so they can match the screen to the brief.
+- Add a `source` check only under the rule in *challenge.toml* above, since a check the brief doesn't state fails a learner for a choice they were never asked to make.
+- Give a `write` challenge's core real code to write, not stubs that each take one line, because the core is where the level's idea gets practised.
+- Write tests that a wrong but plausible solution fails (hashing a constant, a missed boundary), so passing the stage means the idea was understood.
 
 ## Verify
 
