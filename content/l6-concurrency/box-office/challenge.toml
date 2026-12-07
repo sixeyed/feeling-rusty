@@ -1,0 +1,25 @@
+id = "l6-box-office"
+title = "Box office"
+level = 6
+order = 30
+kind = "fix-bug"
+summary = "A theatre sells one show from several windows at once, and seats go twice. Share one seating plan behind Arc<Mutex<_>>, hold one lock across a check and a sale, carry on past a poisoned lock, and let readers share an RwLock."
+estimate_minutes = 45
+topics = ["arc-mutex", "rwlock", "arc"]
+prerequisites = ["l6-call-centre"]
+
+[[stage]]
+id = "core"
+title = "One plan behind one lock"
+
+[[stage]]
+id = "stretch1"
+title = "Sold twice"
+
+[[stage]]
+id = "stretch2"
+title = "After a window panics"
+
+[[stage]]
+id = "stretch3"
+title = "Many readers, one writer"
