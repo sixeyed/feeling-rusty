@@ -1,6 +1,7 @@
 id = "l3-vending-machine"
 title = "Vending machine"
 level = 3
+order = 10
 kind = "write"
 summary = "Model a vending machine with structs and enums, and make every failure a value the caller can match on."
 estimate_minutes = 45

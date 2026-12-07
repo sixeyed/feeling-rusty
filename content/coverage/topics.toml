@@ -522,91 +522,201 @@ links = [
 [[topic]]
 id = "structs"
 level = 3
+title = "Structs"
+links = [
+  { title = "Defining and instantiating structs (The Rust Book)", url = "https://doc.rust-lang.org/book/ch05-01-defining-structs.html" },
+  { title = "Structs (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/custom_types/structs.html" },
+]
 
 [[topic]]
 id = "impl-blocks"
 level = 3
+title = "Impl blocks and methods"
+links = [
+  { title = "Method syntax (The Rust Book)", url = "https://doc.rust-lang.org/book/ch05-03-method-syntax.html" },
+  { title = "Implementation (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/fn/methods.html" },
+]
 
 [[topic]]
 id = "enums"
 level = 3
+title = "Enums"
+links = [
+  { title = "Defining an enum (The Rust Book)", url = "https://doc.rust-lang.org/book/ch06-01-defining-an-enum.html" },
+  { title = "Enums (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/custom_types/enum.html" },
+]
 
 [[topic]]
 id = "pattern-matching"
 level = 3
+title = "Pattern matching"
+links = [
+  { title = "The match control flow construct (The Rust Book)", url = "https://doc.rust-lang.org/book/ch06-02-match.html" },
+  { title = "match (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/flow_control/match.html" },
+]
 
 [[topic]]
 id = "option"
 level = 3
+title = "Option"
+links = [
+  { title = "The Option enum (The Rust Book)", url = "https://doc.rust-lang.org/book/ch06-01-defining-an-enum.html#the-option-enum-and-its-advantages-over-null-values" },
+  { title = "Option (std docs)", url = "https://doc.rust-lang.org/std/option/enum.Option.html" },
+]
 
 [[topic]]
 id = "result"
 level = 3
+title = "Result"
+links = [
+  { title = "Recoverable errors with Result (The Rust Book)", url = "https://doc.rust-lang.org/book/ch09-02-recoverable-errors-with-result.html" },
+  { title = "Result (std docs)", url = "https://doc.rust-lang.org/std/result/enum.Result.html" },
+]
 
 [[topic]]
 id = "question-mark-operator"
 level = 3
+title = "The ? operator"
+links = [
+  { title = "A shortcut for propagating errors (The Rust Book)", url = "https://doc.rust-lang.org/book/ch09-02-recoverable-errors-with-result.html#a-shortcut-for-propagating-errors-the--operator" },
+  { title = "The ? operator (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/error/result/enter_question_mark.html" },
+]
 
 [[topic]]
 id = "hashmap"
 level = 3
+title = "HashMap"
+links = [
+  { title = "Storing keys with associated values in hash maps (The Rust Book)", url = "https://doc.rust-lang.org/book/ch08-03-hash-maps.html" },
+  { title = "HashMap (std docs)", url = "https://doc.rust-lang.org/std/collections/struct.HashMap.html" },
+]
 
 # not yet covered
 [[topic]]
 id = "generics"
 level = 3
+title = "Generics"
+links = [
+  { title = "Generic data types (The Rust Book)", url = "https://doc.rust-lang.org/book/ch10-01-syntax.html" },
+  { title = "Generics (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/generics.html" },
+]
 
 [[topic]]
 id = "tuple-structs"
 level = 3
+title = "Tuple structs"
+links = [
+  { title = "Tuple structs without named fields (The Rust Book)", url = "https://doc.rust-lang.org/book/ch05-01-defining-structs.html#using-tuple-structs-without-named-fields-to-create-different-types" },
+  { title = "Structs (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/custom_types/structs.html" },
+]
 
 [[topic]]
 id = "enum-casting"
 level = 3
+title = "Casting enums"
+links = [
+  { title = "Enums (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/custom_types/enum/c_like.html" },
+  { title = "Type cast expressions (Rust Reference)", url = "https://doc.rust-lang.org/reference/expressions/operator-expr.html#type-cast-expressions" },
+]
 
 [[topic]]
 id = "if-let-while-let"
 level = 3
+title = "if let and while let"
+links = [
+  { title = "Concise control flow with if let (The Rust Book)", url = "https://doc.rust-lang.org/book/ch06-03-if-let.html" },
+  { title = "while let (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/flow_control/while_let.html" },
+]
 
 [[topic]]
 id = "btreemap"
 level = 3
+title = "BTreeMap"
+links = [
+  { title = "BTreeMap (std docs)", url = "https://doc.rust-lang.org/std/collections/struct.BTreeMap.html" },
+  { title = "Choosing a collection (std docs)", url = "https://doc.rust-lang.org/std/collections/index.html#when-should-you-use-which-collection" },
+]
 
 [[topic]]
 id = "hashset"
 level = 3
+title = "HashSet"
+links = [
+  { title = "HashSet (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/std/hash/hashset.html" },
+  { title = "HashSet (std docs)", url = "https://doc.rust-lang.org/std/collections/struct.HashSet.html" },
+]
 
 [[topic]]
 id = "binaryheap"
 level = 3
+title = "BinaryHeap"
+links = [
+  { title = "BinaryHeap (std docs)", url = "https://doc.rust-lang.org/std/collections/struct.BinaryHeap.html" },
+  { title = "Choosing a collection (std docs)", url = "https://doc.rust-lang.org/std/collections/index.html#when-should-you-use-which-collection" },
+]
 
 [[topic]]
 id = "vecdeque"
 level = 3
+title = "VecDeque"
+links = [
+  { title = "VecDeque (std docs)", url = "https://doc.rust-lang.org/std/collections/struct.VecDeque.html" },
+  { title = "Choosing a collection (std docs)", url = "https://doc.rust-lang.org/std/collections/index.html#when-should-you-use-which-collection" },
+]
 
 [[topic]]
 id = "panic-vs-result"
 level = 3
+title = "Panic or Result"
+links = [
+  { title = "To panic! or not to panic! (The Rust Book)", url = "https://doc.rust-lang.org/book/ch09-03-to-panic-or-not-to-panic.html" },
+  { title = "panic (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/error/panic.html" },
+]
 
 [[topic]]
 id = "method-chaining"
 level = 3
+title = "Method chaining"
+links = [
+  { title = "Processing a series of items with iterators (The Rust Book)", url = "https://doc.rust-lang.org/book/ch13-02-iterators.html" },
+  { title = "Combinators: map (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/error/option_unwrap/map.html" },
+]
 
 [[topic]]
 id = "newtype"
 level = 3
+title = "The newtype pattern"
+links = [
+  { title = "Using the newtype pattern (The Rust Book)", url = "https://doc.rust-lang.org/book/ch20-02-advanced-traits.html#using-the-newtype-pattern-to-implement-external-traits-on-external-types" },
+  { title = "New Type Idiom (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/generics/new_types.html" },
+]
 
 [[topic]]
 id = "default-trait"
 level = 3
+title = "The Default trait"
+links = [
+  { title = "Default (std docs)", url = "https://doc.rust-lang.org/std/default/trait.Default.html" },
+  { title = "Default (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/trait/derive.html" },
+]
 
 [[topic]]
 id = "testing-unit-and-integration"
 level = 3
+title = "Unit and integration tests"
+links = [
+  { title = "Test organization (The Rust Book)", url = "https://doc.rust-lang.org/book/ch11-03-test-organization.html" },
+  { title = "Unit testing (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/testing/unit_testing.html" },
+]
 
 [[topic]]
 id = "standard-derives"
 level = 3
+title = "Standard derives"
+links = [
+  { title = "Derivable traits (The Rust Book)", url = "https://doc.rust-lang.org/book/appendix-03-derivable-traits.html" },
+  { title = "Derive (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/trait/derive.html" },
+]
 
 # ---- Level 4 ----
 [[topic]]
