@@ -1,5 +1,5 @@
 use l6_pizza_ovens::{bake, bake_all, Batch, Order};
-use std::sync::mpsc;
+use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Barrier, Mutex};
 use std::thread::{self, ThreadId};
 use std::time::Duration;
@@ -16,8 +16,11 @@ fn within_two_seconds<T: Send + 'static>(
     });
     match receiver.recv_timeout(Duration::from_secs(2)) {
         Ok(answer) => answer,
-        Err(_) => {
+        Err(RecvTimeoutError::Timeout) => {
             panic!("still waiting after 2 seconds for {waiting_for}: is something deadlocked?")
+        }
+        Err(RecvTimeoutError::Disconnected) => {
+            panic!("the thread running {waiting_for} panicked before answering")
         }
     }
 }

@@ -95,7 +95,7 @@ The tempting version is one loop that spawns an oven and joins it straight away.
 
 Collecting the handles first is what lets every oven run before anything waits. The first chain only starts threads, which takes no time to speak of; the second waits. Joining in order also settles the order of the results. If the second oven finishes before the first, its `Batch` waits in its thread's handle until the first has been joined, so the results come back in oven order however the threads finish.
 
-Both `map`s rely on `collect` being eager. Iterator chains are lazy: chain the joining `map` straight onto the spawning one, with no `collect` between them, and each thread would be spawned only when the one before it had been joined, which is the one-loop version again.
+The first `collect` is what makes this work: iterator chains are lazy, so if you chain the joining `map` straight onto the spawning one, with no `collect` between them, each thread is spawned only when the one before it has been joined, which is the one-loop version again.
 
 `ready` is a `fn()`, which is `Copy`, so `move` gives each closure its own copy, and the outer closure can make another for the next oven. Two `for` loops, pushing into `Vec`s, are as good as the two chains.
 

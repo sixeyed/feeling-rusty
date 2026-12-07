@@ -14,11 +14,11 @@ The thread and the `RunningOven` both need the oven's name, and the thread may s
 
 ---
 
-`move` before a closure's bars makes it take everything it uses by value. `clone` gives you a second `String`, one you can give away. `iter`, `map` and `collect`, with `format!`, turn the baked pizzas into tickets.
+`move` before a closure's bars makes it take everything it uses by value. `clone` gives you a second `String`, one you can give away. Ticket text is built with `format!`, one ticket per baked pizza.
 
 ---
 
-In `start_oven`, the thread's copy of the name is made before the `spawn`, so the closure can own it and the original is still there for the `RunningOven`. Nothing in `start_oven` joins: the handle goes into the struct as it is.
+In `start_oven`, the thread and the `RunningOven` can't both own the one `String`, so decide which of them gets a copy, and where in the function that copy has to be made. Nothing in `start_oven` joins: the handle goes into the struct as it is.
 
 <!-- stage: stretch2 -->
 Think about when each oven starts and when the caller first has to wait. If that first wait comes before the second oven has been started, the ovens are taking turns.
@@ -29,7 +29,7 @@ A `Vec<JoinHandle<Batch>>` can hold every oven's handle until you want them. `jo
 
 ---
 
-`bake_all` starts and waits in two separate passes over the ovens: the first only spawns and keeps the handles, the second only joins. `ready()` is called inside each oven's closure, not in the loop that spawns it.
+`bake_all` must not reach its first `join` until every oven has been spawned; `ready()` is called inside each oven's closure, not in the loop that spawns it.
 
 <!-- stage: stretch3 -->
 Nothing about starting the ovens changes. What changes is what you do with `join`'s answer when an oven's thread didn't finish.
