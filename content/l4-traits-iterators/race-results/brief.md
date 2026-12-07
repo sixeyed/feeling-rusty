@@ -54,7 +54,7 @@ The fourth changes. `finishers` builds a `Vec` that most callers only go through
 pub fn finishers(runners: &[Runner]) -> impl Iterator<Item = &Runner>
 ```
 
-`impl Iterator<Item = &Runner>` in return position works like Sale day's `impl Fn`: some iterator type that yields `&Runner`s, without saying which. The `&Runner`s borrow from `runners`, and because that is the only reference passed in, the compiler works out the connection without a lifetime annotation. It yields the runners with a time, in bib order.
+`impl Iterator<Item = &Runner>` in return position works like Sale day's `impl Fn`: some iterator type that yields `&Runner`s, without saying which. `Item` is the iterator's associated type, as `Output` was `Add`'s in Tape measure: the type of the things it yields. The `&Runner`s borrow from `runners`, and because that is the only reference passed in, the compiler works out the connection without a lifetime annotation. It yields the runners with a time, in bib order.
 
 **The core tests don't compile until `finishers` changes**: they call iterator methods on its result, and against the old `Vec` you get E0599, "no method named `count` found for struct `Vec<&Runner>` in the current scope".
 
@@ -98,7 +98,7 @@ average_time([1500, 1501].iter().copied())          // Some(1500)
 average_time(finishers(&field).filter_map(|r| r.seconds))   // Some(1992)
 ```
 
-`average_time` takes any iterator of `u32`s, as an `impl Iterator` parameter. `sum()` adds up an iterator's items and `count()` counts them, but an iterator can only be gone through once: `sum` uses it up, so `times.sum()` followed by `times.count()` gives E0382, "use of moved value: `times`". Get both numbers in one pass. If you try `sum` anyway, it also needs to know what type it adds up into: when nothing else pins that down, as in `let total = times.sum();` followed by arithmetic, you get E0283, "type annotations needed", and `let total: u32` fixes it. The starter's last line, `total.checked_div(count)`, does the division and gives `None` for a count of zero; keep it.
+`average_time` takes any iterator of `u32`s, as an `impl Iterator` parameter. `sum()` adds up an iterator's items and `count()` counts them, but an iterator can only be gone through once: `sum` uses it up, so `times.sum()` followed by `times.count()` gives E0382, "use of moved value: `times`". Get both numbers in one pass. If you try `sum` anyway, it also needs to know what type it adds up into: when nothing else pins that down, as in `let total = times.sum();` followed by arithmetic, you get "type annotations needed" (E0282 when the next line calls a method on `total`, as `checked_div` does; E0283 when it's arithmetic), and `let total: u32` fixes it. The starter's last line, `total.checked_div(count)`, does the division and gives `None` for a count of zero; keep it.
 
 <!-- stage: stretch2 -->
 Work in `src/stretch2.rs`. `collect` can build far more than a `Vec`. It builds any type that implements the `FromIterator` trait, and the standard collections all do:

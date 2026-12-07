@@ -95,15 +95,15 @@ Give `Playlist` some ways to ask questions about its tracks. Each one is a short
 
 ```rust
 impl Playlist {
-    pub fn tracks(&self) -> impl Iterator<Item = &Track> + '_
-    pub fn longer_than(&self, seconds: u32) -> impl Iterator<Item = &Track> + '_
+    pub fn tracks(&self) -> impl Iterator<Item = &Track>
+    pub fn longer_than(&self, seconds: u32) -> impl Iterator<Item = &Track>
     pub fn count_where(&self, predicate: impl Fn(&Track) -> bool) -> usize
     pub fn fits_in(&self, budget_seconds: u32) -> Vec<&Track>
     pub fn numbered(&self) -> Vec<String>
 }
 ```
 
-The first two return the iterator itself, as `finishers` did in Race results. Copy their signatures exactly. The `+ '_` says that the iterator borrows from the playlist; it's a lifetime, and those are explained at Level 5. Write it as given.
+The first two return the iterator itself, as `finishers` did in Race results, and for the same reason they need no lifetime annotation: `&self` is the only reference passed in.
 
 - `tracks` yields every track in playing order.
 - `longer_than` yields the tracks with strictly more than `seconds` of running time, in order.
@@ -162,7 +162,7 @@ where
 }
 ```
 
-`A::Item` is the item type of `A`, and it can only be written because `A: Iterator` is stated first: until `A` is known to be an iterator, the compiler doesn't know it has an `Item`. The bounds say `A` and `B` can be any two iterator types, as long as they yield the same type of item, and that type is what `Alternate` yields too: say so with `type Item`. Leave it out and you get E0046, "not all trait items implemented, missing: `Item`", as a missing method gave in Hire shop.
+`A::Item` is the item type of `A`, and it can only be written because `A: Iterator` is stated: until `A` is known to be an iterator, the compiler doesn't know it has an `Item`. The bounds say `A` and `B` can be any two iterator types, as long as they yield the same type of item, and that type is what `Alternate` yields too: say so with `type Item`. Leave it out and you get E0046, "not all trait items implemented, missing: `Item`", as a missing method gave in Hire shop.
 
 - The first item comes from `first`, the next from `second`, and so on in turn.
 - When one side runs out, the rest of the other side follows with no gaps.

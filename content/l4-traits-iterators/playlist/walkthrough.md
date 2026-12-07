@@ -28,7 +28,7 @@ impl Timed for Track {
 }
 
 impl fmt::Display for Track {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         write!(f, "{} - {} ({})", self.artist, self.title, self.formatted())
     }
 }
@@ -133,11 +133,11 @@ Every method here starts from `self.tracks.iter()`, and most are one adapter and
 
 ```rust
 impl Playlist {
-    pub fn tracks(&self) -> impl Iterator<Item = &Track> + '_ {
+    pub fn tracks(&self) -> impl Iterator<Item = &Track> {
         self.tracks.iter()
     }
 
-    pub fn longer_than(&self, seconds: u32) -> impl Iterator<Item = &Track> + '_ {
+    pub fn longer_than(&self, seconds: u32) -> impl Iterator<Item = &Track> {
         self.tracks.iter().filter(move |t| t.seconds > seconds)
     }
 

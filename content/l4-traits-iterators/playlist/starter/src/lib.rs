@@ -40,7 +40,7 @@ impl Timed for Track {
 
 impl fmt::Display for Track {
     /// Writes the track as `Artist - Title (m:ss)`.
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         todo!()
     }
 }

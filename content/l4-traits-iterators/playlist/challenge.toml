@@ -4,7 +4,7 @@ level = 4
 order = 70
 kind = "write"
 summary = "The Level 4 capstone: a playlist library that uses traits, conversions, closures and iterator chains together, then an iterator of your own."
-estimate_minutes = 55
+estimate_minutes = 50
 topics = ["traits", "default-methods", "display", "from-into", "fromstr", "impl-trait", "closures", "iterator-adapters", "implementing-iterator", "associated-types"]
 prerequisites = ["l4-race-results"]
 

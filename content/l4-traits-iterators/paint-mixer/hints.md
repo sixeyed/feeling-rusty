@@ -3,7 +3,7 @@ Every error here is a conversion the code uses but nobody wrote, or one written 
 
 ---
 
-`impl From<A> for B` has one method, `fn from(value: A) -> Self`. Writing it gives `A` an `.into()` that makes a `B`, through the standard library's blanket `Into`. The reverse isn't true: an `impl Into` gives no `B::from`. `.into()` also needs to know its target type, from a `let` annotation, a parameter type or a return type; a generic parameter like `mix`'s `B` doesn't count.
+`impl From<A> for B` has one method, `fn from(value: A) -> Self`. Writing it gives `A` an `.into()` that makes a `B`, through the `Into` the standard library gives you for free. The reverse isn't true: an `impl Into` gives no `B::from`. `.into()` also needs to know its target type, from a `let` annotation, a parameter type or a return type; a generic parameter like `mix`'s `B` doesn't count.
 
 ---
 
@@ -18,7 +18,7 @@ At the comment below `Rgb`, add an `impl From<(u8, u8, u8)> for Rgb` whose `from
 
 ---
 
-Where `stretch1.rs` says the conversion goes, write `impl TryFrom<u32> for Rgb` with `type Error = OutOfRange;`. In `try_from`, first return `Err(OutOfRange(code))` if the code is above `LARGEST_CODE`; otherwise build the `Rgb` inside `Ok`. Each channel is a shift and a cast: red is the one the brief shows, and green and blue sit 8 and 0 bits further down.
+Where `stretch1.rs` says the conversion goes, write `impl TryFrom<u32> for Rgb` with `type Error = OutOfRange;`. `try_from` has two jobs, in this order: turn away a code above `LARGEST_CODE`, with the code inside the error, then unpack the three channels. Each channel is a shift and a cast: red is the one the brief shows, and green and blue sit lower down.
 
 <!-- stage: stretch2 -->
 Two jobs: teach `Rgb` to come from text, and teach `OrderError` to come from the two errors `read_order` can meet. `read_order` already says what it needs; the error messages name the missing traits.
@@ -29,7 +29,7 @@ Two jobs: teach `Rgb` to come from text, and teach `OrderError` to come from the
 
 ---
 
-Put the `FromStr` impl and both `From` impls above `read_order`, with `use std::str::FromStr;` at the top; `ParseIntError` is already imported. In `from_str`, take the three rules one at a time, each ending in an early `return Err(...)` or a `?`: `strip_prefix` for the hash, a `for` loop over the characters after it for the digits, `len()` for the count. Only after all three pass, slice out the three pairs and read each with `from_str_radix`. Each `From` impl's `from` wraps its argument in the matching `OrderError` variant.
+Put the `FromStr` impl and both `From` impls above `read_order`, with `use std::str::FromStr;` at the top; `ParseIntError` is already imported. `from_str` takes the brief's three rules in the brief's order, and each one that fails leaves the function at once with its own variant; nothing is sliced or read as a number until all three have passed. Each `From` impl's `from` wraps its argument in the `OrderError` variant made to hold it.
 
 <!-- stage: stretch3 -->
 Read the help under each E0599: a type parameter has no methods until a bound gives it some. Then look at what `HashMap::get` is really asking for. It isn't a `&Name`, whatever the error says; it's anything a `Name` can lend.

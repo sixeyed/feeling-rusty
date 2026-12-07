@@ -4,7 +4,7 @@ level = 4
 order = 40
 kind = "fix-compile"
 summary = "A museum's label printer is being generalised from one exhibit type to anything printable, and the compiler objects. Fix it with generic impls, a supertrait, a newtype round the orphan rule and a blanket impl."
-estimate_minutes = 45
+estimate_minutes = 50
 topics = ["generic-impls", "blanket-impls", "orphan-rule", "supertraits", "display", "newtype"]
 prerequisites = ["l4-tape-measure"]
 

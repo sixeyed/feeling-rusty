@@ -1,7 +1,7 @@
 A paint shop mixes colours to order. Its mixing machine thinks in `Rgb` colours, three channels of 0 to 255, but colours reach it in all sorts of shapes: tuples in code, packed numbers from the old till, hex text typed in at the order desk, names from the colour chart. Someone wrote the shop's code as if every one of those already converted into an `Rgb`, with `.into()`, `.parse()` and `?` all over it. None of the conversions exist yet, so nothing compiles. The function bodies are right; your job is to write the conversions they rely on. The compiler errors are the exercise, so read each one to the end.
 
 <!-- stage: core -->
-You've been calling conversion traits since Level 1. `String::from("Moss")` is the `From` trait, and so is `u32::from(byte)`. Each conversion is an `impl From<A> for B`: a `B` can be made from an `A`. In Hire shop you wrote `impl Hire for Ladder`; a trait with a type in angle brackets works the same way, and the type you convert from goes in the brackets:
+You've been calling conversion traits since Level 1. `String::from("Moss")` is the `From` trait, and so is `u32::from(byte)`. Each conversion is an `impl From<A> for B`: a `B` can be made from an `A`. In Hire shop you wrote `impl Hire for Drill`; a trait with a type in angle brackets works the same way, and the type you convert from goes in the brackets:
 
 ```rust
 impl From<(u8, u8, u8)> for Rgb {
@@ -13,7 +13,7 @@ impl From<(u8, u8, u8)> for Rgb {
 
 The other half comes free. The standard library implements `Into` for every pair that has a `From`, so once that block exists, `(255, 136, 0).into()` turns a tuple into an `Rgb` too. Write the `From` side and use either. `mix` takes anything that converts into an `Rgb`, with the bound `A: Into<Rgb>`, so a tuple or an `Rgb` will do.
 
-Fix `src/lib.rs` so it compiles with these items. The function bodies are right, apart from one `let` in `tint`:
+Fix `src/lib.rs` so it compiles with these items. The function bodies are right, apart from one `let` in `tint`, and the packing impl is written from the wrong end:
 
 ```rust
 pub struct Rgb { pub r: u8, pub g: u8, pub b: u8 }   // derives Debug, Clone, Copy, PartialEq, Eq

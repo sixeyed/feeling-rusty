@@ -11,7 +11,7 @@ It keeps the shape of Levels 2 and 3: one core plus three stretches, 30 to 50 mi
 ## Not in this plan
 
 - Levels 5 to 9.
-- Trait objects, `Box`, and lifetime annotations: those are Level 5. Where a signature needs `+ '_`, the brief gives it and says it's explained later, as Playlist already does.
+- Trait objects, `Box`, and lifetime annotations: those are Level 5. No Level 4 signature needed a lifetime annotation, so none appears.
 - A release.
 
 ## The challenges
@@ -115,3 +115,5 @@ The challenges follow the stage lists above, with these differences.
 - **Museum labels:** in stretch3 the learner writes the blanket impl. It conflicts with the hand-written impls, so they go. `Notice` loses its custom label as a result, because stable Rust can't keep one beside a blanket impl.
 - **Race results:** the source check forbids `while` and `loop` as well as `for`. Stretch3 also forbids `clone`, `cloned`, `to_owned` and `to_string`.
 - **Playlist:** stretch1 gained an import function, `Playlist::import`, that reads a whole text file of tracks using the new `FromStr` impl.
+- **Race results:** stretch1 teaches `find`; the walkthrough names `any`, `sum` and `count` too, but the tests don't require them.
+- **Playlist:** gained the `associated-types` topic, and lost the `+ '_` from the signatures of `tracks` and `longer_than`.

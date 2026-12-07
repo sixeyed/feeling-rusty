@@ -380,7 +380,6 @@ links = [
   { title = "rustfmt on GitHub", url = "https://github.com/rust-lang/rustfmt" },
 ]
 
-# not yet covered
 [[topic]]
 id = "constants-and-statics"
 level = 1
@@ -478,7 +477,6 @@ links = [
   { title = "Clone (std docs)", url = "https://doc.rust-lang.org/std/clone/trait.Clone.html" },
 ]
 
-# not yet covered
 [[topic]]
 id = "stack-and-heap"
 level = 2
@@ -894,7 +892,7 @@ id = "generic-impls"
 level = 4
 title = "Generic impl blocks"
 links = [
-  { title = "In method definitions (The Rust Book)", url = "https://doc.rust-lang.org/book/ch10-01-syntax.html#in-method-definitions" },
+  { title = "Generics in method definitions (The Rust Book)", url = "https://doc.rust-lang.org/book/ch10-01-syntax.html#in-method-definitions" },
   { title = "Implementation (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/generics/impl.html" },
 ]
 
@@ -913,7 +911,7 @@ level = 4
 title = "Associated constants"
 links = [
   { title = "Associated constants (The Rust Reference)", url = "https://doc.rust-lang.org/reference/items/associated-items.html#associated-constants" },
-  { title = "Associated items (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/generics/assoc_items.html" },
+  { title = "u32::MAX, an associated constant (std docs)", url = "https://doc.rust-lang.org/std/primitive.u32.html#associatedconstant.MAX" },
 ]
 
 [[topic]]

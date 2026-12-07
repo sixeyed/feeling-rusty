@@ -7,7 +7,7 @@ Inside `impl Hire for Ladder`, `self` is a `&Ladder`, so `self.length_m` is ther
 
 ---
 
-In `Ladder`'s `daily_rate`, replace the `todo!` with an `if` chain on `self.length_m` that checks the bands from the shortest up, one branch per row of the table. Below the `Drill` struct, add an `impl Hire for Drill` block shaped like `Ladder`'s, with a `daily_rate` whose signature matches the trait's and whose body is a single `if` on `self.hammer` with an `else`. No semicolons after the prices, so the `if` expression is the method's result.
+In `Ladder`'s `daily_rate`, replace the `todo!` with an `if` chain on `self.length_m`. Below the `Drill` struct, add an `impl Hire for Drill` block shaped like `Ladder`'s, with a `daily_rate` whose signature matches the trait's. No semicolons after the prices, so the `if` expression is the method's result.
 
 <!-- stage: stretch1 -->
 The weekly deal is the same rule for every type except one. Work out how many days are actually charged, then multiply by the daily rate. The trait doesn't know any type's fields, but it does know one method every type has.

@@ -37,6 +37,7 @@ fn a_character_that_is_not_hex_is_a_bad_digit() {
         "#+f+f+f".parse::<Rgb>(),
         Err(ParseColourError::BadDigit('+'))
     );
+    assert_eq!("#ff€8".parse::<Rgb>(), Err(ParseColourError::BadDigit('€')));
 }
 
 #[test]

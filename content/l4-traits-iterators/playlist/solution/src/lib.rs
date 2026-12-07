@@ -43,7 +43,7 @@ impl Timed for Track {
 
 impl fmt::Display for Track {
     /// Writes the track as `Artist - Title (m:ss)`.
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         write!(f, "{} - {} ({})", self.artist, self.title, self.formatted())
     }
 }
@@ -136,12 +136,12 @@ impl Playlist {
     }
 
     /// The tracks, in playing order.
-    pub fn tracks(&self) -> impl Iterator<Item = &Track> + '_ {
+    pub fn tracks(&self) -> impl Iterator<Item = &Track> {
         self.tracks.iter()
     }
 
     /// The tracks that run for more than `seconds`, in playing order.
-    pub fn longer_than(&self, seconds: u32) -> impl Iterator<Item = &Track> + '_ {
+    pub fn longer_than(&self, seconds: u32) -> impl Iterator<Item = &Track> {
         self.tracks.iter().filter(move |t| t.seconds > seconds)
     }
 
