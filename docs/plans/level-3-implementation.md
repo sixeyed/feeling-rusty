@@ -1,7 +1,5 @@
 # Level 3 Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Finish Level 3 with five new challenges and a `unit` check in the engine, then mark the level ready.
 
 **Architecture:** The engine gets one new check kind, built the same way as `doctest`. Each challenge is a folder of content under `content/l3-types/`, proved by `rusty verify`. Nothing else in the engine or UI changes.
@@ -21,7 +19,7 @@
 - Everything is original. No emojis. Plain, friendly, direct prose.
 - `starter/` is rustfmt-clean except code that is deliberately broken; the solution is clippy- and rustfmt-clean.
 - Each new challenge has `prerequisites = ["l3-vending-machine"]` and the `order` from the spec.
-- Work on a branch `features/level-3` off `main`. Push to `origin` (forge) only. Do not push to `github`.
+- Work on a branch `features/level-3` off `main`.
 
 ## Review Focus
 
@@ -134,4 +132,4 @@ One task per challenge, in this order. Each follows the same steps; the spec's t
 
 ### Not in this plan: the release
 
-Releasing 0.1.3 pushes to GitHub and changes the house cluster. Both need Elton's go-ahead when the branch is ready.
+Releasing 0.1.3 is a separate step.

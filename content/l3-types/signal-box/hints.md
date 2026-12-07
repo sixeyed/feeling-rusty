@@ -14,7 +14,7 @@ Follow `decode(&[0, 9, 1])` through the loop. What happens to the 9? And when th
 
 ---
 
-`for (position, byte) in message.iter().enumerate()` gives you each item's position, counting from 0, along with a reference to the item. `return Err(...)` inside a loop ends the whole function there, so nothing after the first bad byte is looked at. A `match` arm can take apart the error as it matches: `Err(UnknownCode(code))` binds the byte inside it to `code`, as long as `UnknownCode` is imported.
+`for (position, byte) in message.iter().enumerate()` gives you each item's position, counting from 0, along with a reference to the item, so keep the `*byte` the starter already passes to `from_code`. `return Err(...)` inside a loop ends the whole function there, so nothing after the first bad byte is looked at. A `match` arm can take apart the error as it matches: `Err(UnknownCode(code))` binds the byte inside it to `code`, as long as `UnknownCode` is imported.
 
 ---
 

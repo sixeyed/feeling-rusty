@@ -55,7 +55,7 @@ The lines are right but their order isn't. Run the tests two or three times and 
 
 Fix it with the right collection. `std::collections::BTreeMap` has the same `new`, `get_mut` and `insert` as a `HashMap`, and a loop over it always visits the keys in sorted order. Sorting the finished lines is not the fix: as text, `"Table 10"` comes before `"Table 2"`.
 
-Expect one compiler error after the switch: "the trait bound `Table: Ord` is not satisfied". A `BTreeMap` keeps its keys sorted, so it has to know how to put two keys in order. Add `PartialOrd` and `Ord` to the derive line on `Table`. For a tuple struct, the derived order compares the number inside.
+Expect one kind of compiler error after the switch, reported more than once: "the trait bound `Table: Ord` is not satisfied". A `BTreeMap` keeps its keys sorted, so it has to know how to put two keys in order. Add `PartialOrd` and `Ord` to the derive line on `Table`. For a tuple struct, the derived order compares the number inside.
 
 <!-- stage: stretch2 -->
 Add `pub mod stretch2;` to `lib.rs`. This module checks who came through the door against the guest list. Both are sets of names:

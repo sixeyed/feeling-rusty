@@ -1,8 +1,17 @@
-//! These pin down what the bug report says still works. They pass before the
-//! fix and must still pass after it.
+//! The first test replays the bug report through the panel, and fails until
+//! the bug is fixed. The rest pin down what the report says still works: they
+//! pass before the fix and must still pass after it.
 
 use l3_signal_box::stretch1::decode;
+use l3_signal_box::stretch2::Panel;
 use l3_signal_box::{Signal, UnknownCode};
+
+#[test]
+fn code_4_from_the_line_lights_shunt_on_the_panel() {
+    let mut panel = Panel::new(3);
+    assert_eq!(panel.receive(2, 4), Ok(()));
+    assert_eq!(panel.show(2), Signal::Shunt);
+}
 
 #[test]
 fn the_codes_below_the_top_still_decode_as_before() {

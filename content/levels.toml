@@ -14,7 +14,7 @@ description = "The idea that makes Rust different: who owns a value, who may bor
 level = 3
 ready = true
 title = "Your own types"
-description = "Structs, enums and pattern matching, with Option and Result for everything that might be missing or might fail."
+description = "Structs, enums and pattern matching, with Option and Result for everything that might be missing or might fail. Generic types, the standard collections, and tests of your own."
 
 [[level]]
 level = 4

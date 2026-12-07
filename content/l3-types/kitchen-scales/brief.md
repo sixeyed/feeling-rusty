@@ -91,7 +91,15 @@ bowl.net_weight(Grams(820))                        // Grams(500)
 Settings::default().for_people(Grams(400), 6)      // Grams(600)
 ```
 
-Start by adding `Default` to the derive lines of `Grams`, `Millilitres` and `Settings`, and run the tests to see what a derived default gives you. Then take it off `Settings` and write `impl Default for Settings` by hand. Keep it derived on the two amount types: `Grams::default()` must be `Grams(0)`.
+Start by adding `Default` to the derive lines of `Grams`, `Millilitres` and `Settings`, and run the tests to see what a derived default gives you. Then take it off `Settings` and write `impl Default for Settings` by hand. It has this shape, and the body is yours:
+
+```rust
+impl Default for Settings {
+    fn default() -> Self { ... }
+}
+```
+
+Keep it derived on the two amount types: `Grams::default()` must be `Grams(0)`.
 
 This stage is also checked with clippy: `cargo clippy --all-targets -- -D warnings` must be clean.
 

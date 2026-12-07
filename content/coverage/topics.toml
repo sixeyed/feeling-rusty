@@ -615,7 +615,7 @@ id = "enum-casting"
 level = 3
 title = "Casting enums"
 links = [
-  { title = "Enums (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/custom_types/enum/c_like.html" },
+  { title = "C-like enums (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/custom_types/enum/c_like.html" },
   { title = "Type cast expressions (Rust Reference)", url = "https://doc.rust-lang.org/reference/expressions/operator-expr.html#type-cast-expressions" },
 ]
 
@@ -678,7 +678,7 @@ id = "method-chaining"
 level = 3
 title = "Method chaining"
 links = [
-  { title = "Processing a series of items with iterators (The Rust Book)", url = "https://doc.rust-lang.org/book/ch13-02-iterators.html" },
+  { title = "Transforming contained values (std docs)", url = "https://doc.rust-lang.org/std/option/index.html#transforming-contained-values" },
   { title = "Combinators: map (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/error/option_unwrap/map.html" },
 ]
 
@@ -697,7 +697,7 @@ level = 3
 title = "The Default trait"
 links = [
   { title = "Default (std docs)", url = "https://doc.rust-lang.org/std/default/trait.Default.html" },
-  { title = "Default (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/trait/derive.html" },
+  { title = "Derive (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/trait/derive.html" },
 ]
 
 [[topic]]

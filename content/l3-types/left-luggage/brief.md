@@ -138,9 +138,9 @@ pub mod stretch3;
 
 Each method returns a new `Option` or `Result`, so you can call the next method straight on it: `a.map(...).unwrap_or(...)`. That's *method chaining*.
 
-`map` and `and_then` take a *closure*, a small function written in place. `|case| case.weight_kg` is a function that takes one argument, called `case`, and returns its weight. The body can be any expression, so `|kg| if kg > 20 { 8 } else { 5 }` works too. Closures get a full treatment at level 4; here they are one-liners.
+`map` and `and_then` take a *closure*, a small function written in place. `|n| n + 1` is a function that takes one argument, called `n`, and returns one more than it. The body can be any expression: `|name| name.len()` calls a method, and `|n| if n > 100 { 0 } else { n }` makes a choice. Closures get a full treatment at level 4; here they are one-liners.
 
-Keep everything's signature:
+Keep every signature the same:
 
 ```rust
 pub enum DeskError { BadCode(String), NoSuchTicket(u32) }

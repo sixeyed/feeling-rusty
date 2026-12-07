@@ -89,7 +89,7 @@ A bug report has come in from the box:
 
 > **Shunt shows as Clear.** Tuesday 06:12. The yard sent code 4 to signal 2 to let a shunting engine into the siding. The panel lit Clear, which tells a driver the line ahead is open. Every other code shows correctly.
 
-Every test so far passes, so none of them checks this. Your job is to write the tests that do, and then fix it. There are two kinds of test in Rust, and you'll write one of each.
+None of the earlier stages' tests ever decodes code 4, so none of them caught this. The first test in `tests/stretch3.rs` replays the report through the panel, and it fails until the bug is fixed. Your job is to write the tests that pin the bug down, and then fix it. There are two kinds of test in Rust, and you'll write one of each.
 
 **An integration test** is a file in `tests/`. Each file is compiled as a separate program that uses your library from outside, so it can only reach `pub` items, through `use l3_signal_box::...`, like the test files you've been running. Create `tests/regression.rs`:
 
@@ -105,6 +105,8 @@ fn a_name_that_says_what_should_happen() {
 Every function marked `#[test]` is a test. It passes if it returns, and fails if it panics. `assert_eq!(left, right)` panics, printing both values, if they're not equal; `assert!(condition)` panics if the condition is false.
 
 This one is a *regression test*: it fails while the bug is there and passes once it's fixed, so the bug can't come back unnoticed. The stage checks exactly that, by running your `tests/regression.rs` against the original starter code, where it must fail, and against your code, where it must pass. So it can only use what the original code already had: `Signal`, its variants, `UnknownCode` and `Signal::from_code`. The stretch modules weren't declared there.
+
+The original code has the core stage's bugs too, so make your test about the report: code 4 must decode to Shunt. If your core fix already put the table right, your new test will pass the first time you run it, and that's fine, because the check also runs it against the original code, where it must fail. Make sure it asserts something: a test with no assertion passes everywhere and proves nothing.
 
 Write the test, run it and watch it fail. Then find the bug and fix it.
 
@@ -124,4 +126,4 @@ mod tests {
 
 `#[cfg(test)]` means the module is compiled only when you run tests, and `use super::*;` brings in everything from the file above it, private items included. That's the difference that matters: a unit test can check private details that no integration test can see. Write at least one; this stage runs them with `cargo test --lib` and needs them all to pass. A good one checks the thing that went wrong here, in a way that would have caught it the day it was written.
 
-The tests in `tests/stretch3.rs` already pass. They pin down everything the report says still works, and they should still pass after your fix.
+The other tests in `tests/stretch3.rs` already pass. They pin down everything the report says still works, and they should still pass after your fix.

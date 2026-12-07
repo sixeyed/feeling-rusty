@@ -25,6 +25,8 @@ impl Signal {
 
 Now the other direction. For an enum whose variants carry no data, `as u8` gives the variant's discriminant. If you don't write one, the first variant gets 0 and each one after gets one more than the variant before it, so the starter's Shunt was 1 and Clear was 4. Writing `= 4` pins a number to a variant, and the codes no longer depend on the order the variants happen to be listed in. Someone can reorder them, or add a new one in the middle, without changing what goes down the line. The compiler also refuses two variants with the same discriminant, so a copy-paste slip can't send one code for two signals.
 
+The cast only goes one way: there is no `3u8 as Signal`, which is why `from_code` exists.
+
 A shorter `from_code`, using `Option`'s methods: `BY_CODE.get(code as usize).copied().ok_or(UnknownCode(code))`. `copied` turns the `Option<&Signal>` into an `Option<Signal>`, and `ok_or` turns `None` into the error.
 
 <!-- stage: stretch1 -->
@@ -102,7 +104,7 @@ The `assert!` in `new` is what makes the `expect` in `entry_signal` true. That's
 In `receive`, `let ... else` fits the decoding step: `let Ok(signal) = Signal::from_code(code) else { return Err(LineError::BadCode(code)); };`
 
 <!-- stage: stretch3 -->
-The bug was in the table, not in any logic: the last entry of `BY_CODE` said `Clear` where it should have said `Shunt`. Every test passed because no test ever decoded code 4. The regression test is the report, written as code:
+The bug was in the table, not in any logic: the last entry of `BY_CODE` said `Clear` where it should have said `Shunt`. Every earlier stage's tests passed because none of them ever decoded code 4. The regression test is the report, written as code:
 
 ```rust
 use l3_signal_box::Signal;

@@ -63,7 +63,7 @@ Each new challenge also reuses the vending machine's topics (structs, enums, `ma
 
 - Give all 22 Level 3 topics a `title` and `links` in `content/coverage/topics.toml`.
 - Set `ready = true` for Level 3 in `content/levels.toml`.
-- Release as 0.1.3: the `0.1` image tag picks it up, and the house cluster needs its `targetRevision` bumped.
+- Release as 0.1.3: the `0.1` image tag picks it up.
 
 ## Done when
 
@@ -78,3 +78,11 @@ Stage checks only run integration tests (`cargo test --test <stage>`), so nothin
 
 - **One topic per challenge:** 14 short challenges. Rejected: a challenge needs three stretches that each add something new, and one topic rarely stretches that far.
 - **Three big challenges:** fewer themes to write. Rejected: each would run well past 50 minutes.
+
+## As built
+
+Where the challenges ended up differing from the plan above:
+
+- **Kitchen scales:** `Clone` and `Copy` are derived in the core stage, not stretch1, because the core's `dough_summary` uses a value twice.
+- **Signal box:** the core keeps `from_code`'s `Result` signature and fixes a panic inside it, because the starter and the learner's regression test must compile against the original code. Stretch3's checks are `test`, `regression` and `unit`.
+- **Prerequisites:** Left luggage and Print room list earlier Level 3 challenges as prerequisites as well as the vending machine, because their briefs build on what those challenges teach.

@@ -6,7 +6,7 @@ kind = "fix-compile"
 summary = "Finish turning a suitcase locker into a generic Locker<T>, then tidy its answers with Option and Result methods."
 estimate_minutes = 45
 topics = ["generics", "method-chaining", "structs", "impl-blocks", "option", "result"]
-prerequisites = ["l3-vending-machine"]
+prerequisites = ["l3-vending-machine", "l3-kitchen-scales"]
 
 [[stage]]
 id = "core"
