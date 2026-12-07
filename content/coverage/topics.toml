@@ -1035,6 +1035,14 @@ id = "external-crates"
 level = 7
 
 [[topic]]
+id = "cargo-deny"
+level = 7
+
+[[topic]]
+id = "unsafe-in-dependencies"
+level = 7
+
+[[topic]]
 id = "chrono"
 level = 7
 
@@ -1108,6 +1116,10 @@ level = 7
 
 [[topic]]
 id = "lints-table"
+level = 7
+
+[[topic]]
+id = "clippy-lint-groups"
 level = 7
 
 [[topic]]
@@ -1375,7 +1387,19 @@ id = "ci-lint-gates"
 level = 9
 
 [[topic]]
+id = "static-analysis-in-ci"
+level = 9
+
+[[topic]]
+id = "secret-scanning"
+level = 9
+
+[[topic]]
 id = "dependency-audit"
+level = 9
+
+[[topic]]
+id = "supply-chain-review"
 level = 9
 
 [[topic]]
