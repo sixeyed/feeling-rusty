@@ -19,7 +19,7 @@ An `Rc`'s strong count lives in the same allocation as the value, and `Rc::clone
 
 `Arc<T>` derefs to `&T`, never `&mut T`, so it gives shared reading and nothing else. That's all the price list needs. The tests' `Arc::ptr_eq` and `Arc::strong_count` check that every desk holds the caller's list. Deriving `Clone` for `PriceList` and giving each thread a copy would also have compiled, and copied the whole list once per operator to save copying a pointer.
 
-One condition comes with `Arc`, and stretch 2 runs into it: an `Arc<T>` can be sent to another thread only if `T` can be shared between threads. A `PriceList` is a `HashMap` of `String`s and numbers, and can.
+One condition comes with `Arc`, and stretch 2 runs into it: an `Arc<T>` can be sent to another thread only if `T` is both `Send` and `Sync`. A `PriceList` is: it's a `HashMap` of `String`s and numbers.
 
 <!-- stage: stretch1 -->
 The bound gets `Send` and `'static`, and the script goes behind an `Arc` like the price list:
@@ -44,7 +44,7 @@ Inside `go_on_shift`, `A` is any type at all, so the compiler checks the body ag
 
 `'static` on a type parameter doesn't mean the value lives for ever. It means the type holds no borrow that could run out: `String`, `Operator` and `Recording` are all `'static`, and a `&str` borrowed from a local isn't. A thread can outlive the function that started it, so it mustn't hold such a borrow. In Sale day the E0310s came from a missing `move`, and `move` made them go; here the closure owns everything already, and the bound is the real requirement: whatever `A` is, it has to be safe to keep after `go_on_shift` returns.
 
-The tests' errors show how `Send` is worked out. `Operator` isn't `Send` because `Desk` isn't, because `Rc<Script>` isn't. Read the chain from the type you sent to the end of it, and the end is the field to change. `Send` and `Sync` are *auto traits*: the compiler implements them for every type whose parts all have them. They're also `unsafe` to implement by hand, because a wrong one would let a data race compile, and you'll almost never need to.
+The tests' errors show how `Send` is worked out. `Operator` isn't `Send` because `Desk` isn't, because `Rc<Script>` isn't. The notes print that chain innermost first: `Desk`, then `Operator`, then the bound. Read them from the bottom up, from the type you sent to the struct that holds the `Rc`, and that struct's field is the one to change. `Send` and `Sync` are *auto traits*: the compiler implements them for every type whose parts all have them. They're also `unsafe` to implement by hand, because a wrong one would let a data race compile, and you'll almost never need to.
 
 A `Script` held directly in each `Desk` would have worked too, with a copy of the greeting per operator. `Arc` keeps the one script, as the price list is kept. `Operator` is a `String` and a `Desk`, and the `Desk` is two `Arc`s of types that are `Send` and `Sync`, so `Operator` is both. Had it held a `Cell<u32>` call count, it would still be `Send`, since moving it moves the only way to reach the `Cell`, but no longer `Sync`.
 

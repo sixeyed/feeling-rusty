@@ -14,7 +14,7 @@ The first errors are about `go_on_shift` alone: `spawn` asks things of its closu
 
 ---
 
-`Send` and `'static` go in a type parameter's bound as traits do, joined with `+`, and the compiler's two helps for `go_on_shift` are right. In the chain of "required because it appears within the type" notes, the last type named is the field's type that isn't `Send`; an `Rc` never is, and `Arc` is whenever what it points at is `Send` and `Sync`.
+`Send` and `'static` go in a type parameter's bound as traits do, joined with `+`, and the compiler's two helps for `go_on_shift` are right. In the tests' errors, the help line names the type that isn't `Send`. The notes under it name the types that contain it, innermost first, ending at the type the test sent, before the note about the bound. The struct whose field is at fault is the first of them; an `Rc` is never `Send`, and `Arc` is whenever what it points at is `Send` and `Sync`.
 
 ---
 
@@ -25,11 +25,11 @@ Each operator's thread only ever adds to the floor's tally, and nobody reads the
 
 ---
 
-A thread's closure can return a value, and `join` hands it to the calling thread, as `bake` in Pizza ovens handed back its pizzas. A tuple carries two things at once. `entry(...).or_insert(0)` adds into a `HashMap` tally on whichever thread it runs.
+A thread's closure can return a value, and `join` hands it to the calling thread, as the ovens' threads in Pizza ovens handed back their batches. A tuple carries two things at once.
 
 ---
 
-In `run_shift`, the tally moves inside the closure: each thread starts one of its own and hands it back through its handle, alongside its quotes, so the handles' type changes. The adding-up happens in the loop over the handles, on the calling thread, and `floor` goes.
+The change is inside `run_shift`: what each spawned closure returns, and so the handles' type, changes, and the loop that joins the handles gains a job. `floor` goes.
 
 <!-- stage: stretch3 -->
 `price_queues` joins every thread before it returns, so nothing the threads borrow can go away while they run. `thread::spawn` can't see that. Is there a way to start threads that can?

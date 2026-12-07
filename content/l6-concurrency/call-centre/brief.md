@@ -56,7 +56,7 @@ Arc::strong_count(&timetable)                        // 2
 Arc::ptr_eq(&timetable, &at_the_stop)                // true
 ```
 
-Like an `Rc`, an `Arc` only lends out `&T`: the operators can read the price list and nobody can change it, which is all they need. Changing a value that several threads share takes something more, and that's the next challenge. Leave `PriceList` without `Clone`: one list, shared, is the point.
+Like an `Rc`, an `Arc` only lends out `&T`: the operators can read the price list and nobody can change it, which is all they need. Changing a value that several threads share takes something more, and that's the next challenge. One condition comes with `Arc`: an `Arc<T>` can be sent to another thread only if `T` is both `Send` and `Sync`. A `PriceList` is. Leave `PriceList` without `Clone`: one list, shared, is the point.
 
 <!-- stage: stretch1 -->
 Operators now have a script to read from as well as a price list, and a shift can be worked by anything that answers calls. Add this line to `src/lib.rs`:
@@ -95,7 +95,7 @@ go_on_shift(recording, calls)   // a recorded message, which the tests write, go
 Core's error came from `Send`, one of two traits that every type has or hasn't got:
 
 - `T: Send` means a value of type `T` may be moved to another thread.
-- `T: Sync` means a `&T` may be shared between threads. Put exactly: `T` is `Sync` when `&T` is `Send`.
+- `T: Sync` means a `&T` may be shared between threads. Put exactly: `T` is `Sync` when `&T` is `Send`, so a reference can be sent to another thread exactly when what it points at is `Sync`.
 
 Like the marker trait in Museum labels' walkthrough, they have no methods; they say something about a type. You've never written them because the compiler works them out for every type from what it's made of: a struct is `Send` if all its fields are, and `Sync` if all its fields are. Numbers, `String`, `Vec` and `HashMap` of such things, and your own structs built from them, are both. `Rc` is neither. `Cell` and `RefCell` are `Send`, when what they hold is, but never `Sync`: one can be moved to another thread, as long as only one thread can reach it. Raw pointers are neither.
 
@@ -116,9 +116,9 @@ The first build has one error, and fixing it brings the next:
 
 Then the library compiles and the tests don't, three times over:
 
-- **E0277** "`Rc<stretch1::Script>` cannot be sent between threads safely", at `assert_send::<Operator>()` and at each call to `go_on_shift`, with the help "within `Operator`, the trait `Send` is not implemented for `Rc<stretch1::Script>`", and a chain of notes: "required because it appears within the type `stretch1::Desk`", "required because it appears within the type `Operator`", and "required by a bound in `go_on_shift`", which points at the `Send` you just wrote.
+- **E0277** "`Rc<stretch1::Script>` cannot be sent between threads safely", at `assert_send::<Operator>()` and at each call to `go_on_shift`, with the help "within `Operator`, the trait `Send` is not implemented for `Rc<stretch1::Script>`", and a chain of notes, printed innermost first: the first, "required because it appears within the type `stretch1::Desk`", names the struct that holds the `Rc`; the next, "required because it appears within the type `Operator`", the type that holds that struct; and the last is the bound, "required by a bound in `assert_send`" or "required by a bound in `go_on_shift`", which points at the `Send` you just wrote.
 
-The bound is doing its job, so leave it. Read the chain from the type the test sent down to the field at fault, and fix that field.
+The bound is doing its job, so leave it. Read the chain from the bottom up, from the type the test sent to the struct whose field is at fault, and fix that field.
 
 <!-- stage: stretch2 -->
 At the end of a shift the supervisor wants each operator's quotes, and how many minutes the whole floor spent on each plan. Add the next module to `lib.rs`:
@@ -207,4 +207,4 @@ println!("{count} readings, the highest {highest}");   // readings is still here
 - `s.spawn` returns a `ScopedJoinHandle`, and its `join` works as `JoinHandle`'s does.
 - `thread::scope` returns what its closure returns, and not before every thread spawned in it has finished. Any thread you haven't joined is joined for you at the end, and if one of those panicked, `scope` panics too.
 
-Wrapping the price list in an `Arc` would need a `PriceList` of the function's own, and it was only lent one. Cloning the queues into `move` closures copies every call, and a `Priced` has to point into the caller's queues, not into a copy. So this stage checks that `src/stretch3.rs` uses `thread::scope`, written that way.
+Wrapping the price list in an `Arc` would need a `PriceList` of the function's own, and it was only lent one. Cloning the queues into `move` closures copies every call, and a `Priced` has to point into the caller's queues, not into a copy. So this stage checks that `src/stretch3.rs` uses `thread::scope`, written out like that: a `use std::thread::scope;` with a bare `scope(...)` call won't satisfy it.
