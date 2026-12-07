@@ -1,0 +1,37 @@
+id = "l5-ticket-barrier"
+title = "Ticket barrier"
+level = 5
+order = 70
+kind = "write"
+summary = "A station barrier that hands tickets back without copying them, closes itself however you leave, and can't be opened twice, because the type won't let you."
+estimate_minutes = 45
+topics = ["mem-swap-replace-take", "drop-and-raii", "typestate", "phantomdata"]
+prerequisites = ["l5-band-practice"]
+
+[[stage]]
+id = "core"
+title = "Take it out, leave something behind"
+checks = [
+  { kind = "test" },
+  { kind = "source", file = "src/lib.rs", needs = ["mem::"], message = "Move the value out with std::mem" },
+]
+
+[[stage]]
+id = "stretch1"
+title = "A barrier that closes itself"
+
+[[stage]]
+id = "stretch2"
+title = "Open and closed are different types"
+checks = [
+  { kind = "test" },
+  { kind = "doctest" },
+]
+
+[[stage]]
+id = "stretch3"
+title = "A state that takes no space"
+checks = [
+  { kind = "test" },
+  { kind = "source", file = "src/lib.rs", needs = ["PhantomData"], message = "Mark the state with PhantomData" },
+]
