@@ -1,6 +1,6 @@
 # Plan: finish Level 6, "Concurrency"
 
-Status: proposed.
+Status: approved 2026-12-07.
 
 ## Goal
 
@@ -8,9 +8,9 @@ Level 6 has one challenge (Log crunch) and 15 planned topics, 8 of them with no 
 
 It keeps the shape of Levels 2 to 5: one core plus three stretches, 30 to 50 minutes, std only.
 
-## Decision needed: rayon
+## rayon moves to Level 7
 
-`rayon` is listed as a Level 6 topic, but it is an external crate, and the authoring guide keeps Levels 1 to 6 to the standard library ("external crates are fine from level 7 up"). This plan moves the `rayon` topic to Level 7, "Working in the ecosystem", where it sits with the other crates everyone uses, and a Level 7 challenge can turn a Level 6 thread pool into a `par_iter`. The alternative is to allow one external crate in Level 6.
+`rayon` was listed as a Level 6 topic, but it is an external crate, and the authoring guide keeps Levels 1 to 6 to the standard library. The topic moves to Level 7, "Working in the ecosystem", where it sits with the other crates everyone uses. A Level 7 challenge can turn a hand-built pool of threads from this level into a `par_iter`.
 
 ## Not in this plan
 
@@ -97,7 +97,7 @@ Any added or dropped during the build are listed under "As built".
 
 ## Other work
 
-- Move the `rayon` topic to Level 7 (if agreed).
+- Move the `rayon` topic to Level 7.
 - A `title` and reading links for the 14 Level 6 topics.
 - `ready = true` for Level 6, and the README status (41 challenges across Levels 1 to 6).
 
@@ -110,4 +110,4 @@ Any added or dropped during the build are listed under "As built".
 
 - **Deadlocks inside Box office.** Rejected: the lost-sale bug and the two-lock deadlock are different lessons, and `Condvar` needs a home.
 - **A separate challenge for `Send` and `Sync`.** Rejected: on their own they are definitions. Met through the `Rc` error and the `RefCell` error, they explain something the learner has just hit.
-- **Keep `rayon` in Level 6.** See the decision above.
+- **Keep `rayon` in Level 6.** Rejected: it would be the only external crate below Level 7.
