@@ -1,0 +1,48 @@
+# cargo-deny policy for the engine's dependencies: `cargo deny check`.
+# The challenges under content/ are separate projects and aren't checked here.
+# Reference: https://embarkstudios.github.io/cargo-deny/
+
+# Security advisories from the RustSec database. Vulnerabilities always fail.
+[advisories]
+# Fail on any crate in the tree that RustSec lists as unmaintained.
+unmaintained = "all"
+# A yanked version in Cargo.lock is worth a look, but the release may be fine.
+yanked = "warn"
+# Advisories we've reviewed and accepted. Each needs a reason.
+ignore = [
+    # chrono is unmaintained, with no fixed release to move to. It has no known
+    # vulnerability, and the engine only uses it to timestamp progress and check
+    # results. Moving to jiff or time is a change of its own.
+    { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained; no vulnerability, used only for timestamps" },
+]
+
+# Only these licences are accepted. The list is exactly what the dependency tree
+# uses today; a new licence fails the check until someone reviews and adds it.
+[licenses]
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "CC0-1.0",
+    "ISC",
+    "MIT",
+    "MPL-2.0",
+    "Unicode-3.0",
+    "Unlicense",
+    "Zlib",
+]
+confidence-threshold = 0.8
+
+[bans]
+# Two versions of one crate is usually a transitive lag, not a problem to fail on.
+multiple-versions = "warn"
+# A `*` version requirement means any release could arrive in a build.
+wildcards = "deny"
+
+# Crates come from crates.io and nowhere else.
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []
