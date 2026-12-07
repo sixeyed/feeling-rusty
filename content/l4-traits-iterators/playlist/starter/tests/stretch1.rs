@@ -61,3 +61,33 @@ fn add_accepts_anything_that_converts_into_a_track() {
     assert_eq!(playlist.len(), 3);
     assert_eq!(playlist.seconds(), 215 + 187 + 241);
 }
+
+#[test]
+fn import_reads_one_track_per_line_skipping_blank_ones() {
+    let text = "Low Tide; The Estuaries; 3:35\n\n   \nKettle On; Mo Finch; 3:07\n";
+    let playlist = Playlist::import("Road trip", text).unwrap();
+    assert_eq!(playlist.name(), "Road trip");
+    assert_eq!(playlist.len(), 2);
+    assert_eq!(playlist.seconds(), 215 + 187);
+}
+
+#[test]
+fn import_stops_at_the_first_bad_line() {
+    let wrong_count_first = "Low Tide; 3:35\nKettle On; Mo Finch; 3:75";
+    assert_eq!(
+        Playlist::import("Broken", wrong_count_first).unwrap_err(),
+        ParseTrackError::WrongFieldCount
+    );
+    let bad_duration_first = "Low Tide; The Estuaries; 3:35\nKettle On; Mo Finch; 3:75\na; b";
+    assert_eq!(
+        Playlist::import("Broken", bad_duration_first).unwrap_err(),
+        ParseTrackError::BadDuration
+    );
+}
+
+#[test]
+fn importing_nothing_gives_an_empty_playlist() {
+    let playlist = Playlist::import("Empty", "").unwrap();
+    assert_eq!(playlist.name(), "Empty");
+    assert!(playlist.is_empty());
+}

@@ -111,6 +111,20 @@ impl Playlist {
         self.tracks.push(track.into());
     }
 
+    /// Reads an import file with one `Title; Artist; m:ss` track per line,
+    /// skipping blank lines. The first line that doesn't parse is the error.
+    pub fn import(name: &str, text: &str) -> Result<Playlist, ParseTrackError> {
+        let tracks = text
+            .lines()
+            .filter(|line| !line.trim().is_empty())
+            .map(str::parse)
+            .collect::<Result<_, _>>()?;
+        Ok(Playlist {
+            name: name.to_string(),
+            tracks,
+        })
+    }
+
     /// How many tracks are in the playlist.
     pub fn len(&self) -> usize {
         self.tracks.len()

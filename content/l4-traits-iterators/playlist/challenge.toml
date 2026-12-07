@@ -1,11 +1,12 @@
 id = "l4-playlist"
 title = "Playlist"
 level = 4
+order = 70
 kind = "write"
-summary = "Build a playlist library out of traits, conversions, closures and iterator chains, then write an iterator of your own."
+summary = "The Level 4 capstone: a playlist library that uses traits, conversions, closures and iterator chains together, then an iterator of your own."
 estimate_minutes = 50
-topics = ["traits", "default-methods", "display", "from-into", "fromstr", "impl-trait", "closures", "iterator-adapters", "implementing-iterator"]
-prerequisites = ["l3-vending-machine"]
+topics = ["traits", "default-methods", "display", "from-into", "fromstr", "impl-trait", "closures", "iterator-adapters", "implementing-iterator", "associated-types"]
+prerequisites = ["l4-race-results"]
 
 [[stage]]
 id = "core"

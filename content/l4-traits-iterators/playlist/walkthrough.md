@@ -1,5 +1,5 @@
 <!-- stage: core -->
-A trait is a promise about behaviour. `Timed` promises one thing, `seconds()`, and that is enough to build more on top: `formatted` is written once, inside the trait, in terms of the promise. Any type that implements `seconds` gets `formatted` without writing it. The test with the `Advert` struct proves the point, since the library has never seen that type.
+This stage is Hire shop in one sitting: a trait with one required method and one default method built on it, implemented for two types, plus `Display`. The part worth looking at is the second implementor. A playlist isn't a track, but it lasts a known time, so it is `Timed` too, and `playlist.formatted()` prints `6:42` with no further code. The test's `Advert` makes the same point from outside the crate.
 
 ```rust
 pub trait Timed {
@@ -65,30 +65,22 @@ impl Timed for Playlist {
 }
 ```
 
-`Track` has a field called `seconds` and a method called `seconds()`. That's fine: `self.seconds` is the field and `self.seconds()` is the method, and Rust never confuses them.
+`Track` has a field called `seconds` and a method called `seconds()`. That's fine: `self.seconds` is the field and `self.seconds()` is the method, and Rust never confuses them. In `Playlist::seconds`, `t.seconds` reads the field; `t.seconds()` would call the method and give the same answer.
 
-`Display` is the trait behind `{}`. You implement one method, `fmt`, and in return you get `println!("{track}")`, `format!` and `.to_string()`, because the standard library implements `ToString` for everything that is `Display`. Inside `fmt`, `write!` sends text straight to the formatter. Writing `format!(...)` there and then writing that string to `f` works, but builds a temporary `String` for nothing.
+`Display` calls `formatted` rather than repeating the arithmetic, so the two can't disagree. `Playlist::seconds` is Race results' `map` and `sum`, where Hire shop's `total_quote` had a loop and a running total; the `u32` return type tells `sum` what to add into.
 
-`Playlist` implementing the same trait is where it pays off. A playlist's length is the sum of its tracks' lengths, and `playlist.formatted()` prints `6:42` with no further code.
+Two mistakes to watch for. `{:02}` belongs on the seconds only: on the minutes it would give `03:35`. And don't write `formatted` in the `impl` blocks. It's legal, an override as `Van`'s `quote` was, but here it would only duplicate the logic, and the `Advert` test shows the default has to work on its own.
 
-Two mistakes to watch for. `{:02}` belongs on the seconds only: on the minutes it would give `03:35`. And don't implement `formatted` in the `impl` blocks. It's legal (that's called overriding a default), but here it would only duplicate the logic.
-
-The pairing of `len` with `is_empty` is a convention clippy enforces: if a type has one it should have the other.
+The pairing of `len` with `is_empty` is a convention clippy enforces with its `len_without_is_empty` lint: a public type with a public `len` should have `is_empty` as well.
 
 <!-- stage: stretch1 -->
-`From` and `FromStr` are the standard ways to say "a `Track` can be made from one of those". Implementing them, instead of inventing `Track::from_tuple` and `Track::parse_line`, means your type works with machinery that already exists: `.into()`, `.parse()`, and any generic code written against those traits.
+The two conversions have Paint mixer's shapes: `From` for the tuple, which can't fail, and `FromStr`, which can, with its error type named in `type Err`.
 
 ```rust
 impl From<(&str, &str, u32)> for Track {
     fn from((title, artist, seconds): (&str, &str, u32)) -> Self {
         Track::new(title, artist, seconds)
     }
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub enum ParseTrackError {
-    WrongFieldCount,
-    BadDuration,
 }
 
 impl FromStr for Track {
@@ -115,21 +107,29 @@ impl Playlist {
     pub fn add(&mut self, track: impl Into<Track>) {
         self.tracks.push(track.into());
     }
+
+    pub fn import(name: &str, text: &str) -> Result<Playlist, ParseTrackError> {
+        let tracks = text
+            .lines()
+            .filter(|line| !line.trim().is_empty())
+            .map(str::parse)
+            .collect::<Result<_, _>>()?;
+        Ok(Playlist {
+            name: name.to_string(),
+            tracks,
+        })
+    }
 }
 ```
 
-You implement `From` and get `Into` for free: the standard library has a blanket rule that if `Track: From<T>` then `T: Into<Track>`. Always implement `From`, never `Into` directly. The `from` function destructures the tuple right in its parameter list, which is allowed because a parameter is a pattern.
+The line `let [title, artist, duration] = fields[..] else { ... }` checks the field count and names the fields in one step: the slice pattern only matches a slice of exactly three items. Checking `fields.len() != 3` and then indexing is equally correct. Parsing `-1` as a `u32` fails, so negative minutes fall out as `BadDuration` without a special case. Paint mixer's other route, `impl From<ParseIntError> for ParseTrackError` giving `BadDuration`, would let a bare `?` convert both number errors. It works, but it's public: it tells every caller that any bad number is a bad duration. `map_err` keeps that decision on the two lines it's about.
 
-`FromStr` differs from `From` in one important way: it can fail, so it has an associated type, `Err`, that says what failure looks like. `"...".parse::<Track>()` is a thin wrapper that calls your `from_str`.
+`add` is Paint mixer's `mix` with `impl Into` in place of a named type parameter. A plain `Track` still works, because the standard library implements `From<T> for T` for every type.
 
-The line `let [title, artist, duration] = fields[..] else { ... }` checks the field count and names the fields in one step: the slice pattern only matches a slice of exactly three items. Checking `fields.len() != 3` and then indexing is equally correct. Parsing `-1` as a `u32` fails, so negative minutes fall out as `BadDuration` without a special case.
-
-`impl Into<Track>` in argument position makes `add` generic: it accepts any type that can convert, and the conversion happens inside. Existing calls that pass a `Track` keep working, because every type is `Into` itself. This is a common way to make an API pleasant to call, but use it with restraint. If every parameter is `impl Into<...>`, signatures stop telling you anything.
-
-A common slip is `type Err = String`. It works, but callers can then only compare messages.
+`import` brings two challenges together: each line goes through your `FromStr`, and the chain collects into a `Result`, as Race results' `parse_times` did, stopping at the first `Err`. `str::parse` is the method used as a function, and the `tracks` field the result ends up in tells it to make `Track`s. The blank lines have to be filtered out before the parse; after it, they're already errors. The `?` still calls `From::from` on the error, and gets the do-nothing `From<T> for T`, since it's already a `ParseTrackError`. A `for` loop over `text.lines()` with `?` on each parse and a call to `add` does the same job.
 
 <!-- stage: stretch2 -->
-Each of these methods is a pipeline: a source (`self.tracks.iter()`), zero or more adapters that transform the stream, and sometimes a consumer that produces a final value. Adapters are lazy. Nothing runs until something pulls items through.
+Every method here starts from `self.tracks.iter()`, and most are one adapter and a consumer away from done.
 
 ```rust
 impl Playlist {
@@ -165,18 +165,16 @@ impl Playlist {
 }
 ```
 
-Why return `impl Iterator` from `tracks` and not `&Vec<Track>`? Because it hides the storage. Callers can chain whatever they like onto it, and you can change the `Vec` to something else later without breaking them. It also avoids naming the real return type of `longer_than`, which is a `Filter` wrapped around a slice iterator and a closure type that can't be written down at all.
+`tracks` and `longer_than` return the chain unrun, as `finishers` did, which also hides the `Vec`: it could become another collection without breaking a caller. `longer_than` meets Sale day's E0373 without `move`, because the returned iterator holds a closure that reads `seconds`, a parameter that's gone when the function returns.
 
-`longer_than` needs `move`. The returned iterator contains the closure, and the closure uses `seconds`, a local variable that disappears when the function returns. `move` makes the closure take its own copy. Leave it out and the compiler tells you the closure may outlive the function.
+`count_where` takes a closure, as Sale day's functions did, and wraps it for `filter`, which hands its own closure a `&&Track`. That's the wrapper from Race results' `confirmed_bibs`.
 
-`count_where` goes the other way: the caller supplies the closure. `impl Fn(&Track) -> bool` accepts any closure or function with that shape. `filter` passes its closure a `&&Track`, so `filter(predicate)` on its own doesn't type-check. The small wrapper `|t| predicate(t)` lets auto-deref smooth that over.
+`fits_in` is the new one. Its closure captures `used` and changes it, so it's `FnMut`, like the counter in `three_for_two`, and `take_while` accepts that. `take_while` stops at the first `false` and never pulls another track, which is the "stops at the first track that doesn't fit" rule. A `filter` that added only the tracks it kept would skip the long track and carry on to the jingle, which is the bug `fits_in_stops_at_the_first_track_that_does_not_fit` catches. A `filter` that added every track would pass, since the total never goes back down, but it would keep pulling to the end of the list.
 
-`fits_in` shows a closure with memory. It captures `used` mutably and updates it on each call, which makes it an `FnMut` closure. `take_while` stops at the first `false` and never looks further, which is exactly the "stops at the first track that doesn't fit" rule. `filter` here would be a bug: it would skip the long track and carry on to the jingle.
-
-`numbered` zips an endless range with the tracks. `zip` ends when the shorter side ends, so the infinite `1..` is harmless. `enumerate()` and `n + 1` works equally well.
+`numbered` zips an endless range with the tracks. `zip` ends when either side ends, so `1..` is as harmless here as it was in `free_bibs`. `&self.tracks` works as `zip`'s argument because `zip` takes anything a `for` loop could go through, and a `&Vec` goes through as `iter()`. `enumerate()`, which pairs each item with its index from 0, with `n + 1` on the index, works equally well.
 
 <!-- stage: stretch3 -->
-Every adapter you used in the last stage is a struct that implements `Iterator` by wrapping another iterator. `Alternate` is the same idea with two iterators inside. The trait asks for very little: say what you yield, and write `next`.
+`Alternate` is a struct that remembers where it has got to, and `next` moves it on by one item. Every adapter you've used is built the same way: `Filter` and `Take` are structs that wrap another iterator.
 
 ```rust
 pub struct Alternate<A, B> {
@@ -214,14 +212,12 @@ where
 }
 ```
 
-The struct is generic over two types, and the `where` clause is where the trait bounds go. `A: Iterator` says the first thing can be iterated. `B: Iterator<Item = A::Item>` says the second can too, and that it yields the same type. `Item` is an associated type: each iterator type has exactly one. Without that second bound, nothing would stop someone alternating numbers with strings, and `next` would have no single type to return.
+Why is `Item` an associated type and not a parameter, `Iterator<T>`? With a parameter, one type could implement `Iterator<u32>` and `Iterator<String>` both, and a call to `next()` or `sum()`, or a `for` loop, could need telling which one you meant. With an associated type there is one `impl Iterator` per type, and that impl decides `Item`, so the item type follows from the iterator type. That's why `A::Item` names exactly one type, and why `B: Iterator<Item = A::Item>` can require the two to match. Drop that bound and `next` fails with E0308, "expected `Option<<A as Iterator>::Item>`, found `Option<<B as Iterator>::Item>`".
 
-Notice the bounds are on the `Iterator` impl and not on the struct or on `new`. That's the usual style: constrain the code that needs the constraint.
+The traits you've met split the same way. Trait parameters are inputs, and a type can have an impl for each: `TryFrom<u32>`'s source, `Mul<u32>`'s right-hand side. Associated types are what each impl decides: one `Error` per `TryFrom` impl, one `Output` per `Mul` impl, one `Err` for a type's `FromStr`.
 
-`next` takes `&mut self` because producing an item changes the iterator's state: here the flag, and the inner iterators' own positions. The body reads as "flip the turn, ask whoever's turn it was, fall back to the other". `or_else` takes a closure so the fallback's `next()` is only called when it's needed. Plain `.or(self.second.next())` would pull an item from the second iterator every single time and throw it away whenever the first had one: items would silently vanish.
+The bounds sit on the `Iterator` impl, not the struct, as `Case`'s did in Museum labels: only `next` needs them.
 
-Flipping the flag even after one side is exhausted keeps the logic simple. Once `first` is empty, every call either asks `second` directly or falls through to it.
+`or_else` takes a closure, so the fallback's `next()` only runs when the first side gave `None`. `.or(self.second.next())` would pull from the second side on every call and throw the item away whenever the first had one. Flipping the flag even after one side is exhausted keeps it simple: from then on, every call reaches the other side directly or through the fallback.
 
-The laziness test, with two endless ranges and `take(5)`, passes without any effort. Nothing in `new` touches the iterators, and `next` pulls one item per call. It would fail if you'd collected both sides into `Vec`s up front, which is the tempting shortcut: simpler to write, but it does all the work before the first item is asked for, and never finishes on an endless input.
-
-And once `next` exists, `map`, `filter`, `sum`, `collect` and around seventy other methods work on `Alternate`. They are default methods on the `Iterator` trait, the same mechanism as `formatted` on `Timed` in the first stage.
+Nothing in `new` touches the iterators, and `next` pulls one item per call, so endless ranges work. And once `next` exists, `map`, `filter` and `sum` come free as `Iterator`'s default methods, as `formatted` did on `Timed`.
