@@ -22,12 +22,17 @@ updates:
     # The UI is on Svelte 4 and Vite 5. The next majors of these three move
     # together (the plugin's needs Svelte 5 and Vite 8), which is a migration
     # of every component, not a bump. Remove this when that work is planned.
+    # TypeScript 7 is held back because svelte-check 4.7.9, the latest, only
+    # accepts typescript ^5 || ^6 as a peer; remove its rule once svelte-check
+    # supports TypeScript 7.
     ignore:
       - dependency-name: svelte
         update-types: ["version-update:semver-major"]
       - dependency-name: vite
         update-types: ["version-update:semver-major"]
       - dependency-name: "@sveltejs/vite-plugin-svelte"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: typescript
         update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
