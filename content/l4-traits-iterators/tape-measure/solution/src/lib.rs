@@ -51,7 +51,8 @@ impl Add for Length {
 }
 
 /// The right-hand side must not be longer than the left: like any `u32`
-/// subtraction that goes below zero, that overflows.
+/// subtraction that goes below zero, that panics in a debug build and wraps
+/// around in a release build.
 impl Sub for Length {
     type Output = Length;
 

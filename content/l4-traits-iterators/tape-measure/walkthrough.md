@@ -39,7 +39,7 @@ There's nothing special about operators. `a + b` is a call to `Add::add(a, b)`, 
 
 `add` takes `self` by value, so `a + b` moves both operands into the call unless the type is `Copy`. `Length` is `Copy`, so the tests can keep using a length after adding it. With `String`, `a + &b` moves `a`, and `a` is gone afterwards.
 
-`add_assign` reuses `+` instead of repeating the arithmetic, so the two can't drift apart. Subtracting a longer length still overflows, as the doc comment warns: a panic in a debug build. `checked_sub` would let `sub` choose what happens instead.
+`add_assign` reuses `+` instead of repeating the arithmetic, so the two can't drift apart. Subtracting a longer length still overflows, as the doc comment warns: a `u32` that would go below zero panics in a debug build and wraps around in a release build. `u32::checked_sub`, which returns `None` instead of overflowing, would let `sub` choose what happens.
 
 Every result here has fewer than 12 inches, but a `Length` can still be written as 1 ft 12 in, because the fields are public. That decides the next three stages.
 
@@ -72,7 +72,7 @@ Choosing this kind of equality is a decision for all three traits at once. `Hash
 <!-- stage: stretch2 -->
 The documentation for `Hash` states the rule: when a type implements both `Hash` and `Eq`, `k1 == k2` must imply `hash(k1) == hash(k2)`. A `HashSet` depends on it. It uses a value's hash to choose where to look, and only compares with `==` the values it finds there. The starter hashed 2 ft 0 in as the numbers 2 and 0, and 1 ft 12 in as 1 and 12, so the set looked for the second one in a different place, never compared it with the first, and stored both.
 
-Not every time, though. The set only uses part of each hash, so now and then two different hashes still lead it to compare the two lengths with `==`, and the duplicate is caught by luck: with just those two lengths, about one run in 130. That's why the tests don't rely on one pair in a set. `hash_of` uses a hasher that starts the same way on every run, so its test fails every time the rule is broken, and the set tests use enough lengths that luck practically never passes them.
+Not every time, though. The set only uses part of each hash, so now and then two different hashes still lead it to compare the two lengths with `==`, and the duplicate is caught by luck. It's rare, but it happens. That's why the tests don't rely on one pair in a set. `hash_of` uses a hasher that starts the same way on every run, so its test fails every time the rule is broken, and the set tests use enough lengths that luck practically never passes them.
 
 The fix is to hash exactly what `eq` compares:
 
@@ -109,7 +109,7 @@ impl Length {
 }
 ```
 
-A field is stored in every `Length`. An associated constant belongs to the type: there's one, and no `Length` gets any bigger. A `const` at the top of the module would work too, but its name would float free of the type it describes. `Length::ZERO` reads like `u32::MAX`, which is an associated constant of `u32`, and traits can require them as well. A constant is worked out at compile time, which is why `ZERO` can't call `from_inches`. Marking that `pub const fn` would allow it.
+A field is stored in every `Length`. An associated constant belongs to the type: there's one, and no `Length` gets any bigger. A `const` at the top of the module would work too, but its name would float free of the type it describes. `Length::ZERO` reads like `u32::MAX`, which is an associated constant of `u32`, and traits can require them as well. A constant is worked out at compile time, which is why `ZERO` can't call `from_inches`. A `const fn` is a function the compiler is allowed to run at compile time, so declaring `from_inches` as `pub const fn` would let `ZERO` call it.
 
 Now the order. The rules in the documentation: `partial_cmp(a, b)` must be `Some(Equal)` exactly when `a == b`, and an `Ord` type's `partial_cmp` must agree with its `cmp`. The starter broke both, with two separate field-by-field comparisons. A `BTreeMap` decides whether a key is already there by asking `cmp` for `Equal`, so it kept 1 ft 12 in and 2 ft 0 in as two keys. Fixing only `cmp` isn't enough either: `<` comes from `PartialOrd`, and code written against `Ord`, `sort` included, may use either.
 

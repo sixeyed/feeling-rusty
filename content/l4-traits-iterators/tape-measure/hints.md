@@ -7,7 +7,7 @@ The operators are ordinary methods: `add`, `sub`, `mul` and `add_assign`, one pe
 
 ---
 
-In each of `add`, `sub` and `mul`, replace the struct literal with a call to `Length::from_inches` on a sum, difference or product of whole inches, using `total_inches` on each `Length` side. In `add_assign`, don't repeat the arithmetic: assign to `*self` the result of the `+` you just fixed, with `*self` on its left.
+The four bodies to change are `add`, `sub`, `mul` and `add_assign`. In the first three, drop the struct literal and take the one-column route from hint 2 instead of adding feet to feet and inches to inches. In `add_assign`, don't repeat the arithmetic at all: reuse the `+` you've just fixed.
 
 <!-- stage: stretch1 -->
 Ask the joiner whether 1 ft 12 in and 2 ft 0 in are the same piece of wood. Now ask the starter's `eq`. What is it comparing that the joiner isn't?
@@ -18,7 +18,7 @@ Ask the joiner whether 1 ft 12 in and 2 ft 0 in are the same piece of wood. Now 
 
 ---
 
-In `impl PartialEq for Length`, replace the body of `eq` with one comparison of the two lengths in whole inches, `self`'s and `other`'s. `impl Eq for Length {}` stays as it is, and nothing else in the file changes.
+The only change is the body of `eq` in `impl PartialEq for Length`: one comparison, using the method from hint 2. `impl Eq for Length {}` stays as it is, and nothing else in the file changes.
 
 <!-- stage: stretch2 -->
 Put 2 ft 0 in and 1 ft 12 in through `hash_of` in your head. The starter feeds the hasher the feet and then the inches. Are those the same two numbers for both lengths?
@@ -29,7 +29,7 @@ The rule is that `a == b` means `hash(a) == hash(b)`. The safe way to keep it is
 
 ---
 
-In `impl Hash for Length`, replace the two lines in `hash` with one that feeds `state` the length in whole inches, the same number your `eq` compares. Don't hash a constant: it keeps the rule but fails the test that different lengths hash differently, and it makes every lookup check every item.
+In `impl Hash for Length`, replace the two lines in `hash` with one that feeds `state` what your `eq` compares. Don't hash a constant: it keeps the rule but fails the test that different lengths hash differently, and it makes every lookup check every item.
 
 <!-- stage: stretch3 -->
 The constants come first, because the tests don't compile without them. Then sort 1 ft 14 in and 2 ft 0 in by hand, and compare that with what the starter's `cmp` does when the feet differ. And when you've fixed `cmp`, does `partial_cmp` even call it?
@@ -40,4 +40,4 @@ Associated constants go inside `impl Length`, as `pub const NAME: Type = value;`
 
 ---
 
-Add the two `pub const` lines at the top of `impl Length`, writing `ZERO` with both fields set to zero, and swap the three `12`s and the zero literal in `total` for them. In `cmp`, replace the `if` with one `cmp` call on the two lengths' whole inches. In `partial_cmp`, replace the tuple comparison so it hands back whatever your `cmp` says, in the shape its return type asks for.
+There are three places to edit. The constants go at the top of `impl Length`, and then they replace the `12`s and the zero length further down. The `cmp` body is where the order is decided, so make it agree with your `eq`. The `partial_cmp` body should do no comparing of its own: it defers to `cmp`.
