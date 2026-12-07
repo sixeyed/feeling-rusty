@@ -1,0 +1,45 @@
+id = "l4-race-results"
+title = "Race results"
+level = 4
+order = 60
+kind = "refactor"
+summary = "Rewrite a race timing library's loops as iterator chains: filter, map and collect, the methods that give one answer, collecting into maps and sets, and chains that do no more work than they must."
+estimate_minutes = 50
+topics = ["iterator-adapters", "iterator-laziness", "collect-and-fromiterator", "intoiterator-for-references", "closures"]
+prerequisites = ["l4-sale-day"]
+
+[[stage]]
+id = "core"
+title = "Chains, not push loops"
+checks = [
+  { kind = "test" },
+  { kind = "clippy" },
+  { kind = "source", file = "src/lib.rs", forbids = ["for", "while", "loop"], message = "Use iterator methods, not for loops" },
+]
+
+[[stage]]
+id = "stretch1"
+title = "One answer from the field"
+checks = [
+  { kind = "test" },
+  { kind = "clippy" },
+  { kind = "source", file = "src/stretch1.rs", forbids = ["for", "while", "loop"], message = "Use iterator methods, not for loops" },
+]
+
+[[stage]]
+id = "stretch2"
+title = "Collect into anything"
+checks = [
+  { kind = "test" },
+  { kind = "clippy" },
+  { kind = "source", file = "src/stretch2.rs", forbids = ["for", "while", "loop"], message = "Use iterator methods, not for loops" },
+]
+
+[[stage]]
+id = "stretch3"
+title = "Lazy, and three ways round"
+checks = [
+  { kind = "test" },
+  { kind = "clippy" },
+  { kind = "source", file = "src/stretch3.rs", forbids = ["for", "while", "loop"], message = "Use iterator methods, not for loops" },
+]
