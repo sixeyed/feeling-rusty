@@ -64,7 +64,7 @@ checks = [
   { kind = "clippy" },                              # cargo clippy --all-targets -- -D warnings must be clean
   { kind = "fmt" },                                 # cargo fmt --check must pass
   { kind = "doctest" },                             # cargo test --doc must pass, with at least one doc test
-  { kind = "unit" },                                # cargo test --lib must pass, with at least one test in src/lib.rs
+  { kind = "unit" },                                # cargo test --lib must pass, with at least one test in the library (src/lib.rs or its modules)
   { kind = "regression", test = "regression" },     # learner writes tests/regression.rs; it must FAIL against the pristine starter src and PASS on their code
   { kind = "answer", file = "ANSWER.txt", expect = "3f2a9c" },   # file content, trimmed, case-insensitive
 ]

@@ -391,7 +391,8 @@ fn unit_verdict(
 ) -> (Outcome, String) {
     if !tests_ran {
         (Outcome::BuildError, tidy_stderr(stderr))
-    } else if tests.is_empty() {
+    } else if tests.iter().all(|t| t.status == "ignored") {
+        // No tests at all, or only #[ignore]d ones: nothing actually checked the code.
         (
             Outcome::Failed,
             "No unit tests found. Add a #[cfg(test)] mod tests with at least one #[test] to src/lib.rs."
@@ -404,12 +405,40 @@ fn unit_verdict(
     }
 }
 
-/// `cargo test --lib`: the tests inside `src/lib.rs` must pass, and there must be at least one.
+/// `cargo test --lib`: the tests in the library (src/lib.rs or its modules) must pass, and there
+/// must be at least one.
 async fn run_unit(dir: &Path, env: &CheckEnv) -> CheckItem {
-    let ran = cargo(dir, env, &["test", "--lib"], BUILD_TIMEOUT).await;
+    // Like run_tests: build with a generous limit, then run the learner's tests with a short one.
+    let built = cargo(dir, env, &["test", "--lib", "--no-run"], BUILD_TIMEOUT).await;
+    if !built.success {
+        return CheckItem {
+            kind: "unit",
+            title: "Unit tests pass".into(),
+            status: Outcome::BuildError,
+            tests: Vec::new(),
+            output: if built.timed_out {
+                "The build took too long and was stopped.".into()
+            } else {
+                tidy_stderr(&built.stderr)
+            },
+        };
+    }
+    let ran = cargo(dir, env, &["test", "--lib"], TEST_TIMEOUT).await;
+    if ran.timed_out {
+        return CheckItem {
+            kind: "unit",
+            title: "Unit tests pass".into(),
+            status: Outcome::Failed,
+            tests: Vec::new(),
+            output: format!(
+                "The tests were stopped after {} seconds. That usually means a loop that never ends: check that every loop has a way out.",
+                TEST_TIMEOUT.as_secs()
+            ),
+        };
+    }
     let (tests_ran, tests) = parse_test_output(&ran.stdout);
     let (status, mut output) = unit_verdict(ran.success, tests_ran, &tests, &ran.stderr);
-    if status == Outcome::Failed && !tests.is_empty() {
+    if status == Outcome::Failed && tests.iter().any(|t| t.status != "ignored") {
         output = ran.stdout.clone();
     }
     CheckItem {
@@ -623,6 +652,21 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
     #[test]
     fn unit_check_fails_when_there_are_no_tests() {
         let (status, output) = unit_verdict(true, true, &[], "");
+        assert_eq!(status, Outcome::Failed);
+        assert_eq!(
+            output,
+            "No unit tests found. Add a #[cfg(test)] mod tests with at least one #[test] to src/lib.rs."
+        );
+    }
+
+    #[test]
+    fn unit_check_fails_when_every_test_is_ignored() {
+        let ignored = vec![TestResult {
+            name: "tests::slow".into(),
+            status: "ignored",
+            output: None,
+        }];
+        let (status, output) = unit_verdict(true, true, &ignored, "");
         assert_eq!(status, Outcome::Failed);
         assert_eq!(
             output,
