@@ -7,7 +7,7 @@ The standard library's blanket `impl From<E> for Box<dyn Error>`, for any `E` th
 
 ---
 
-The return types of `load`, `apply_line` and `number` change first. Then, in `apply_line` and `number`, look at each place that builds a variant: the variants that only wrapped a standard error need nothing in their place, because `?` already boxes the error; the others become the message from that variant's `Display` arm, made with `format!` and boxed. Last, the enum, its `Display` impl, the `From` impls and the imports they used are deleted.
+The return types of `load`, `apply_line` and `number` change. In `apply_line` and `number`, look at each place that builds a variant: the variants that only wrapped a standard error need nothing in their place, because `?` already boxes the error; the others become the message from that variant's `Display` arm, made with `format!` and boxed. Once nothing uses the enum, it, its `Display` impl, the `From` impls and their imports have no job left.
 
 <!-- stage: stretch1 -->
 Anything goes in the box if it implements `Error`. Read the trait in the brief: what must a type have before it can implement `Error`, and which of `Error`'s own methods does each of the two types need to write?
@@ -29,7 +29,7 @@ The two structs and their impls go in `src/lib.rs`, beside `Settings`. `OutOfRan
 
 ---
 
-`load_or_default` is `load`'s loop over `apply_line`, except that a failed line's error is looked at instead of being passed straight on with `?`: only an `OutOfRange` is let go. In `advice`, each type that gets advice of its own is one `downcast_ref` branch that formats from the fields, and the last branch, for every other error, is its message.
+`load_or_default` is `load`'s loop, with one difference: a failed line's error gets a look before it is passed on. `advice` is one `downcast_ref` per type that has advice of its own, in the order the brief lists them, with the error's message as the last case.
 
 <!-- stage: stretch3 -->
 `load` and `apply_line` don't change at all. Every boxed error leaves the crate through one place: which one, and what does that place need to know to give each error its variant?

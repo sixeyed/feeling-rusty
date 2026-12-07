@@ -65,7 +65,7 @@ load("workers = lots")                // Err: invalid digit found in string
 
 The messages for `verbose = yes` and `workers = lots` are the standard errors' own: the enum's `Display` printed the wrapped error as it was, and a boxed `ParseBoolError` or `ParseIntError` prints the same.
 
-**The core tests don't compile against the starter**: they bind the results to the new types, and against the enum you get **E0308** "mismatched types", "expected `Result<Settings, Box<dyn Error>>`, found `Result<Settings, SettingsError>`". This stage is also checked by a look at `src/lib.rs`, which must not contain `enum` once you're done.
+**The core tests don't compile against the starter**: they bind the results to the new types, and against the enum you get **E0308** "mismatched types", "expected `Result<Settings, Box<dyn Error>>`, found `Result<Settings, SettingsError>`". This stage is also checked by a look at `src/lib.rs`, which must not contain `enum` once you're done, because the box now does the enum's job.
 
 Here is the first cost. `Box<dyn Error>` has no `PartialEq`, because two values of unknown types can't be compared, so a test can't `assert_eq!` on the error any more. The tests compare messages instead, with `err.to_string()`; for a bad number they only check that there is an error.
 
@@ -149,7 +149,9 @@ Until the types exist the tests stop with **E0432** "unresolved imports `l5_sett
 
 - **E0277** if a type goes in the box before it implements `Error`: "the trait bound `OutOfRange: std::error::Error` is not satisfied", with "required for the cast from `Box<OutOfRange>` to `Box<dyn std::error::Error>`" after `Box::new`; "`?` couldn't convert the error: `BadNumber: std::error::Error` is not satisfied" after `?`; or "the trait bound `OutOfRange: Into<Box<dyn std::error::Error>>` is not satisfied" after `.into()`.
 - **E0277** "`OutOfRange` doesn't implement `std::fmt::Display`" or "`BadNumber` doesn't implement `Debug`", at the `impl Error`, if a supertrait is missing.
-- "`impl` item signature doesn't match `trait` item signature", with no code, if `source` returns `Option<&dyn Error>`. Copy the `+ 'static` from the trait; the next stage says what it's for.
+- "`impl` item signature doesn't match `trait` item signature", with no code, if `source` returns `Option<&dyn Error>`. Copy the `+ 'static` from the trait: it says the error behind this one holds no borrowed data, apart from `'static` data, which the next stage puts to use.
+
+The stage is done when the tests pass: both types fit in a box, and a bad number's chain ends at the `ParseIntError`.
 
 <!-- stage: stretch2 -->
 Work in `src/stretch2.rs`. In Spam filter, once a rule was in a `Box<dyn Rule>` its type was gone: you could call `Rule`'s methods, and nothing else. `dyn Error` is different. The standard library lets you ask a boxed error what it really is, with two methods on `dyn Error + 'static`:
@@ -190,8 +192,10 @@ advice(&OutOfRange { key: String::from("retries"), value: 12, min: 0, max: 5 })
 
 Until the functions exist the tests stop with **E0432** "unresolved imports `l5_settings_loader::stretch2::advice`, `l5_settings_loader::stretch2::load_or_default`".
 
+The stage is done when the tests pass: the two functions go by the error's type, never its message.
+
 <!-- stage: stretch3 -->
-Work in `src/stretch3.rs`. The usual advice is that an application can box its errors and a library shouldn't, at least not in what it hands to its callers. An application mostly prints an error and stops. A library's callers want to `match` on what went wrong, and to be told by the compiler when something new can go wrong. Inside a crate, boxing is still convenient. This stage puts both in one crate: a public way in that returns a precise enum, built on the boxing internals you already have.
+Work in `src/stretch3.rs`, not `lib.rs`: core's check still looks in `lib.rs` for `enum`. The usual advice is that an application can box its errors and a library shouldn't, at least not in what it hands to its callers. An application mostly prints an error and stops. A library's callers want to `match` on what went wrong, and to be told by the compiler when something new can go wrong. Inside a crate, boxing is still convenient. This stage puts both in one crate: a public way in that returns a precise enum, built on the boxing internals you already have.
 
 ```rust
 #[derive(Debug, Clone, PartialEq)]
