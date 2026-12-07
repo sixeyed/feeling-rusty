@@ -7,7 +7,7 @@ Every error here is a conversion the code uses but nobody wrote, or one written 
 
 ---
 
-At the comment below `Rgb`, add an `impl From<(u8, u8, u8)> for Rgb` whose `from` takes the tuple apart into its three channels and builds an `Rgb`. In `tint`, give `white` a type annotation. Then rewrite the packing impl's header as `From<Rgb> for u32`, rename its method to `from` with the colour as a parameter (it's no longer `self`), and use that parameter in the body.
+At the comment below `Rgb`, add the `From` impl for the tuple; its `from` takes the tuple apart into its three channels and builds an `Rgb`. In `tint`, give `white` a type annotation. The packing impl is written from the wrong end: the brief's list shows which type it belongs on, and its method becomes `from`, which takes the colour as a parameter instead of `self`, so use that parameter in the body.
 
 <!-- stage: stretch1 -->
 `from_till` is fine. It asks for a fallible conversion from `u32` to `Rgb`, with `OutOfRange` as the error, and none exists. The compiler's notes mention `From<u32>` because it found the one route to a `TryFrom` that's already in the standard library.
