@@ -1,3 +1,6 @@
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use l5_ticket_barrier::{Barrier, Ticket};
 
 /// A passenger walks through. Too many bags and they're turned back; any
@@ -46,6 +49,35 @@ fn dropping_the_passage_closes_the_barrier_at_once() {
         barrier.log(),
         ["open", "closed", "ticket 1042 in", "open", "closed"]
     );
+}
+
+/// Says its name in a shared log when it's dropped. It isn't part of the
+/// barrier: it shows the order Rust drops things in.
+struct Noisy {
+    name: &'static str,
+    log: Rc<RefCell<Vec<String>>>,
+}
+
+impl Drop for Noisy {
+    fn drop(&mut self) {
+        self.log.borrow_mut().push(self.name.to_string());
+    }
+}
+
+#[test]
+fn locals_are_dropped_in_reverse_order_of_declaration() {
+    let log = Rc::new(RefCell::new(Vec::new()));
+    {
+        let _a = Noisy {
+            name: "a",
+            log: Rc::clone(&log),
+        };
+        let _b = Noisy {
+            name: "b",
+            log: Rc::clone(&log),
+        };
+    }
+    assert_eq!(*log.borrow(), ["b", "a"]);
 }
 
 #[test]

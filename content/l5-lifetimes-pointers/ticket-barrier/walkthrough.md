@@ -153,7 +153,7 @@ The doc test is the only place the "doesn't compile" claim can live, and `compil
 Clippy asks for `impl Default for Barrier<Closed>` beside a `new` with no arguments; it isn't needed for the tests.
 
 <!-- stage: stretch3 -->
-The state lives only in the type, and the trait gives each state its sign:
+The state lives only in the type:
 
 ```rust
 pub mod gate {
@@ -161,48 +161,33 @@ pub mod gate {
 
     use crate::Ticket;
 
-    pub trait BarrierState {
-        fn sign() -> &'static str;
-    }
-
     pub enum Closed {}
     pub enum Open {}
 
-    impl BarrierState for Closed {
-        fn sign() -> &'static str {
-            "Insert ticket"
-        }
-    }
-
-    impl BarrierState for Open {
-        fn sign() -> &'static str {
-            "Walk through"
-        }
-    }
-
-    pub struct Barrier<State: BarrierState> {
+    pub struct Barrier<State> {
         log: Vec<String>,
         state: PhantomData<State>,
     }
 
-    // new, open and close as before, with `state: PhantomData`
-
-    impl<State: BarrierState> Barrier<State> {
-        pub fn log(&self) -> &[String] {
-            &self.log
+    impl Barrier<Closed> {
+        pub fn new() -> Barrier<Closed> {
+            Barrier {
+                log: Vec::new(),
+                state: PhantomData,
+            }
         }
 
-        pub fn sign(&self) -> &'static str {
-            State::sign()
-        }
+        // open as before, building its barrier with `state: PhantomData`
     }
+
+    // close and log as before
 }
 ```
 
 The compiler refuses an unused type parameter for a reason. It works out some things about a generic type from its fields: whether it can be sent to another thread, how its lifetimes may be stretched or shrunk, and what dropping it might drop. With no field mentioning `State`, it has nothing to go on. `PhantomData<State>` answers "treat this as if it held a `State`", and costs nothing: it's a zero-sized type, so a `Barrier<Open>` is the same size as a `Vec<String>`, and the state disappears entirely from the compiled program.
 
-A unit struct takes no space either, so stretch 2's `state: State` was free too. What it needed was a value, and with empty enums there isn't one to give. That's a good property for markers: nobody can build an `Open` and pass it around as if it meant something.
+A unit struct takes no space either, so stretch 2's `state: State` was free too. What it needed was a value, and with empty enums there isn't one to give. That's a good property for markers: nobody can build an `Open` and pass it around as if it meant something, and the tests' empty `match`es prove it. A `match` must cover every value of its type; with no values, no arms cover them all. The same function on a unit struct is E0004, because there's one value the match misses.
 
-`State::sign()` calls the trait's function on the type parameter. There's no `self` involved: in the compiled `Barrier<Open>::sign`, it's just `"Walk through"`.
+`PhantomData` isn't only for typestate. Anything that's generic over a type it never stores uses it: a measurement tagged with its unit, an ID tagged with the kind of record it identifies, or a handle to something that lives elsewhere.
 
-The bound on the struct stops `Barrier<String>` existing at all. It doesn't stop a caller writing `impl BarrierState for` a state of their own. To close that off, libraries "seal" the trait: give it a supertrait, as Museum labels gave `Label` the supertrait `Display`, but one in a private module that nobody outside the crate can name, so nobody else can implement it.
+`Barrier<String>` is still a type you can name, though it has no `new` and so can't be built. A real library would also close the set of states, with a trait every state implements and a bound on `State`, and Museum labels' supertraits are the tool for sealing that trait so no one outside the crate can add a state.

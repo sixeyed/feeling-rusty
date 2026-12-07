@@ -139,12 +139,6 @@ pub mod gate {
 
     use crate::Ticket;
 
-    /// The states a barrier can be in, and what its sign says in each.
-    pub trait BarrierState {
-        /// The sign above the barrier.
-        fn sign() -> &'static str;
-    }
-
     /// A closed barrier. There are no values of this type: it's only ever
     /// used as a type.
     pub enum Closed {}
@@ -152,21 +146,9 @@ pub mod gate {
     /// An open barrier. Like `Closed`, it has no values.
     pub enum Open {}
 
-    impl BarrierState for Closed {
-        fn sign() -> &'static str {
-            "Insert ticket"
-        }
-    }
-
-    impl BarrierState for Open {
-        fn sign() -> &'static str {
-            "Walk through"
-        }
-    }
-
     /// A barrier in the state `State`. The state takes no space: only the
     /// log is stored.
-    pub struct Barrier<State: BarrierState> {
+    pub struct Barrier<State> {
         log: Vec<String>,
         state: PhantomData<State>,
     }
@@ -221,15 +203,10 @@ pub mod gate {
         }
     }
 
-    impl<State: BarrierState> Barrier<State> {
+    impl<State> Barrier<State> {
         /// What the barrier has done, oldest first.
         pub fn log(&self) -> &[String] {
             &self.log
-        }
-
-        /// The sign for the barrier's state.
-        pub fn sign(&self) -> &'static str {
-            State::sign()
         }
     }
 }

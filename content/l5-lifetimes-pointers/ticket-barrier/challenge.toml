@@ -4,7 +4,7 @@ level = 5
 order = 70
 kind = "write"
 summary = "A station barrier that hands tickets back without copying them, closes itself however you leave, and can't be opened twice, because the type won't let you."
-estimate_minutes = 45
+estimate_minutes = 50
 topics = ["mem-swap-replace-take", "drop-and-raii", "typestate", "phantomdata"]
 prerequisites = ["l5-band-practice"]
 

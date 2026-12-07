@@ -74,7 +74,8 @@ fn an_open_barrier_has_no_open_and_a_closed_one_has_no_close() {
     // Barrier<Open> an `open` and Barrier<Closed> a `close` that are only
     // found if the barrier has none of its own. If it does, the calls below
     // get the barrier's own method, which doesn't return a &str, and this
-    // test doesn't compile.
+    // test doesn't compile. If you get E0369 here, `open` or `close` exists
+    // on a state it shouldn't.
     trait OpenAgain {
         fn open(self, ticket: &Ticket) -> &'static str;
     }

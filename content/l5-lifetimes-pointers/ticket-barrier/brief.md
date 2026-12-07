@@ -127,7 +127,7 @@ impl Passage<'_> {
 barrier.log()   // ["open", "held", "released", "closed"]
 ```
 
-Two things happen at the closing brace. Locals are dropped in the reverse of the order they were declared in, so `_hold` goes first and `passage` second. And as each is dropped its `drop` runs. A test checks that order, and others check that the barrier closes on an early `return` and on `drop(passage)`. A `close` method you have to remember to call fails all of them.
+At the closing brace each guard is dropped and its `drop` runs. The hold has to go first: it borrows from the passage, so the passage can't be dropped while the hold is alive. In general, locals are dropped in the reverse of the order they were declared in, and a test shows that with a small type of its own that needs no code from you. Other tests check that the barrier closes on an early `return` and on `drop(passage)`. A `close` method you have to remember to call fails all of them.
 
 Both guards hold a `&mut Barrier`, so each struct needs a lifetime parameter, as `Departure<'a>` did in Timetable. Leave it out and you get **E0106** "missing lifetime specifier", and its help is right again. The `'_` in `Passage<'_>` says the passage borrows from `self`. Without it, the method still compiles, with the warning "hiding a lifetime that's elided elsewhere is confusing". For the `Drop` impl, `impl Drop for Passage` is **E0726** "implicit elided lifetime not allowed here"; take its help, "indicate the anonymous lifetime". Nothing inside the impl needs the lifetime's name. `hold` returns `Hold<'_>`, borrowed from the passage: write `Hold<'a>` in an `impl<'a> Passage<'a>` and you get "lifetime may not live long enough", because the hold would outlive the borrow of the passage it came from.
 
@@ -162,19 +162,13 @@ pub struct Open;
 
 pub struct Barrier<State>          // private fields: the log, and the state
 
-impl Barrier<Closed> {
-    pub fn new() -> Barrier<Closed>                         // an empty log
-    pub fn open(self, ticket: &Ticket) -> Barrier<Open>     // logs "open for 1042"
-}
-impl Barrier<Open> {
-    pub fn close(self) -> Barrier<Closed>                   // logs "closed"
-}
-impl<State> Barrier<State> {
-    pub fn log(&self) -> &[String]
-}
+pub fn new() -> Barrier<Closed>                         // an empty log
+pub fn open(self, ticket: &Ticket) -> Barrier<Open>     // logs "open for 1042"
+pub fn close(self) -> Barrier<Closed>                   // logs "closed"
+pub fn log(&self) -> &[String]
 ```
 
-`Closed` and `Open` are marker types: `pub struct Closed;` is a struct with no fields, whose only value is written `Closed`. They hold nothing; they're only there to be named in `Barrier<Closed>`. Each state's methods are in an `impl` for that state alone, and the methods that work in any state are in the generic one.
+`Closed` and `Open` are marker types: `pub struct Closed;` is a struct with no fields, whose only value is written `Closed`. They hold nothing; they're only there to be named in `Barrier<Closed>`. `open` must only be callable on a closed barrier and `close` only on an open one; `log` works in either state.
 
 `open` and `close` take `self`, not `&mut self`: the old barrier is used up and a new one, in the new state, comes back. Move the log across into it.
 
@@ -216,9 +210,11 @@ pub enum Closed {}
 pub enum Open {}
 ```
 
-An enum with no variants has no values at all. You can name the type, but nobody can make one, so they're only ever used as markers. Now the `state` field can't be filled in: `state: Closed` is **E0423** "cannot find value `Closed` in this scope", with the note "an enum named `Closed` exists in another namespace".
+An enum with no variants has no values at all. You can name the type, but nobody can make one, so they're only ever used as markers. A `match` with no arms is how you show that a type has no values: it covers every value there is, which is none. The tests have one for each state, and if a state is still a unit struct they don't compile: **E0004** "non-exhaustive patterns: type `Closed` is non-empty".
 
-This is what the third suggestion in E0392's help was for. `std::marker::PhantomData<T>` is a type that holds nothing and takes no space, but tells the compiler the struct acts as if it held a `T`. Its only value is written `PhantomData`. Here it is in a struct that isn't a barrier:
+Now the `state` field can't be filled in: `state: Closed` is **E0423** "cannot find value `Closed` in this scope", with the note "an enum named `Closed` exists in another namespace".
+
+In stretch 2, E0392's help offered three ways out, and you took the field. This is what the third one was for. `std::marker::PhantomData<T>` is a type that holds nothing and takes no space, but tells the compiler the struct acts as if it held a `T`. Its only value is written `PhantomData`. Here it is in a struct that isn't a barrier:
 
 ```rust
 use std::marker::PhantomData;
@@ -233,40 +229,6 @@ struct Reading<Unit> {
 let reading: Reading<Celsius> = Reading { value: 21.5, unit: PhantomData };
 ```
 
-Replace the `state` field with a `PhantomData<State>`. The tests check that a barrier, in either state, is exactly the size of its log, and that `Closed` and `Open` take no space.
-
-A barrier's sign comes from its state. Add a trait that says what each state's sign is, and implement it for both:
-
-```rust
-pub trait BarrierState {
-    fn sign() -> &'static str;      // "Insert ticket" for Closed, "Walk through" for Open
-}
-
-impl<State: BarrierState> Barrier<State> {
-    pub fn log(&self) -> &[String]
-    pub fn sign(&self) -> &'static str
-}
-```
-
-`sign` takes no `self`, so it's called on the type, not on a value, which is just as well: there are no values of `Closed` or `Open`. Here's a call like it, on something that isn't a barrier:
-
-```rust
-trait Unit {
-    fn symbol() -> &'static str;
-}
-
-fn label<U: Unit>(value: f64) -> String {
-    format!("{value}{}", U::symbol())
-}
-```
-
-Put the bound on the struct too, `pub struct Barrier<State: BarrierState>`, so that `Barrier<String>` isn't a type at all. Every generic `impl` then has to repeat the bound, and the one that doesn't is **E0277** "the trait bound `State: BarrierState` is not satisfied"; its help, "consider restricting type parameter `State` with trait `BarrierState`", is right.
-
-```rust
-let closed = Barrier::new();
-closed.sign()           // "Insert ticket"
-closed.open(&ticket).sign()   // "Walk through"
-Open::sign()            // "Walk through"
-```
+Replace the `state` field with a `PhantomData<State>`. The signatures don't change. The tests check that a barrier, in either state, is exactly the size of its log, and that `Closed` and `Open` take no space.
 
 This stage checks that `src/lib.rs` uses `PhantomData`.
