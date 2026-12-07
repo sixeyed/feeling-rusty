@@ -58,7 +58,7 @@ pub fn three_for_two(prices: &[u32]) -> Vec<u32> {
 
 The closure in `three_for_two` changes `scanned`, so it captures it by mutable borrow: it holds a `&mut` to the counter inside it. Calling it changes the closure's state, and Rust's rule for changing things applies, as it does to a `Vec` you push to: you need a mutable binding, and only one writer at a time. That's what `FnMut` means: callable through `&mut`. Hence the `mut` on the parameter, and the E0596 without it.
 
-An `Fn` closure is callable through a shared `&`, so several parts of a program could call it at once, and it can't be allowed to change anything it captured. The compiler checks that against the body, which is where E0594 comes from.
+An `Fn` closure is callable through a shared `&`, so several parts of a program could call it at once, and it can't be allowed to assign to or move out of anything it captured. The compiler checks that against the body, which is where E0594 comes from.
 
 `FnMut` is the weaker promise, and every `Fn` closure keeps it too, so `ring_up` accepts everything `sale_total` did, and more. When you write a function that takes a closure, ask for the least you need: `FnMut` if you call it repeatedly but one call at a time.
 
@@ -91,7 +91,20 @@ pub fn checkout(prices: &[u32], voucher: impl FnOnce(u32) -> u32) -> u32 {
     let total = sale_total(prices, |price| price);
     voucher(total).min(total)
 }
+```
 
+`redeem` takes `self`, so calling it gives the voucher away. Look at the tests' closure, `|total| total.saturating_sub(voucher.redeem())`. There's no keyword on it, yet it owns `voucher`: a closure captures each variable in the least demanding way its body allows, and a body that moves a value can only work if the closure has the value to move. So the compiler captures `voucher` by value. The other test does the same by pushing `voucher` into a `Vec`.
+
+After one call, that closure has given its voucher away and has nothing for a second call. That is what `FnOnce` means: calling it consumes the closure. The E0382 if `checkout` calls `voucher` twice is the ordinary use-after-move error, applied to the closure itself.
+
+The three traits nest. Every closure is `FnOnce`. If it doesn't move anything out of its captures, it's also `FnMut`; if it doesn't change them either, it's also `Fn`. What decides is the body, as you've now seen from all three sides: `half_price`-style rules are `Fn`, the counter in `three_for_two` makes a closure `FnMut`, and redeeming a voucher makes one `FnOnce`.
+
+On the other side of the call, the bound says what the function will do with the rule. `ring_up` calls its rule many times, one call after another, so `FnMut` is enough. `sale_total` does the same and could have asked for `FnMut` too; it asks for `Fn`, which accepts fewer closures, because a total shouldn't depend on a rule that keeps state. `checkout` calls its rule once, so `FnOnce` is enough, and it takes anything.
+
+<!-- stage: stretch3 -->
+These are functions that make rules. Each returns a closure, and the closure takes what it needs with it.
+
+```rust
 pub fn with_voucher(voucher: Voucher, min_spend: u32) -> impl FnOnce(u32) -> u32 {
     move |total| {
         if total >= min_spend {
@@ -101,20 +114,7 @@ pub fn with_voucher(voucher: Voucher, min_spend: u32) -> impl FnOnce(u32) -> u32
         }
     }
 }
-```
 
-`redeem` takes `self`, so calling it gives the voucher away. A closure that does that has nothing left to give the second time, which is why it is only `FnOnce`, and why calling an `FnOnce` uses up the closure itself: the E0382 if `checkout` calls `voucher` twice. Call it once, and if you need its answer twice, keep the answer in a variable.
-
-The three traits nest. Every closure is `FnOnce`. If it doesn't move anything out of its captures, it's also `FnMut`; if it doesn't change them either, it's also `Fn`. What decides is the body.
-
-`move` is a different question. It decides how captures are taken, not which traits the closure has. Without it, a closure borrows what it only reads; with it, it takes everything by value. In `with_voucher`, the voucher would be taken by value anyway, because `redeem` needs to own it. It's `min_spend` that needs `move`: read through a borrow, it would be a reference to a parameter that is gone once `with_voucher` returns, which is the E0373. With `move` the closure keeps its own copy. And `move` doesn't make anything `FnOnce`: `percent_off` in the next stage returns a `move` closure that is `Fn`.
-
-In return position, `impl FnOnce(u32) -> u32` stands for one concrete type that the function picks and the caller doesn't get to see, here this closure's type. The caller only knows what the bound says, so it can call the rule once.
-
-<!-- stage: stretch3 -->
-These are functions that make rules. Each returns a closure, and the closure takes what it needs with it.
-
-```rust
 pub fn percent_off(percent: u32) -> impl Fn(u32) -> u32 {
     move |price| price - price * percent.min(100) / 100
 }
@@ -124,10 +124,12 @@ pub fn both(first: impl Fn(u32) -> u32, second: impl Fn(u32) -> u32) -> impl Fn(
 }
 ```
 
-`percent_off`'s closure carries a copy of `percent`. Reading it doesn't change it, so the closure is `Fn`, even though it was made with `move`, and can be called as often as you like. `price * percent / 100` multiplies first, so integer division rounds the discount down; dividing first, `price / 100 * percent`, would throw away the pennies before the percentage is taken. Capping `percent` at 100 keeps the subtraction from underflowing.
+Without `move`, a closure borrows what it only reads. In `with_voucher`, the voucher would be taken by value anyway, because `redeem` needs to own it, as in the last stage. It's `min_spend` that needs `move`: a borrow of a parameter that is gone once `with_voucher` returns is the E0373. With `move`, the closure keeps its own copy. `percent_off` and `both` are the same story for `percent`, `first` and `second`.
 
-`both` captures two closures. The closure it returns has to be `Fn`, so it can only reach what it captured through a shared reference, and calling `first` or `second` through one is only allowed if they are `Fn` too; with `FnOnce` parameters, each call would move one out of the returned closure, hence E0507. The traits pass through: a rule built from `Fn` rules is `Fn`. The result can go straight back into `both`, as one test does, because it's just another value that implements `Fn(u32) -> u32`.
+`move` decides how captures are taken, not which traits the closure has. `with_voucher`'s rule is `FnOnce` because it redeems the voucher. `percent_off`'s rule only reads its copy of `percent`, so it's `Fn`, `move` and all, and can be used as often as you like. `price * percent / 100` multiplies first, so integer division rounds the discount down; capping `percent` at 100 keeps the subtraction from underflowing.
 
-`first` and `second` each have their own `impl Fn`, so each is its own type parameter and the caller can pass two different closures. Return position works differently: `impl Fn` there is one hidden type per function, chosen by its body. Each call to `both` with different arguments does give back a different type, because `both` itself is generic, but the caller never names it.
+`both`'s closure has to be `Fn`, so it can only reach what it captured through a shared reference, and calling `first` or `second` that way is only allowed if they are `Fn` too; hence E0507 with `FnOnce` parameters. A rule built from `Fn` rules is `Fn`, so it can go straight back into `both`.
+
+In return position, `impl Fn` is one hidden type, chosen by the function's body; in argument position, each `impl Fn` is a separate type parameter the caller chooses, which is why `first` and `second` can differ.
 
 A list of different rules, in a `Vec`, is the one thing these tools can't do: each closure is a different type, and a `Vec` holds one. Storing mixed closures together needs trait objects, which come at Level 5.

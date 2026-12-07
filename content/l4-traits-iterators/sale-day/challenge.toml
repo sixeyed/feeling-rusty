@@ -19,11 +19,11 @@ title = "Rules that keep count"
 [[stage]]
 id = "stretch2"
 title = "A voucher is used once"
-checks = [
-  { kind = "test" },
-  { kind = "source", file = "src/lib.rs", needs = ["move"], message = "Move the voucher into the closure" },
-]
 
 [[stage]]
 id = "stretch3"
 title = "Rules that make rules"
+checks = [
+  { kind = "test" },
+  { kind = "source", file = "src/lib.rs", needs = ["move"], message = "Use move in the closures you return" },
+]

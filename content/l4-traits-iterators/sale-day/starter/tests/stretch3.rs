@@ -1,14 +1,30 @@
-use l4_sale_day::{both, checkout, half_price, percent_off, ring_up, sale_total};
+use l4_sale_day::{
+    both, checkout, half_price, percent_off, ring_up, sale_total, with_voucher, Voucher,
+};
+
+#[test]
+fn with_voucher_takes_money_off_a_basket_that_reaches_the_minimum_spend() {
+    let rule = with_voucher(Voucher::new("SAVE5", 500), 2000);
+    assert_eq!(checkout(&[1500, 1000], rule), 2000);
+
+    let rule = with_voucher(Voucher::new("SAVE5", 500), 2000);
+    assert_eq!(checkout(&[1500, 500], rule), 1500);
+
+    let rule = with_voucher(Voucher::new("BIGONE", 5000), 0);
+    assert_eq!(checkout(&[1500, 1000], rule), 0);
+}
+
+#[test]
+fn with_voucher_leaves_a_smaller_basket_alone() {
+    let rule = with_voucher(Voucher::new("SAVE5", 500), 2000);
+    assert_eq!(checkout(&[1500, 499], rule), 1999);
+}
 
 #[test]
 fn percent_off_takes_a_percentage_and_rounds_the_discount_down() {
     assert_eq!(percent_off(10)(1000), 900);
     // 20% of 999 is 199.8, so 199 comes off.
     assert_eq!(percent_off(20)(999), 800);
-}
-
-#[test]
-fn percent_off_runs_from_nothing_off_to_everything_off() {
     assert_eq!(percent_off(0)(1000), 1000);
     assert_eq!(percent_off(100)(1000), 0);
     assert_eq!(percent_off(150)(1000), 0);

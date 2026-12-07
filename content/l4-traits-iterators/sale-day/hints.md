@@ -1,5 +1,5 @@
 <!-- stage: core -->
-A rule is called just like a function. `sale_total` is the only one of the four that needs a loop; the other three are short, and two of them can let `sale_total` do the work.
+A rule is called just like a function. Only `sale_total` needs a loop; the other three are short, and two of them can let `sale_total` do the work.
 
 ---
 
@@ -7,37 +7,37 @@ A rule is called just like a function. `sale_total` is the only one of the four 
 
 ---
 
-In `sale_total`, loop over the prices and add to a running total whichever is lower, the rule's answer or the marked price. `savings` is two calls to `sale_total`, one with a rule that changes nothing and one with `rule`, and a subtraction. `money_off` is a single call to `sale_total`, passing a closure written in place that uses `pence`.
+`sale_total` is a `for` loop over `prices` with a running total, and it's the one place the "never put a price up" rule needs to live. `savings` and `money_off` don't loop: both are built from calls to `sale_total`, and `money_off`'s closure is written in place, inside its call.
 
 <!-- stage: stretch1 -->
-`ring_up` is `sale_total` again, collecting prices instead of adding them, with a different trait in the signature. For `three_for_two`, the closure needs to know how many items it has seen, and somewhere to keep that number between calls.
+`ring_up` is close to `sale_total`, but it collects prices instead of adding them, and it takes a different trait. For `three_for_two`, the closure needs to remember something between one call and the next.
 
 ---
 
-A closure that changes a variable it captured is `FnMut`, and calling one needs the parameter declared `mut`. `push` adds to a `Vec`. `%` gives the remainder of a division, so a count that divides by 3 exactly marks every third item.
+A closure that changes a variable it captured is `FnMut`, and calling one needs the parameter declared `mut`. `push` adds to a `Vec`. `%` gives the remainder of a division.
 
 ---
 
-Copy the brief's `ring_up` signature, `mut` included; its body is `sale_total`'s loop, pushing each charged price onto a `Vec` instead of adding it to a total. In `three_for_two`, declare a `mut` counter before calling `ring_up`; in the closure, add one to it first, then let its remainder by 3 choose between nothing and the price.
+`ring_up` is `sale_total`'s loop with a `Vec` in place of the total, under the brief's signature, `mut` included. `three_for_two` is a single call to `ring_up`, with a `mut` counter declared before the call and changed inside the closure.
 
 <!-- stage: stretch2 -->
-There are three pieces: the voucher, a function that takes a rule it calls once, and a function that makes such a rule. Think about how many times each rule gets called, and who owns what the closure uses.
+There are two pieces: the voucher, and a function that takes a rule it calls only once. Think about what `self` in `redeem` means for whoever calls it.
 
 ---
 
-`impl FnOnce` is the bound for a closure that's called once, and every closure meets it. A function returns a closure the way it returns anything else, as its last expression with no semicolon. `move` before a closure's bars makes it take what it captures by value.
+A method that takes `self` takes ownership, just as passing a value to a function does. `impl FnOnce` is the bound for a closure that's called once, and every closure meets it.
 
 ---
 
-`new` builds the `code` with `to_string`, and `redeem` gives back one field. In `checkout`, get the total at marked prices from a core function, call `voucher` once on it, keep what it gives back in a variable, and charge the smaller of the two. `with_voucher`'s last expression is a `move` closure that compares the total with `min_spend` and redeems the voucher in one branch only.
+`Voucher`'s two methods go in an `impl Voucher` block below the struct, and each is one expression. In `checkout`, the total at marked prices can come from a core function; the line to be careful with is the one that calls `voucher`, because it can only happen once.
 
 <!-- stage: stretch3 -->
-Both functions end the way `with_voucher` did, but the rules they make must work every time they're called, not just once.
+All three functions end with a closure as their last expression. For each one, think about what that closure uses that belongs to the function making it.
 
 ---
 
-Integer division drops the remainder, so working out a discount with `*` and then `/ 100` rounds it down for you. `min` can cap a number. A rule that applies two rules in turn passes the price to one and the result to the other.
+`move` before a closure's bars makes it take everything it captures by value. Integer division drops the remainder, which is what rounds a discount down, as long as nothing is divided too early. `min` can cap a number.
 
 ---
 
-In `percent_off`, return a `move` closure that works out the discount on the price it's given, with `percent` capped at 100, and takes it off. In `both`, copy the brief's signature and return a `move` closure that calls `first` with the price, then `second` with what `first` gave back.
+Each body is one `move` closure. In `with_voucher` it uses the total to decide whether to redeem; in `percent_off` it works from its own copy of `percent`; in `both` it uses the two rules it captured.

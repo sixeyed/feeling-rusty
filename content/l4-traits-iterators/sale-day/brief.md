@@ -53,7 +53,7 @@ let receipt = ring_up(&[1000, 800, 600, 400], |price| {
 // receipt is [500, 400, 600, 400], and seen is 4
 ```
 
-That closure changes `seen`, a variable it captured, so it captures it by mutable borrow. It isn't `Fn` any more: `Fn` closures can be called through a shared reference, any number of times, even from two places at once, so they may only read what they captured. A closure that changes its captures is `FnMut`. Write a function that takes one:
+That closure changes `seen`, a variable it captured, so it captures it by mutable borrow. It isn't `Fn` any more: `Fn` closures can be called through a shared reference, any number of times, even from two places at once, so they can't assign to or move out of what they captured. A closure that changes its captures is `FnMut`. Write a function that takes one:
 
 ```rust
 pub fn ring_up(prices: &[u32], mut rule: impl FnMut(u32) -> u32) -> Vec<u32>
@@ -103,7 +103,7 @@ let voucher = Voucher::new("SPRING5", 500);
 checkout(&[2000], |total| total.saturating_sub(voucher.redeem()))    // 1500
 ```
 
-That closure moves `voucher` out of itself when it runs, so it can only run once. A closure that moves out of what it captured is `FnOnce`, and only `FnOnce`. The three traits fit inside each other:
+Calling `redeem` moves `voucher`, so this closure has to own it, and it does: the compiler sees the body moving `voucher` and captures it by value, with no extra keyword. Once the closure has run, the voucher is gone, so it can only run once. A closure that moves something out of what it captured is `FnOnce`, and only `FnOnce`. The three traits fit inside each other:
 
 - every closure is `FnOnce`: it can be called at least once
 - one that doesn't move anything out of its captures is also `FnMut`
@@ -117,49 +117,54 @@ pub fn checkout(prices: &[u32], voucher: impl FnOnce(u32) -> u32) -> u32
 
 - `checkout` adds up the basket at marked prices, then runs the voucher rule once, on the whole total. A rule never puts the total up.
 
-With `impl FnMut` or `impl Fn` here, the tests' closures that redeem a voucher fail with E0507, "cannot move out of `voucher`, a captured variable in an `FnMut` closure", and passing one of `with_voucher`'s rules, below, fails with E0277, "expected an `FnMut(u32)` closure, found `impl FnOnce(u32) -> u32`". Inside `checkout`, call `voucher` once only: a second call fails with E0382, "use of moved value: `voucher`", and the note "`FnOnce` closures can only be called once". Keep the result in a variable if you need it twice.
-
-Then a function that makes a voucher rule. Most vouchers have a minimum spend: £5 off when you spend £20.
-
 ```rust
-pub fn with_voucher(voucher: Voucher, min_spend: u32) -> impl FnOnce(u32) -> u32 {
-    // the closure goes here, as the function's last expression
-}
+checkout(&[1000, 2500], |total| total - 500)    // 3000
+checkout(&[1000, 2500], |total| total + 500)    // 3500: the total never goes up
 ```
 
-`impl FnOnce(u32) -> u32` in the return type means "I return some type that implements this, and I'm not saying which", which is how you return a closure whose type has no name.
+With `impl FnMut` here, the tests' closures that redeem a voucher fail with E0507, "cannot move out of `voucher`, a captured variable in an `FnMut` closure". With `impl Fn`, the same error says "an `Fn` closure", and the test whose closure counts its calls also fails with E0594, "cannot assign to `times_used`, as it is a captured variable in a `Fn` closure".
 
-- The rule redeems the voucher against a total of at least `min_spend`, taking its value off, but not below zero. A smaller total is left as it is.
+If the closure is stored in a variable first and then passed, the error comes from the other side: E0525, "expected a closure that implements the `FnMut` trait, but this closure only implements `FnOnce`" (or the `Fn` trait), with a label pointing at the move that made it `FnOnce`. You'd meet that one passing a voucher rule to `ring_up` or `sale_total`.
 
-```rust
-checkout(&[1500, 1000], with_voucher(Voucher::new("SAVE5", 500), 2000))   // 2000
-checkout(&[1500, 499], with_voucher(Voucher::new("SAVE5", 500), 2000))    // 1999
-```
-
-Your closure reads `min_spend`, so it borrows it. But `min_spend` belongs to `with_voucher` and is gone when the function returns, while the closure lives on in the caller. The compiler stops you with E0373, "closure may outlive the current function, but it borrows `min_spend`, which is owned by the current function". The fix is the `move` keyword before the bars, `move |total| ...`, which makes the closure take everything it captures by value: it gets its own copy of `min_spend`, and the voucher moves in with it. This stage checks that `src/lib.rs` uses `move`.
+Inside `checkout`, call `voucher` once only. A second call fails with E0382, "use of moved value: `voucher`", and the note "`FnOnce` closures can only be called once": calling an `FnOnce` uses the closure up. If you need its answer twice, keep the answer in a variable.
 
 <!-- stage: stretch3 -->
-The store wants to set up its offers once and use them all day. Write two functions that make rules:
+So far every closure was written where it was used. Now write functions that make rules, for the store to set up once and use all day:
 
 ```rust
+pub fn with_voucher(voucher: Voucher, min_spend: u32) -> impl FnOnce(u32) -> u32
 pub fn percent_off(percent: u32) -> impl Fn(u32) -> u32
 pub fn both(first: impl Fn(u32) -> u32, second: impl Fn(u32) -> u32) -> impl Fn(u32) -> u32
 ```
 
+A function returns a closure the way it returns anything else, as its last expression:
+
+```rust
+pub fn percent_off(percent: u32) -> impl Fn(u32) -> u32 {
+    // a closure, with no semicolon after it
+}
+```
+
+In a return type, `impl Fn(u32) -> u32` means "I return one particular type that implements this, and I'm not saying which". A closure's type has no name you can write, so this is how you return one. The caller only knows what the bound says.
+
+- `with_voucher` makes a voucher rule with a minimum spend, like "£5 off when you spend £20": it redeems the voucher against a total of at least `min_spend`, taking its value off, but not below zero. A smaller total is left as it is.
 - `percent_off` makes a rule that takes `percent` per cent off a price, rounding the discount down: 20% off 999 is 800, because 20% of 999 is 199.8 and 199 comes off. 100 per cent or more takes everything off.
 - `both` makes a rule that applies `first`, then `second` to what `first` gave back.
 
 ```rust
+checkout(&[1500, 1000], with_voucher(Voucher::new("SAVE5", 500), 2000))   // 2000
+checkout(&[1500, 499], with_voucher(Voucher::new("SAVE5", 500), 2000))    // 1999
 let tenth_off = percent_off(10);
 tenth_off(1000)                                                // 900
 tenth_off(2000)                                                // 1800: same rule, used again
-sale_total(&[1000, 2000], percent_off(25))                     // 2250
 both(percent_off(50), |price| price.saturating_sub(100))(1000) // 400
 both(|price| price.saturating_sub(100), percent_off(50))(1000) // 450
 ```
 
-These rules are used again and again, so they return `impl Fn`, not `impl FnOnce`. If `percent_off` returns `impl FnOnce`, passing its rule to `sale_total` fails with E0277, "expected an `Fn(u32)` closure, found `impl FnOnce(u32) -> u32`": the return type is all the caller knows about the closure.
+The closure `with_voucher` returns reads `min_spend`. A closure borrows what it only reads, but `min_spend` belongs to `with_voucher` and is gone when the function returns, while the closure lives on in the caller. The compiler stops you with E0373, "closure may outlive the current function, but it borrows `min_spend`, which is owned by the current function". The fix is the `move` keyword before the bars, `move |total| ...`, which makes the closure take everything it captures by value. `percent_off` and `both` need it for the same reason, or you'll get E0373 for `percent`, or for `first` and `second`. In `both`, the two E0373s are followed by two E0310s, "the parameter type `impl Fn(u32) -> u32` may not live long enough", whose help suggests adding a lifetime bound. Don't: lifetimes come at Level 5, and these errors come from the same missing `move` and go when you add it. This stage checks that `src/lib.rs` uses `move`.
 
-Both functions return a closure that reads values owned by the function, so both need `move`, or you'll get E0373 again, for `percent`, or for `first` and `second`. In `both`, the closure captures the two rules it was given. For the closure `both` returns to be `Fn`, `first` and `second` have to be `Fn` too: as `impl FnOnce` parameters, calling them would move them out of the closure, and you get E0507, "cannot move out of `second`, a captured variable in an `Fn` closure", and the same for `first`.
+`move` decides how a closure captures, not which traits it has. `with_voucher`'s rule redeems the voucher, so it is `FnOnce`, as in the last stage. `percent_off`'s rule only reads its own copy of `percent`, so it is `Fn`, `move` and all. It has to be: if `percent_off` returns `impl FnOnce`, passing its rule to `sale_total` fails with E0277, "expected an `Fn(u32)` closure, found `impl FnOnce(u32) -> u32`".
+
+For the rule `both` returns to be `Fn`, `first` and `second` have to be `Fn` too. As `impl FnOnce` parameters, calling them would move them out of the closure: E0507, "cannot move out of `second`, a captured variable in an `Fn` closure", and the same for `first`.
 
 Each `impl Fn` parameter is a type parameter of its own, so `first` and `second` can be different closures, or a closure and a plain function. Written with one type parameter, `both<F: Fn(u32) -> u32>(first: F, second: F)`, both arguments must be the same type, and the tests fail with E0308, "mismatched types", "expected opaque type, found closure".

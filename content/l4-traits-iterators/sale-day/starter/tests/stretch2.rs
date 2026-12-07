@@ -1,4 +1,4 @@
-use l4_sale_day::{checkout, with_voucher, Voucher};
+use l4_sale_day::{checkout, Voucher};
 
 #[test]
 fn redeeming_a_voucher_gives_its_value() {
@@ -30,7 +30,10 @@ fn checkout_takes_a_rule_that_uses_up_what_it_captured() {
         checkout(&[2000], |total| total.saturating_sub(voucher.redeem())),
         1500
     );
+}
 
+#[test]
+fn checkout_takes_a_rule_that_moves_what_it_captured_somewhere_else() {
     let voucher = Voucher::new("TENOFF", 1000);
     let mut handed_in = Vec::new();
     let total = checkout(&[1500, 1500], |total| {
@@ -40,25 +43,4 @@ fn checkout_takes_a_rule_that_uses_up_what_it_captured() {
     });
     assert_eq!(total, 2000);
     assert_eq!(handed_in, vec![Voucher::new("TENOFF", 1000)]);
-}
-
-#[test]
-fn with_voucher_takes_money_off_a_basket_that_reaches_the_minimum_spend() {
-    let rule = with_voucher(Voucher::new("SAVE5", 500), 2000);
-    assert_eq!(checkout(&[1500, 1000], rule), 2000);
-
-    let rule = with_voucher(Voucher::new("SAVE5", 500), 2000);
-    assert_eq!(checkout(&[1500, 500], rule), 1500);
-}
-
-#[test]
-fn with_voucher_leaves_a_smaller_basket_alone() {
-    let rule = with_voucher(Voucher::new("SAVE5", 500), 2000);
-    assert_eq!(checkout(&[1500, 499], rule), 1999);
-}
-
-#[test]
-fn a_voucher_worth_more_than_the_basket_makes_it_free() {
-    let rule = with_voucher(Voucher::new("BIGONE", 5000), 0);
-    assert_eq!(checkout(&[1500, 1000], rule), 0);
 }
