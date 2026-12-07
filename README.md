@@ -48,16 +48,17 @@ docker run -d -p 7878:7878 -v feeling-rusty:/data -e CLAUDE_CODE_OAUTH_TOKEN ghc
 
 ### Or on Kubernetes
 
-The Helm chart in `chart/` runs the same image with a volume for workspaces and progress:
+The Helm chart runs the same image with a volume for workspaces and progress. Each release publishes it to ghcr.io next to the image:
 
 ```
 kubectl create namespace feeling-rusty
 kubectl -n feeling-rusty create secret generic claude-token \
   --from-literal=CLAUDE_CODE_OAUTH_TOKEN="$CLAUDE_CODE_OAUTH_TOKEN"
-helm install rusty ./chart -n feeling-rusty --set tutor.existingSecret=claude-token
+helm install rusty oci://ghcr.io/sixeyed/charts/feeling-rusty \
+  -n feeling-rusty --set tutor.existingSecret=claude-token
 ```
 
-`chart/values.yaml` has the options: ingress, storage, resources. The app has no login of its own and runs learners' code through cargo, so put authentication in front of any ingress that others can reach.
+That installs the newest release; add `--version X.Y.Z` to pin one. `chart/values.yaml` has the options: ingress, storage, resources. The app has no login of its own and runs learners' code through cargo, so put authentication in front of any ingress that others can reach.
 
 ### Commands and options
 
@@ -84,8 +85,8 @@ It coaches. It reads your files and the latest check results, explains errors in
 |---|---|
 | `crates/feeling-rusty/` | The engine: a Rust binary (axum, tokio) that serves the UI, watches your files, runs cargo, and drives the tutor |
 | `web/` | The UI (Svelte). `web/dist` is the built copy the binary embeds |
-| `Dockerfile`, `chart/` | The container image and a Helm chart for it; `.github/workflows/image.yml` builds and publishes the image |
-| `.github/workflows/ci.yml`, `codeql.yml` | CI for pushes to main, pull requests and a weekly run (format, lints, tests, challenges, dependencies, web build), and CodeQL scanning |
+| `Dockerfile`, `chart/` | The container image and a Helm chart for it; `.github/workflows/image.yml` builds and publishes both |
+| `.github/workflows/ci.yml`, `codeql.yml` | CI for pushes to main, pull requests and a weekly run (format, lints, tests, challenges, dependencies, web build, chart), and CodeQL scanning |
 | `rust-toolchain.toml` | The Rust version and components the repo is built and tested with |
 | `deny.toml` | The dependency policy `cargo deny check` enforces: advisories, licences, bans and sources |
 | `content/` | The challenges, one cargo project each, plus the level list and the topic plan with its reading links |
