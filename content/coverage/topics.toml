@@ -1021,7 +1021,7 @@ level = 5
 title = "Returning closures"
 links = [
   { title = "Returning closures (The Rust Book)", url = "https://doc.rust-lang.org/book/ch20-04-advanced-functions-and-closures.html#returning-closures" },
-  { title = "Closures as output parameters (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/fn/closures/output_parameters.html" },
+  { title = "As output parameters (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/fn/closures/output_parameters.html" },
 ]
 
 [[topic]]
