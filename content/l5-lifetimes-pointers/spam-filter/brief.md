@@ -1,4 +1,4 @@
-A small mail server runs every incoming message through a spam filter. The filter is a library crate that works and has tests, and it isn't yours: a `Message` type, a `BuiltIn` enum with the two kinds of rule the filter knows, and a `Filter` that holds a list of rules and answers two questions about a message: is it spam, and why. Users now want rules of their own. Your job is to add them the way the crate's authors would, so nobody reading the result can tell where they stopped and you started.
+A small mail server runs every incoming message through a spam filter. The filter is a library crate that works and has tests, and it isn't yours: a `Message` type, a `BuiltIn` enum with the two kinds of rule the filter knows, and a `Filter` that holds a list of rules and answers two questions about a message: is it spam, and why. Users now want rules of their own. Your job is to add them the way the crate's authors would, so nobody reading the result can tell where they stopped and you started. This is a bigger challenge than most, because there's a crate to read before you write anything.
 
 <!-- stage: core -->
 Before you write anything, find your way round. The crate has four files:
@@ -29,12 +29,15 @@ filter.is_spam(&message)    // true: 3 links is more than 2
 filter.reasons(&message)    // ["more than 2 links in the body"]
 ```
 
-Until the variant exists, the tests stop with **E0599** "no variant, associated function, or constant named `TooManyLinks` found for enum `BuiltIn` in the current scope", once for each place they use it.
+Until the variant exists, the tests stop with **E0599** "no variant, associated function, or constant named `TooManyLinks` found for enum `BuiltIn` in the current scope", once for each place they use it. So the core tests don't compile yet; that is where you start.
 
 Add the variant and the library itself stops compiling, with three errors, in this order:
 
-- **E0004** "non-exhaustive patterns: `BuiltIn::TooManyLinks(_)` not covered", at the `match` in `add` in `filter.rs`.
-- **E0004** "non-exhaustive patterns: `&BuiltIn::TooManyLinks(_)` not covered", at the `match` in `flags` in `rules.rs`, and again at the one in `describe`. These have a `&` because they match on `self`, which is a `&BuiltIn`.
+1. **E0004** "non-exhaustive patterns: `BuiltIn::TooManyLinks(_)` not covered", at the `match` in `add` in `filter.rs`.
+2. **E0004** "non-exhaustive patterns: `&BuiltIn::TooManyLinks(_)` not covered", at the `match` in `flags` in `rules.rs`.
+3. The same again, at the `match` in `describe`.
+
+The last two have a `&` because they match on `self`, which is a `&BuiltIn`.
 
 A `match` has to cover every value of the type it matches on, so a new variant breaks every `match` on the enum, wherever it is. That's the lesson of this stage: the compiler hands you the list of places to change. Each error's help suggests an arm ending in `=> todo!()`. That compiles, and then panics when the arm runs, so treat it as a placeholder, not an answer.
 

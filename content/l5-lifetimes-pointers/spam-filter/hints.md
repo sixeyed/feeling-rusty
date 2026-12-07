@@ -18,18 +18,18 @@ Methods move from an `impl BuiltIn` block into an `impl Rule for BuiltIn` block 
 
 ---
 
-In `rules.rs`, the trait goes above the enum, and `BodyPhrase` goes below `BuiltIn`'s impl: a struct with a `String` field it owns, a `new` that copies the phrase into it, and an `impl Rule` that can reuse `contains_ignoring_case`. In `filter.rs`, the field's type changes, both branches of `add` box the rule before it goes in, and `add_rule` puts its box at the back. Last, the `pub use` line in `lib.rs` gets the two new names.
+In `rules.rs`, the trait goes above the enum and `BodyPhrase` below `BuiltIn`'s impl; `contains_ignoring_case` is already there for it. In `filter.rs`, the field's type changes and `add` has to put the right kind of thing in the list; `add_rule` is the new way in. Last, `lib.rs`'s `pub use` line.
 
 <!-- stage: stretch2 -->
 Read one E0038 to the end: it names the method and the reason. The question isn't how to make `count_flagged` fit in the table, but how to keep it out of the table while every concrete rule still has it.
 
 ---
 
-A `where` clause can go on one method, and in a trait, `Self` is whichever type is implementing it. `Sized` is the trait every type with a size known at compile time has, and `dyn Rule` doesn't have. A method whose `where` clause asks for `Self: Sized` is left out of the trait object's table, and can't be called through a `dyn Rule`.
+A `where` clause can go on one method, and in a trait, `Self` is whichever type is implementing it. The trait that `dyn Rule` lacks, the one stretch 1's E0277 named, can be asked for on one method; a method that asks for it is left out of the trait object's table, and can't be called through a `dyn Rule`.
 
 ---
 
-In `rules.rs`, the bound goes on `count_flagged` alone, between its return type and its body; the rest of the trait is unchanged. `tally` goes in `filter.rs`, next to `reasons`, and is built the same way: one pair for each rule in the list, its description and a count of the messages its `flags` says yes to.
+In `rules.rs`, `count_flagged` alone gets the bound `Self: Sized`, in a `where` clause between its return type and its body; the rest of the trait is unchanged. `tally` goes in `filter.rs`, next to `reasons`, and is built the same way: one pair for each rule in the list, its description and a count of the messages its `flags` says yes to.
 
 <!-- stage: stretch3 -->
 There are two pieces: a way into the filter for a closure, and a function that picks a closure. The filter's list holds `Box<dyn Rule>`, and a closure has no `describe`, so something has to stand between the two.
@@ -40,4 +40,4 @@ A struct with two fields, the description and the `Box<dyn Fn(&Message) -> bool>
 
 ---
 
-The wrapper struct and its `impl Rule` go in `rules.rs`, beside `BodyPhrase`, and `add_fn` in `filter.rs` builds one from its arguments and passes it to `add_rule`, boxed. `sender_rule` in `rules.rs` is one `if` on how the pattern starts, with a boxed `move` closure in each branch; each closure owns its own copy of the pattern, not the `&str` the function was given.
+The wrapper struct and its `impl Rule` go in `rules.rs`, beside `BodyPhrase`; `add_fn` in `filter.rs` is short and ends by handing a rule to `add_rule`. `sender_rule` in `rules.rs` is where the two cases of the pattern are told apart; whatever it returns has to still be valid after the caller's `&str` has gone.
