@@ -1,0 +1,25 @@
+id = "l4-paint-mixer"
+title = "Paint mixer"
+level = 4
+order = 20
+kind = "fix-compile"
+summary = "A paint shop's colour code calls .into(), .parse() and ? everywhere, and the conversions don't exist yet. Write them with From, TryFrom, FromStr, AsRef and Borrow."
+estimate_minutes = 45
+topics = ["from-into", "try-from", "fromstr", "asref-borrow", "question-mark-operator", "newtype"]
+prerequisites = ["l4-hire-shop"]
+
+[[stage]]
+id = "core"
+title = "Tuples into colours"
+
+[[stage]]
+id = "stretch1"
+title = "Codes that might not be colours"
+
+[[stage]]
+id = "stretch2"
+title = "Colours from text, errors into errors"
+
+[[stage]]
+id = "stretch3"
+title = "Any kind of name"
