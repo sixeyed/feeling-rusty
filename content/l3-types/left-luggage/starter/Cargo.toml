@@ -1,0 +1,6 @@
+[package]
+name = "l3-left-luggage"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
