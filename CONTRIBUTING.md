@@ -1,0 +1,50 @@
+# Contributing
+
+Thanks for helping. This repo is also an example of how a Rust project can keep itself honest, so the checks below are part of what it teaches.
+
+## Before you push
+
+Run:
+
+```
+scripts/check.sh
+```
+
+It runs the same commands as CI (`.github/workflows/ci.yml`), in the same order, and stops at the first failure. You need rustup, Node with npm, and cargo-deny (`cargo install cargo-deny --locked`).
+
+What each check is for:
+
+- `cargo fmt --check`: the code is formatted the standard way, so diffs only show real changes.
+- `cargo clippy --all-targets --locked -- -D warnings`: the engine meets the lint policy below; any warning fails.
+- `cargo test --locked`: the engine's unit tests pass, with the versions in `Cargo.lock`.
+- `cargo run --locked -- --content content verify`: every challenge's starter fails, its solution passes every stage, and the solution is clean under clippy and rustfmt.
+- `cargo deny --all-features check`: dependencies meet the policy in `deny.toml`.
+- `npm ci`, `npm run check` and `npm run build` in `web/`: the UI installs from its lockfile, type-checks and builds.
+- `git diff --exit-code -- web/dist`: the committed `web/dist`, which the binary embeds, matches a fresh build. If it fails, commit the rebuilt `web/dist`.
+
+CodeQL also scans the code on GitHub (`.github/workflows/codeql.yml`); there's no local equivalent in the script.
+
+## Lint policy
+
+The lints live in the root `Cargo.toml`, under `[workspace.lints]`: unsafe code is forbidden, and clippy's `pedantic` group is on, with a few single lints. The rustfmt and clippy settings are the defaults, so there is no `rustfmt.toml` or `clippy.toml`.
+
+The policy covers the engine only. The challenges under `content/` are separate cargo projects that keep the default lints, because that's what learners' code is checked with.
+
+## Adding a lint exception
+
+Fix the code if you can. If a lint is wrong for one item, allow it on that item with a comment above it that says why:
+
+```rust
+// One arm per subcommand; splitting it would only spread the startup sequence out.
+#[allow(clippy::too_many_lines)]
+```
+
+If a lint is noise for the whole codebase, allow it in the `[workspace.lints.clippy]` table with a one-line comment giving the reason. An exception without a reason won't be accepted.
+
+## Dependencies
+
+`deny.toml` sets the policy that `cargo deny check` enforces: no crates with known vulnerabilities or unmaintained status, only the licences on its allow list, no wildcard versions, and crates from crates.io only. A new licence or an advisory fails the check until someone looks at it. If an advisory can't be fixed with `cargo update -p <crate>`, add it to `ignore` with a reason. Dependabot opens weekly update pull requests for the crates, the web UI, the actions and the container image.
+
+## Challenges
+
+To write or change a challenge, see [docs/authoring.md](docs/authoring.md).
