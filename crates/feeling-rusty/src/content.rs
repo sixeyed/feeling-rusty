@@ -30,10 +30,21 @@ pub enum CheckSpec {
     Fmt,
     /// `cargo test --doc`: the doc tests must pass, and there must be at least one.
     Doctest,
+    /// `cargo test --lib`: the tests in the library (`src/lib.rs` or its modules) must pass, and there must be at least one.
+    Unit,
     /// The learner's `tests/<test>.rs` must fail on the pristine starter and pass on their code.
     Regression { test: String },
     /// A file in the workspace must contain the expected answer.
     Answer { file: String, expect: String },
+    /// A source file must use every construct in `needs` and none in `forbids` (comments don't count).
+    Source {
+        file: String,
+        #[serde(default)]
+        needs: Vec<String>,
+        #[serde(default)]
+        forbids: Vec<String>,
+        message: String,
+    },
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -253,6 +264,21 @@ fn load_challenge(dir: &Path) -> Result<Challenge> {
     let walkthrough = split_stages(&read_or_empty(&dir.join("walkthrough.md")));
     let mut stages = Vec::new();
     for s in &meta.stages {
+        let empty_source_check = s.checks.iter().flatten().find_map(|c| match c {
+            CheckSpec::Source {
+                needs,
+                forbids,
+                message,
+                ..
+            } if needs.is_empty() && forbids.is_empty() => Some(message),
+            _ => None,
+        });
+        if let Some(message) = empty_source_check {
+            bail!(
+                "stage {}: the source check \"{message}\" has no needs or forbids",
+                s.id
+            );
+        }
         let test_file = dir.join("starter/tests").join(format!("{}.rs", s.id));
         let hint_text = hints.stages.get(&s.id).cloned().unwrap_or_default();
         stages.push(Stage {
@@ -395,6 +421,36 @@ mod tests {
         let h = split_hints("one\n---\ntwo\n```\n---\n```\n---\nthree");
         assert_eq!(h.len(), 3);
         assert!(h[1].contains("---"));
+    }
+
+    fn write_challenge(checks: &str) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        let toml = format!(
+            "id = \"l3-x\"\ntitle = \"X\"\nlevel = 3\nkind = \"write\"\nsummary = \"s\"\nestimate_minutes = 5\n\n[[stage]]\nid = \"core\"\ntitle = \"Core\"\nchecks = [{checks}]\n"
+        );
+        std::fs::write(dir.path().join("challenge.toml"), toml).unwrap();
+        dir
+    }
+
+    #[test]
+    fn loads_a_source_check() {
+        let dir = write_challenge(
+            r#"{ kind = "source", file = "src/lib.rs", needs = ["HashSet"], message = "Store the guests in a HashSet" }"#,
+        );
+        let c = load_challenge(dir.path()).unwrap();
+        assert!(matches!(
+            &c.stages[0].checks[0],
+            CheckSpec::Source { needs, forbids, .. } if needs == &["HashSet"] && forbids.is_empty()
+        ));
+    }
+
+    #[test]
+    fn rejects_a_source_check_with_nothing_to_look_for() {
+        let dir = write_challenge(
+            r#"{ kind = "source", file = "src/lib.rs", message = "Use something" }"#,
+        );
+        let err = load_challenge(dir.path()).unwrap_err();
+        assert!(format!("{err:#}").contains("needs or forbids"), "{err:#}");
     }
 
     #[test]

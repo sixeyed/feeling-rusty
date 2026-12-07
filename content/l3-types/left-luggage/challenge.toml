@@ -1,0 +1,30 @@
+id = "l3-left-luggage"
+title = "Left luggage"
+level = 3
+order = 30
+kind = "fix-compile"
+summary = "Finish turning a suitcase locker into a generic Locker<T>, then tidy its answers with Option and Result methods."
+estimate_minutes = 45
+topics = ["generics", "method-chaining", "structs", "impl-blocks", "option", "result"]
+prerequisites = ["l3-vending-machine", "l3-kitchen-scales"]
+
+[[stage]]
+id = "core"
+title = "A locker for anything"
+
+[[stage]]
+id = "stretch1"
+title = "What T has to be able to do"
+
+[[stage]]
+id = "stretch2"
+title = "Two type parameters"
+
+[[stage]]
+id = "stretch3"
+title = "Chains instead of matches"
+checks = [
+  { kind = "test" },
+  { kind = "clippy" },
+  { kind = "source", file = "src/stretch3.rs", forbids = ["match"], message = "Replace every match with an Option or Result method" },
+]

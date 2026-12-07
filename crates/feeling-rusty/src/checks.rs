@@ -382,6 +382,74 @@ async fn run_doctest(dir: &Path, env: &CheckEnv) -> CheckItem {
     }
 }
 
+/// The verdict for `cargo test --lib`: the tests must pass, and there must be at least one.
+fn unit_verdict(
+    success: bool,
+    tests_ran: bool,
+    tests: &[TestResult],
+    stderr: &str,
+) -> (Outcome, String) {
+    if !tests_ran {
+        (Outcome::BuildError, tidy_stderr(stderr))
+    } else if tests.iter().all(|t| t.status == "ignored") {
+        // No tests at all, or only #[ignore]d ones: nothing actually checked the code.
+        (
+            Outcome::Failed,
+            "No unit tests found. Add a #[cfg(test)] mod tests with at least one #[test] to src/lib.rs."
+                .to_string(),
+        )
+    } else if success {
+        (Outcome::Passed, String::new())
+    } else {
+        (Outcome::Failed, String::new())
+    }
+}
+
+/// `cargo test --lib`: the tests in the library (src/lib.rs or its modules) must pass, and there
+/// must be at least one.
+async fn run_unit(dir: &Path, env: &CheckEnv) -> CheckItem {
+    // Like run_tests: build with a generous limit, then run the learner's tests with a short one.
+    let built = cargo(dir, env, &["test", "--lib", "--no-run"], BUILD_TIMEOUT).await;
+    if !built.success {
+        return CheckItem {
+            kind: "unit",
+            title: "Unit tests pass".into(),
+            status: Outcome::BuildError,
+            tests: Vec::new(),
+            output: if built.timed_out {
+                "The build took too long and was stopped.".into()
+            } else {
+                tidy_stderr(&built.stderr)
+            },
+        };
+    }
+    let ran = cargo(dir, env, &["test", "--lib"], TEST_TIMEOUT).await;
+    if ran.timed_out {
+        return CheckItem {
+            kind: "unit",
+            title: "Unit tests pass".into(),
+            status: Outcome::Failed,
+            tests: Vec::new(),
+            output: format!(
+                "The tests were stopped after {} seconds. That usually means a loop that never ends: check that every loop has a way out.",
+                TEST_TIMEOUT.as_secs()
+            ),
+        };
+    }
+    let (tests_ran, tests) = parse_test_output(&ran.stdout);
+    let (status, mut output) = unit_verdict(ran.success, tests_ran, &tests, &ran.stderr);
+    if status == Outcome::Failed && tests.iter().any(|t| t.status != "ignored") {
+        output = ran.stdout.clone();
+    }
+    CheckItem {
+        kind: "unit",
+        title: "Unit tests pass".into(),
+        status,
+        tests,
+        output,
+    }
+}
+
 /// The learner's own test must fail on the untouched starter and pass on their code.
 async fn run_regression(
     challenge: &Challenge,
@@ -493,6 +561,177 @@ fn run_answer(dir: &Path, file: &str, expect: &str) -> CheckItem {
     }
 }
 
+fn is_ident_char(c: char) -> bool {
+    c.is_alphanumeric() || c == '_'
+}
+
+/// Rust source with comments removed and every run of whitespace collapsed to one space.
+fn normalized(source: &str) -> String {
+    collapse_whitespace(&without_comments(source))
+}
+
+fn collapse_whitespace(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Drop `//` and (nested) `/* */` comments. String, raw string and char literals are copied as
+/// they are, so a `//` inside one isn't taken for a comment.
+fn without_comments(source: &str) -> String {
+    let chars: Vec<char> = source.chars().collect();
+    let at = |i: usize| chars.get(i).copied();
+    let mut out = String::with_capacity(source.len());
+    let mut i = 0;
+    while let Some(c) = at(i) {
+        let start = i;
+        match (c, at(i + 1)) {
+            ('/', Some('/')) => {
+                while at(i).is_some_and(|c| c != '\n') {
+                    i += 1;
+                }
+                continue;
+            }
+            ('/', Some('*')) => {
+                let mut depth = 0;
+                while i < chars.len() {
+                    match (chars[i], at(i + 1)) {
+                        ('/', Some('*')) => {
+                            depth += 1;
+                            i += 2;
+                        }
+                        ('*', Some('/')) => {
+                            depth -= 1;
+                            i += 2;
+                            if depth == 0 {
+                                break;
+                            }
+                        }
+                        _ => i += 1,
+                    }
+                }
+                // Keep the tokens either side apart.
+                out.push(' ');
+                continue;
+            }
+            ('"', _) => {
+                i += 1;
+                while let Some(c) = at(i) {
+                    i += if c == '\\' { 2 } else { 1 };
+                    if c == '"' {
+                        break;
+                    }
+                }
+            }
+            ('r', _) if raw_string_can_start(&chars, i) => {
+                let hashes = chars[i + 1..].iter().take_while(|&&c| c == '#').count();
+                if at(i + 1 + hashes) == Some('"') {
+                    i += hashes + 2;
+                    while i < chars.len() {
+                        let closes = chars[i] == '"'
+                            && chars[i + 1..].iter().take_while(|&&c| c == '#').count() >= hashes;
+                        i += 1;
+                        if closes {
+                            i += hashes;
+                            break;
+                        }
+                    }
+                } else {
+                    i += 1;
+                }
+            }
+            // A char literal: '\n', '\u{2603}', or a single character like '"'.
+            ('\'', Some('\\')) => {
+                i += 3;
+                while at(i).is_some_and(|c| c != '\'') {
+                    i += 1;
+                }
+                i += 1;
+            }
+            ('\'', _) if at(i + 2) == Some('\'') => i += 3,
+            // Anything else, including the ' of a lifetime.
+            _ => i += 1,
+        }
+        out.extend(&chars[start..i.min(chars.len())]);
+    }
+    out
+}
+
+/// An `r` starts a raw string only at the start of a token (`r"`, `r#"`), or after a `b` that does.
+fn raw_string_can_start(chars: &[char], i: usize) -> bool {
+    let before = |n: usize| i.checked_sub(n).map(|j| chars[j]);
+    match before(1) {
+        None => true,
+        Some('b') => !before(2).is_some_and(is_ident_char),
+        Some(c) => !is_ident_char(c),
+    }
+}
+
+/// Does the normalized source contain `pattern`? Where the pattern starts or ends with a letter,
+/// digit or `_`, the match must not run on into a longer word there.
+fn contains_construct(normalized: &str, pattern: &str) -> bool {
+    let pattern = collapse_whitespace(pattern);
+    let word_start = pattern.starts_with(is_ident_char);
+    let word_end = pattern.ends_with(is_ident_char);
+    let mut from = 0;
+    while let Some(found) = normalized[from..].find(&pattern) {
+        let at = from + found;
+        let before = normalized[..at].chars().next_back();
+        let after = normalized[at + pattern.len()..].chars().next();
+        if !(word_start && before.is_some_and(is_ident_char))
+            && !(word_end && after.is_some_and(is_ident_char))
+        {
+            return true;
+        }
+        from = at + normalized[at..].chars().next().map_or(1, char::len_utf8);
+    }
+    false
+}
+
+/// The verdict for a `source` check; `source` is `None` when the file can't be read.
+fn source_verdict(
+    file: &str,
+    source: Option<&str>,
+    needs: &[String],
+    forbids: &[String],
+) -> (Outcome, String) {
+    let Some(source) = source else {
+        return (Outcome::Failed, format!("{file} doesn't exist yet."));
+    };
+    let code = normalized(source);
+    let missing = needs
+        .iter()
+        .filter(|p| !contains_construct(&code, p))
+        .map(|p| format!("{file} doesn't use `{p}` yet."));
+    let still_there = forbids
+        .iter()
+        .filter(|p| contains_construct(&code, p))
+        .map(|p| format!("{file} still has `{p}`."));
+    let problems: Vec<String> = missing.chain(still_there).collect();
+    if problems.is_empty() {
+        (Outcome::Passed, String::new())
+    } else {
+        (Outcome::Failed, problems.join("\n"))
+    }
+}
+
+/// The learner's source file must use every construct in `needs` and none in `forbids`.
+pub fn run_source(
+    dir: &Path,
+    file: &str,
+    needs: &[String],
+    forbids: &[String],
+    message: &str,
+) -> CheckItem {
+    let source = std::fs::read_to_string(dir.join(file)).ok();
+    let (status, output) = source_verdict(file, source.as_deref(), needs, forbids);
+    CheckItem {
+        kind: "source",
+        title: message.to_string(),
+        status,
+        tests: Vec::new(),
+        output,
+    }
+}
+
 fn combine(statuses: impl Iterator<Item = Outcome>) -> Outcome {
     let mut out = Outcome::Passed;
     for s in statuses {
@@ -536,10 +775,17 @@ pub async fn run_stage(
             }
             CheckSpec::Fmt => items.push(run_fmt(dir, env).await),
             CheckSpec::Doctest => items.push(run_doctest(dir, env).await),
+            CheckSpec::Unit => items.push(run_unit(dir, env).await),
             CheckSpec::Regression { test } => {
                 items.extend(run_regression(challenge, baseline_src, dir, env, test).await)
             }
             CheckSpec::Answer { file, expect } => items.push(run_answer(dir, file, expect)),
+            CheckSpec::Source {
+                file,
+                needs,
+                forbids,
+                message,
+            } => items.push(run_source(dir, file, needs, forbids, message)),
         }
     }
     StageResult {
@@ -579,6 +825,198 @@ failures:
 
 test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
 ";
+
+    fn uses(source: &str, pattern: &str) -> bool {
+        contains_construct(&normalized(source), pattern)
+    }
+
+    fn strings(items: &[&str]) -> Vec<String> {
+        items.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn source_check_passes_when_every_need_is_found() {
+        let src = "use std::collections::HashSet;\nstruct Door { inside: HashSet<String> }";
+        let verdict = source_verdict("src/lib.rs", Some(src), &strings(&["HashSet"]), &[]);
+        assert_eq!(verdict, (Outcome::Passed, String::new()));
+    }
+
+    #[test]
+    fn source_check_names_each_missing_need() {
+        let src = "struct Door { inside: Vec<String> }";
+        let verdict = source_verdict(
+            "src/lib.rs",
+            Some(src),
+            &strings(&["HashSet", "Vec", "BTreeMap"]),
+            &[],
+        );
+        assert_eq!(
+            verdict,
+            (
+                Outcome::Failed,
+                "src/lib.rs doesn't use `HashSet` yet.\nsrc/lib.rs doesn't use `BTreeMap` yet."
+                    .to_string()
+            )
+        );
+    }
+
+    #[test]
+    fn source_check_names_each_forbidden_construct_still_there() {
+        let src = "fn f(x: Option<u32>) -> u32 { match x { Some(n) => n, None => 0 } }";
+        let verdict = source_verdict(
+            "src/stretch3.rs",
+            Some(src),
+            &strings(&["unwrap_or"]),
+            &strings(&["match", "if let"]),
+        );
+        assert_eq!(
+            verdict,
+            (
+                Outcome::Failed,
+                "src/stretch3.rs doesn't use `unwrap_or` yet.\nsrc/stretch3.rs still has `match`."
+                    .to_string()
+            )
+        );
+    }
+
+    #[test]
+    fn source_check_fails_on_a_missing_file() {
+        let verdict = source_verdict("src/stretch3.rs", None, &[], &strings(&["match"]));
+        assert_eq!(
+            verdict,
+            (
+                Outcome::Failed,
+                "src/stretch3.rs doesn't exist yet.".to_string()
+            )
+        );
+    }
+
+    #[test]
+    fn line_comments_do_not_count() {
+        assert!(!uses(
+            "// a HashSet would be better\nlet v = Vec::new();",
+            "HashSet"
+        ));
+        assert!(!uses("/// Uses a HashSet\nstruct Door;", "HashSet"));
+        assert!(!uses("//! It's all match\nfn f() {}", "match"));
+        assert!(uses(
+            "let v = 1; // no set here\nlet s: HashSet<u8>;",
+            "HashSet"
+        ));
+    }
+
+    #[test]
+    fn block_comments_do_not_count_even_nested() {
+        assert!(!uses("/* HashSet */ let v = Vec::new();", "HashSet"));
+        assert!(!uses(
+            "/* outer /* inner */ still a HashSet comment */ fn f() {}",
+            "HashSet"
+        ));
+        assert!(uses("/* a /* b */ c */ let s: HashSet<u8>;", "HashSet"));
+        assert!(uses("let a/*x*/= 1; while/* gap */let", "while let"));
+    }
+
+    #[test]
+    fn comment_markers_inside_literals_are_not_comments() {
+        assert!(uses(
+            r#"let url = "http://x"; let s: HashSet<u8>;"#,
+            "HashSet"
+        ));
+        assert!(uses(r#"let s = "/* not a comment"; match x {}"#, "match"));
+        assert!(uses(r#"let q = '"'; let s: HashSet<u8>; // "#, "HashSet"));
+        assert!(uses(r#"let c = '/'; let d = '/'; match x {}"#, "match"));
+        assert!(uses(
+            r#"fn f<'a>(s: &'a str) -> &'a str { s } // match"#,
+            "&'a str"
+        ));
+        assert!(!uses(r#"fn f<'a>(s: &'a str) {} // match"#, "match"));
+    }
+
+    #[test]
+    fn raw_strings_do_not_confuse_the_rest_of_the_file() {
+        assert!(uses(r##"let r = r"C:\path\"; match x {}"##, "match"));
+        assert!(uses(
+            r###"let r = r#"say "//" here"#; match x {}"###,
+            "match"
+        ));
+        assert!(!uses(r###"let r = r#"a "# ; // match"###, "match"));
+        assert!(uses(r###"let b = br#"/*"#; match x {}"###, "match"));
+    }
+
+    #[test]
+    fn string_contents_still_count() {
+        assert!(uses(r#"let s = "HashSet";"#, "HashSet"));
+    }
+
+    #[test]
+    fn whitespace_runs_match_one_space() {
+        assert!(uses("while\n    let Some(x) = q.pop() {}", "while let"));
+        assert!(uses("while  let Some(x) = q.pop() {}", "while let"));
+        assert!(uses("while let Some(x) = q.pop() {}", "while  let"));
+        assert!(!uses("whilelet", "while let"));
+    }
+
+    #[test]
+    fn patterns_match_whole_words_only() {
+        assert!(!uses("fn rematch() {}", "match"));
+        assert!(!uses("assert!(matches!(x, Some(_)));", "match"));
+        assert!(!uses("struct MyHashSetLike;", "HashSet"));
+        assert!(!uses("let x = HashSet_1;", "HashSet"));
+        assert!(uses("match x { _ => () }", "match"));
+        assert!(uses("let y = match(x) { _ => () };", "match"));
+        assert!(uses("let s: HashSet<String>;", "HashSet"));
+        assert!(uses("fn rematch() {} match x {}", "match"));
+    }
+
+    #[test]
+    fn patterns_ending_in_punctuation_need_no_boundary_there() {
+        assert!(uses("let s = HashSet::new();", "HashSet::"));
+        assert!(uses("x.ok_or(e)?", ".ok_or("));
+    }
+
+    #[test]
+    fn unit_check_fails_when_there_are_no_tests() {
+        let (status, output) = unit_verdict(true, true, &[], "");
+        assert_eq!(status, Outcome::Failed);
+        assert_eq!(
+            output,
+            "No unit tests found. Add a #[cfg(test)] mod tests with at least one #[test] to src/lib.rs."
+        );
+    }
+
+    #[test]
+    fn unit_check_fails_when_every_test_is_ignored() {
+        let ignored = vec![TestResult {
+            name: "tests::slow".into(),
+            status: "ignored",
+            output: None,
+        }];
+        let (status, output) = unit_verdict(true, true, &ignored, "");
+        assert_eq!(status, Outcome::Failed);
+        assert_eq!(
+            output,
+            "No unit tests found. Add a #[cfg(test)] mod tests with at least one #[test] to src/lib.rs."
+        );
+    }
+
+    #[test]
+    fn unit_check_is_a_build_error_when_nothing_ran() {
+        let (status, output) = unit_verdict(false, false, &[], "error[E0308]: mismatched types");
+        assert_eq!(status, Outcome::BuildError);
+        assert!(output.contains("E0308"));
+    }
+
+    #[test]
+    fn unit_check_passes_and_fails_with_the_tests() {
+        let (_, tests) = parse_test_output(SAMPLE);
+        assert_eq!(unit_verdict(false, true, &tests, "").0, Outcome::Failed);
+        let passed = vec![TestResult {
+            name: "tests::adds".into(),
+            status: "passed",
+            output: None,
+        }];
+        assert_eq!(unit_verdict(true, true, &passed, "").0, Outcome::Passed);
+    }
 
     #[test]
     fn parses_libtest_output() {

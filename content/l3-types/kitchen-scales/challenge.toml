@@ -1,0 +1,29 @@
+id = "l3-kitchen-scales"
+title = "Kitchen scales"
+level = 3
+order = 20
+kind = "refactor"
+summary = "Give grams and millilitres types of their own, so the compiler catches the mix-ups in a recipe scaler."
+estimate_minutes = 45
+topics = ["newtype", "tuple-structs", "standard-derives", "default-trait", "structs", "result"]
+prerequisites = ["l3-vending-machine"]
+
+[[stage]]
+id = "core"
+title = "A type for each unit"
+
+[[stage]]
+id = "stretch1"
+title = "What the derives buy"
+
+[[stage]]
+id = "stretch2"
+title = "Sensible defaults"
+checks = [
+  { kind = "test" },
+  { kind = "clippy" },
+]
+
+[[stage]]
+id = "stretch3"
+title = "A number with a rule"

@@ -1,0 +1,30 @@
+id = "l3-signal-box"
+title = "Signal box"
+level = 3
+order = 60
+kind = "fix-bug"
+summary = "A decoder for one-byte railway signal codes crashes on bad input. Make failures values, keep panics for real bugs, and write the test that proves a fix."
+estimate_minutes = 45
+topics = ["panic-vs-result", "enum-casting", "testing-unit-and-integration", "enums", "result", "pattern-matching"]
+prerequisites = ["l3-vending-machine"]
+
+[[stage]]
+id = "core"
+title = "A bad byte is an error"
+
+[[stage]]
+id = "stretch1"
+title = "Say where it went wrong"
+
+[[stage]]
+id = "stretch2"
+title = "Bugs still panic"
+
+[[stage]]
+id = "stretch3"
+title = "Prove the fix"
+checks = [
+  { kind = "test" },
+  { kind = "regression", test = "regression" },
+  { kind = "unit" },
+]

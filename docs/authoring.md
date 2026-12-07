@@ -64,10 +64,14 @@ checks = [
   { kind = "clippy" },                              # cargo clippy --all-targets -- -D warnings must be clean
   { kind = "fmt" },                                 # cargo fmt --check must pass
   { kind = "doctest" },                             # cargo test --doc must pass, with at least one doc test
+  { kind = "unit" },                                # cargo test --lib must pass, with at least one test in the library (src/lib.rs or its modules)
   { kind = "regression", test = "regression" },     # learner writes tests/regression.rs; it must FAIL against the pristine starter src and PASS on their code
   { kind = "answer", file = "ANSWER.txt", expect = "3f2a9c" },   # file content, trimmed, case-insensitive
+  { kind = "source", file = "src/lib.rs", needs = ["HashSet"], message = "Store the guests in a HashSet" },   # the file uses every `needs` and no `forbids`, comments aside
 ]
 ```
+
+A `source` check reads one file in the learner's workspace: every string in `needs` must appear in it and none in `forbids` (give at least one of the two). Comments are removed and runs of whitespace count as one space before matching, and a pattern that starts or ends with a letter, digit or `_` only matches whole words there, so `match` doesn't match `matches!`. The `message` is the check's title in the runner: one short imperative sentence, no full stop. `rusty verify` fails a `source` check that already passes on the starter. Use it only where the exact construct is the stage's teaching point; say the requirement in the brief; stages with several good answers stay unchecked.
 
 ## Markdown files
 
@@ -126,6 +130,6 @@ Only the files that differ from the starter, at the same relative paths. With th
 cargo run -- --content content verify --only l1-parking-meter
 ```
 
-It checks: metadata and files are complete (four stages, three hints each, a walkthrough each); the starter's core stage does not pass, and fails in the way the kind says (a `fix-compile` starter must not compile, a `write` starter must); with the solution overlaid every stage's checks pass, including `regression` and `clippy` checks; the solution is clippy- and rustfmt-clean. A challenge isn't done until this prints `ok`.
+It checks: metadata and files are complete (four stages, three hints each, a walkthrough each); the starter's core stage does not pass, and fails in the way the kind says (a `fix-compile` starter must not compile, a `write` starter must); every `source` check fails on the starter; with the solution overlaid every stage's checks pass, including `regression` and `clippy` checks; the solution is clippy- and rustfmt-clean. A challenge isn't done until this prints `ok`.
 
 `scripts/verify-challenge.sh <dir>` is a quicker shell-only version of the cargo checks, for use before the engine is built.

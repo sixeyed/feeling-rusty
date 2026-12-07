@@ -1,0 +1,30 @@
+id = "l3-print-room"
+title = "Print room"
+level = 3
+order = 50
+kind = "write"
+summary = "Queue print jobs with VecDeque, run the queue dry with while let, then let urgent jobs jump ahead with a BinaryHeap and a derived Ord."
+estimate_minutes = 45
+topics = ["vecdeque", "binaryheap", "if-let-while-let", "standard-derives", "structs", "enums"]
+prerequisites = ["l3-vending-machine", "l3-kitchen-scales", "l3-door-list"]
+
+[[stage]]
+id = "core"
+title = "First in, first out"
+
+[[stage]]
+id = "stretch1"
+title = "Run until the paper runs out"
+checks = [
+  { kind = "test" },
+  { kind = "clippy" },
+  { kind = "source", file = "src/lib.rs", needs = ["while let"], message = "Run the queue with while let" },
+]
+
+[[stage]]
+id = "stretch2"
+title = "Urgent jobs jump the queue"
+
+[[stage]]
+id = "stretch3"
+title = "First come, first served"
