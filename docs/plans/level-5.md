@@ -1,6 +1,6 @@
 # Plan: finish Level 5, "Lifetimes and smart pointers"
 
-Status: proposed.
+Status: approved 2026-12-07.
 
 ## Goal
 
