@@ -1,6 +1,6 @@
 # Plan: finish Level 5, "Lifetimes and smart pointers"
 
-Status: approved 2026-12-07.
+Status: built.
 
 ## Goal
 
@@ -79,17 +79,21 @@ This is the first level below 7 with an `extend` challenge: a small multi-module
 - Reviewed after the seven are written, for repetition: what its briefs can stop explaining, whether any stage should be harder, and whether its hints meet the standard.
 - `order = 80`, prerequisites and topics updated.
 
-## Source checks
+## Checks beyond tests
 
-Only where one construct is the stage's teaching point and tests can't pin it, each stated in the brief. Expected:
+Only where one construct is the stage's teaching point and tests can't pin it, each stated in the brief. As built:
 
-| Challenge | Stage | Rule |
-|---|---|---|
-| Timetable | stretch3 | needs `Cow` |
-| Ticket barrier | core | needs `mem::` |
-| Ticket barrier | stretch3 | needs `PhantomData` |
+| Challenge | Stage | Check | Rule | Message |
+|---|---|---|---|---|
+| Timetable | core | source | needs `struct Timetable<'` | Declare Timetable with a lifetime parameter |
+| Timetable | stretch3 | source | needs `Cow` | Return a Cow, and borrow when nothing changes |
+| Settings loader | core | source | forbids `enum` in `src/lib.rs` | Replace the error enum with Box<dyn Error> |
+| Band practice | stretch3 | source | needs `Cell<u32>` | Make looks a Cell<u32> |
+| Ticket barrier | core | source | needs `mem::` | Move the value out with std::mem |
+| Ticket barrier | stretch2 | doctest | a `compile_fail` doc test must exist and pass | (none) |
+| Ticket barrier | stretch3 | source | needs `PhantomData` | Mark the state with PhantomData |
 
-Most stages in this level are pinned by types in the tests' signatures, so few are needed. Any added during the build are listed under "As built".
+Pocket calculator has none. Phrase book, Spam filter and Highlighter have none either. Most stages in this level are pinned by types in the tests' signatures.
 
 ## Authoring guide first
 
@@ -115,3 +119,17 @@ Level 4's most common review finding was a third hint that gave the answer. Befo
 - **Six new challenges, with `Box` and trait objects in one.** Rejected: recursive types, unsized types, `Deref`, trait objects and dyn compatibility are five ideas, and each needs a stage.
 - **Split Highlighter into the introductions.** Rejected for the same reason as Playlist: the level would lose the one challenge where borrowing, `Cow` and shared state meet.
 - **Lifetimes last.** Rejected: structs that borrow, `Cow` and trait objects all carry lifetimes in their types, so the learner needs to read them first.
+
+## As built
+
+Where the challenges differ from the stage lists above.
+
+- Phrase book's core is the case where the answer always comes from one input. Stretch1 is the case where it can come from either.
+- Timetable's core has the learner declare a struct with a lifetime, checked by name.
+- Spam filter's enum is called `BuiltIn` from the start, and stays for the built-in rules.
+- Pocket calculator pins "moved, not copied" with an address test, not a source check.
+- Settings loader's core forbids the enum in `lib.rs`. The public enum of stretch3 lives in `stretch3.rs`.
+- Band practice checks for `Cell<u32>` by name, since a `RefCell<u32>` passes the tests.
+- Ticket barrier's last stage is `PhantomData` with state markers that can't be constructed. Sealing the states with a trait was dropped to keep the challenge within 50 minutes. Its typestate stage has a `compile_fail` doc test.
+- Highlighter's core gained `find_first`, a function with two lifetimes that matter separately.
+- The authoring guide was updated first. One Level 4 hint (Paint mixer's) and one Spam filter sentence were corrected on this branch.

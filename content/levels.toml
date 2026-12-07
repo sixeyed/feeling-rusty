@@ -24,8 +24,9 @@ description = "Shared behaviour across types, and the iterator chains that idiom
 
 [[level]]
 level = 5
+ready = true
 title = "Lifetimes and smart pointers"
-description = "Borrowing that outlives a function call, and the pointer types for when one owner isn't enough."
+description = "Borrowing that outlives a function call, and the pointer types for when one owner isn't enough. Lifetimes and structs that borrow, Cow, Box and unsized types, Deref, trait objects and boxed errors, Rc, RefCell and Cell, Drop, and states the compiler can tell apart."
 
 [[level]]
 level = 6

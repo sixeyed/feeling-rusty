@@ -1014,7 +1014,6 @@ links = [
   { title = "Shareable mutable containers (std docs)", url = "https://doc.rust-lang.org/std/cell/index.html" },
 ]
 
-# not yet covered
 [[topic]]
 id = "returning-closures"
 level = 5
@@ -1093,7 +1092,7 @@ level = 5
 title = "mem::swap, replace and take"
 links = [
   { title = "mem::take (std docs)", url = "https://doc.rust-lang.org/std/mem/fn.take.html" },
-  { title = "mem::replace (std docs)", url = "https://doc.rust-lang.org/std/mem/fn.replace.html" },
+  { title = "mem::swap (std docs)", url = "https://doc.rust-lang.org/std/mem/fn.swap.html" },
 ]
 
 [[topic]]
