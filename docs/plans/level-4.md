@@ -1,6 +1,6 @@
 # Plan: finish Level 4, "Traits, iterators and closures"
 
-Status: proposed.
+Status: approved 2026-12-07.
 
 ## Goal
 
@@ -85,7 +85,7 @@ Used only where one construct is the stage's teaching point, and stated in the b
 ## Other work
 
 - A `title` and two `links` for all 25 Level 4 topics.
-- `ready = true` for Level 4, and the README status (25 challenges across Levels 1 to 4).
+- `ready = true` for Level 4, and the README status (26 challenges across Levels 1 to 4).
 
 ## Carried over from Level 3
 
