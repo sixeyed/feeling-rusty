@@ -145,8 +145,11 @@ A test that passes or fails by timing is a defect, however rarely, because a lea
 fn within_2s<T: Send + 'static>(what: &str, f: impl FnOnce() -> T + Send + 'static) -> T {
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || tx.send(f()).ok());
-    rx.recv_timeout(std::time::Duration::from_secs(2))
-        .unwrap_or_else(|_| panic!("timed out waiting for {what}"))
+    use std::sync::mpsc::RecvTimeoutError::{Disconnected, Timeout};
+    rx.recv_timeout(std::time::Duration::from_secs(2)).unwrap_or_else(|e| match e {
+        Timeout => panic!("timed out waiting for {what}"),
+        Disconnected => panic!("the thread waiting for {what} panicked"),
+    })
 }
 ```
 

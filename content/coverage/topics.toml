@@ -1147,7 +1147,7 @@ id = "join-handle"
 level = 6
 title = "Join handles"
 links = [
-  { title = "Waiting for all threads to finish using join handles (The Rust Book)", url = "https://doc.rust-lang.org/book/ch16-01-threads.html#waiting-for-all-threads-to-finish-using-join-handles" },
+  { title = "Waiting for all threads to finish (The Rust Book)", url = "https://doc.rust-lang.org/book/ch16-01-threads.html#waiting-for-all-threads-to-finish" },
   { title = "JoinHandle (std docs)", url = "https://doc.rust-lang.org/std/thread/struct.JoinHandle.html" },
 ]
 
@@ -1165,9 +1165,8 @@ id = "arc-mutex"
 level = 6
 title = "Arc and Mutex"
 links = [
-  { title = "Sharing a Mutex<T> between multiple threads (The Rust Book)", url = "https://doc.rust-lang.org/book/ch16-03-shared-state.html#sharing-a-mutext-between-multiple-threads" },
+  { title = "Shared access to Mutex<T> (The Rust Book)", url = "https://doc.rust-lang.org/book/ch16-03-shared-state.html#shared-access-to-mutext" },
   { title = "Multiple ownership with multiple threads (The Rust Book)", url = "https://doc.rust-lang.org/book/ch16-03-shared-state.html#multiple-ownership-with-multiple-threads" },
-  { title = "Mutex (std docs)", url = "https://doc.rust-lang.org/std/sync/struct.Mutex.html" },
 ]
 
 [[topic]]
@@ -1175,7 +1174,7 @@ id = "mpsc-channels"
 level = 6
 title = "Message passing with channels"
 links = [
-  { title = "Using message passing to transfer data between threads (The Rust Book)", url = "https://doc.rust-lang.org/book/ch16-02-message-passing.html#using-message-passing-to-transfer-data-between-threads" },
+  { title = "Transfer data between threads with message passing (The Rust Book)", url = "https://doc.rust-lang.org/book/ch16-02-message-passing.html#transfer-data-between-threads-with-message-passing" },
   { title = "std::sync::mpsc (std docs)", url = "https://doc.rust-lang.org/std/sync/mpsc/index.html" },
 ]
 
@@ -1239,7 +1238,7 @@ id = "deadlocks"
 level = 6
 title = "Deadlocks"
 links = [
-  { title = "Similarities between RefCell<T>/Rc<T> and Mutex<T>/Arc<T> (The Rust Book)", url = "https://doc.rust-lang.org/book/ch16-03-shared-state.html#similarities-between-refcelltrct-and-mutextarct" },
+  { title = "Comparing RefCell<T>/Rc<T> and Mutex<T>/Arc<T> (The Rust Book)", url = "https://doc.rust-lang.org/book/ch16-03-shared-state.html#comparing-refcelltrct-and-mutextarct" },
   { title = "Mutex::lock (std docs)", url = "https://doc.rust-lang.org/std/sync/struct.Mutex.html#method.lock" },
 ]
 
