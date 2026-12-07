@@ -1,0 +1,25 @@
+id = "l3-door-list"
+title = "Door list"
+level = 3
+order = 40
+kind = "fix-bug"
+summary = "An event's door list lets the same guest in twice and shuffles its report on every run. The fix is the right collection."
+estimate_minutes = 45
+topics = ["hashset", "btreemap", "if-let-while-let", "hashmap", "option"]
+prerequisites = ["l3-vending-machine"]
+
+[[stage]]
+id = "core"
+title = "Nobody gets in twice"
+
+[[stage]]
+id = "stretch1"
+title = "The same report every time"
+
+[[stage]]
+id = "stretch2"
+title = "No-shows and gatecrashers"
+
+[[stage]]
+id = "stretch3"
+title = "Lookups that do nothing"
