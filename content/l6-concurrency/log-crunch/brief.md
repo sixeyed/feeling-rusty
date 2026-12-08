@@ -22,8 +22,8 @@ That's Pizza ovens' `bake_all`. A thread per chunk is fine for three chunks and 
 pub fn crunch_pool(chunks: Vec<Vec<String>>, workers: usize, started: fn()) -> Vec<ChunkReport>
 ```
 
-- It starts `workers` threads, or one per chunk if there are fewer chunks than that. `0` workers counts as `1`; no chunks means no threads.
-- Every worker calls `started()` once, on its own thread, before it takes a chunk: a signal for the tests, like Pizza ovens' `ready`. Outside them it's `|| {}`.
+- It starts at most `workers` threads; `0` workers counts as `1`. No chunks gives an empty `Vec`.
+- Every worker calls `started()` once, on its own thread, after it has taken its first chunk and before it crunches it; a worker that finds no chunk left never calls it. It's a signal for the tests, like Pizza ovens' `ready`. Outside them it's `|| {}`.
 - The workers run at the same time, and between them they crunch every chunk exactly once. Which worker gets which chunk is up to you.
 - The reports come back in chunk order, each with the id of the worker that crunched that chunk, so several reports share a thread.
 
@@ -33,7 +33,7 @@ reports.len()                 // 6, in chunk order
 // at most two different `thread` ids among them
 ```
 
-The pool's tests run it on a thread of their own and wait up to two seconds, failing with "still waiting after 2 seconds for a pool of two workers crunching six chunks: is a worker waiting for a chunk that will never come?", or "the thread running ... panicked before answering". In one, `started` waits at a `Barrier` until three workers have called it: "... for three workers that each wait until all three have started: are all three workers running at the same time?" The others say what was wrong, such as "two workers should mean two threads at most, not 6".
+The pool's tests run it on a thread of their own and wait up to two seconds, failing with "still waiting after 2 seconds for a pool of two workers crunching six chunks: is a worker waiting for a chunk that will never come?", or "the thread running ... panicked before answering". In the other, `started` waits at a `Barrier` until three workers have called it, each holding its first chunk: "... for three workers that each wait until all three have started: are all three workers running at the same time, or is one holding on to something the others need while it crunches?" Each also says what was wrong if it gets an answer, such as "two workers should mean two threads at most, not 6".
 
 A `thread::spawn` closure that borrows the pool's own variables gets Pizza ovens' E0373, or E0597 inside a `map`; a `move` closure in a `map` that takes a value every worker needs gets Harbour's E0507. One error is new: **E0499** "cannot borrow `reports` as mutable more than once at a time", with "`reports` was mutably borrowed here in the previous iteration of the loop", if several scoped threads write into one `Vec`.
 

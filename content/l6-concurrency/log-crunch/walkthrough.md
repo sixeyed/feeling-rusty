@@ -33,13 +33,15 @@ pub fn crunch_pool(chunks: Vec<Vec<String>>, workers: usize, started: fn()) -> V
         let handles: Vec<_> = (0..workers)
             .map(|_| {
                 scope.spawn(|| {
-                    started();
                     let mut crunched = Vec::new();
                     loop {
                         let index = next.fetch_add(1, Ordering::SeqCst);
                         let Some(chunk) = chunks.get(index) else {
                             break;
                         };
+                        if crunched.is_empty() {
+                            started(); // holding its first chunk
+                        }
                         let report = ChunkReport {
                             stats: crunch_chunk(chunk),
                             thread: thread::current().id(),
@@ -66,9 +68,9 @@ pub fn crunch_pool(chunks: Vec<Vec<String>>, workers: usize, started: fn()) -> V
 
 The pool puts three earlier lessons together. The workers borrow `chunks` and `next` inside `thread::scope`, Call centre's way, so nothing is cloned or wrapped in an `Arc`. `fetch_add` is the queue: Toll booth's one operation that hands every caller a different number, so no two workers ever get the same index, and a worker that gets an index past the end stops. And the results go into nothing shared: each worker keeps its own `(index, report)` pairs and hands them back through its join handle, as Call centre's operators handed back their tallies, and only the caller writes into `reports`. Several scoped threads writing into one `Vec` is what E0499 refuses.
 
-A `Mutex<VecDeque<(usize, Vec<String>)>>` works as the queue too, as long as the guard goes before the crunching. `while let Some(job) = queue.lock().unwrap().pop_front()` doesn't do that: a temporary in a `while let` condition lives until the end of the loop body, so each worker holds the lock while it crunches and the pool runs one chunk at a time. `let job = queue.lock().unwrap().pop_front();` on a line of its own drops the guard at the semicolon. A channel of chunks with the `Receiver` in an `Arc<Mutex<_>>` works too, if the sending end is dropped once the last chunk is sent (Harbour's lesson), or the workers wait for ever.
+A `Mutex<VecDeque<(usize, Vec<String>)>>` works as the queue too, as long as the guard goes before the crunching. `while let Some(job) = queue.lock().unwrap().pop_front()` doesn't do that: a temporary in a `while let` condition lives until the end of the loop body, so each worker holds the lock while it crunches and the pool runs one chunk at a time. That's why `started` comes after the first take: the test's workers wait at a barrier holding their first chunk, and a worker that still holds the queue's guard there keeps the other two from ever reaching it. `let job = queue.lock().unwrap().pop_front();` on a line of its own drops the guard at the semicolon. A channel of chunks with the `Receiver` in an `Arc<Mutex<_>>` works too, if the sending end is dropped once the last chunk is sent (Harbour's lesson), or the workers wait for ever.
 
-Two versions can pass the tests and aren't right. `load` then `fetch_add` is two steps, and two workers can take the same chunk and skip the next one; the tests catch that only when the timing lands. Splitting the chunks into fixed groups, one per worker, is a real pool, but a worker given the slow chunks finishes last while the others stand idle; a shared queue keeps them all busy.
+`load` then `fetch_add` can pass the tests and isn't right: it's two steps, and two workers can take the same chunk and skip the next one; the tests catch that only when the timing lands. Splitting the chunks into fixed groups, one per worker, passes too and is a real pool, but a worker given the slow chunks finishes last while the others stand idle; a shared queue keeps them all busy.
 
 <!-- stage: stretch1 -->
 The API settles the tool, an `Arc<Mutex<_>>` the caller shares, and the dashboard rule settles how it's used:
@@ -103,6 +105,8 @@ This is two earlier lessons in one closure. Call centre's: count where nobody el
 Locking once per line, `*tally.lock().unwrap().entry(status).or_default() += 1`, is the first version most people write, and it passes every test: the totals come out the same. But between one line's guard and the next, the dashboard can lock the map and see a chunk half counted. And the workers queue for one lock thousands of times, so they mostly wait for each other. Counting privately and merging once fixes both: the rule, and the queueing. Keep critical sections short; do the work outside, and take the lock to publish.
 
 The clone is made on the line before the `move` closure and shadows the name, so the closure takes the clone. Joining every handle is what the `strong_count` test checks: each worker's clone is dropped when its closure ends, and the join is how the caller knows that has happened.
+
+Taking the tally's lock in `tally_statuses` itself and holding it while you join deadlocks whenever a worker is still running, which is nearly always; the tests time out on it, though not by a rule they can force.
 
 Unwrapping the lock is right here, by Box office's rule: a worker that panicked part-way through adding its counts could have left the tally with half a chunk in it.
 
@@ -149,6 +153,8 @@ In `stream_errors`, Harbour's `drop(tx)` isn't needed: the original `tx` is a lo
 The pager needs a memory of the paths paged so far, and the question is who owns it. Here one thread does: it reads every hit from `stream_errors`, and passes on only those whose path `insert` hasn't seen. Nothing is shared, so nothing is locked, and the workers don't wait for each other at all. When the workers finish, the inner channel closes, the forwarding loop ends, its `tx` is dropped, and the caller's channel closes behind the last page.
 
 The other good answer shares a `Mutex<HashSet<String>>` between the workers, and each worker sends a hit only if `insert` under the lock returns `true`. What doesn't work is Box office's mistake: `contains` under one guard and `insert` under another lets two workers both see a path as new, and both page it. The test with eight chunks failing on one path catches that only when the timing lands; the rule holds on every run.
+
+Joining the workers before returning `rx` passes too, since the channel has no limit, but nothing reaches the engineer until the whole log is searched.
 
 Hits from one chunk stay in line order through both channels, because one thread sends them and one thread forwards them, so the first page for a path within a chunk is its first error there. Between chunks there's no order to keep, which is why the tests sort.
 

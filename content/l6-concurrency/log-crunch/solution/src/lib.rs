@@ -134,8 +134,8 @@ pub fn total(reports: &[ChunkReport]) -> Stats {
 /// Crunches the chunks on a pool of at most `workers` threads (`0` counts as
 /// `1`, and there are never more workers than chunks).
 ///
-/// Each worker calls `started` once, on its own thread, before it takes a
-/// chunk. The reports come back in chunk order, each with the id of the
+/// Each worker calls `started` once, on its own thread, after it has taken
+/// its first chunk and before it crunches it. The reports come back in chunk order, each with the id of the
 /// worker that crunched it.
 pub fn crunch_pool(chunks: Vec<Vec<String>>, workers: usize, started: fn()) -> Vec<ChunkReport> {
     let workers = workers.max(1).min(chunks.len());
@@ -147,7 +147,6 @@ pub fn crunch_pool(chunks: Vec<Vec<String>>, workers: usize, started: fn()) -> V
         let handles: Vec<_> = (0..workers)
             .map(|_| {
                 scope.spawn(|| {
-                    started();
                     let mut crunched = Vec::new();
                     loop {
                         // Taking a chunk is one operation, so no two workers
@@ -156,6 +155,10 @@ pub fn crunch_pool(chunks: Vec<Vec<String>>, workers: usize, started: fn()) -> V
                         let Some(chunk) = chunks.get(index) else {
                             break;
                         };
+                        if crunched.is_empty() {
+                            // This worker's first chunk: it is running.
+                            started();
+                        }
                         let report = ChunkReport {
                             stats: crunch_chunk(chunk),
                             thread: thread::current().id(),

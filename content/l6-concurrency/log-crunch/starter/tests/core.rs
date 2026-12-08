@@ -7,30 +7,21 @@ use std::sync::{Barrier, Mutex};
 use std::thread::{self, ThreadId};
 
 #[test]
-fn returns_one_report_per_chunk() {
-    let reports = crunch_chunks(sample_chunks());
-    assert_eq!(reports.len(), 3);
-}
-
-#[test]
 fn reports_are_in_chunk_order() {
     let chunks = sample_chunks();
     let expected: Vec<Stats> = chunks.iter().map(|chunk| crunch_chunk(chunk)).collect();
-    let actual: Vec<Stats> = crunch_chunks(chunks).iter().map(|r| r.stats).collect();
+    let reports = crunch_chunks(chunks);
+    assert_eq!(reports.len(), 3);
+    let actual: Vec<Stats> = reports.iter().map(|r| r.stats).collect();
     assert_eq!(actual, expected);
 }
 
 #[test]
-fn every_chunk_runs_on_its_own_thread() {
+fn every_chunk_runs_on_a_thread_of_its_own_never_the_callers() {
+    let me = thread::current().id();
     let reports = crunch_chunks(sample_chunks());
     let distinct: HashSet<_> = reports.iter().map(|r| r.thread).collect();
     assert_eq!(distinct.len(), 3, "each chunk should get its own thread");
-}
-
-#[test]
-fn no_chunk_runs_on_the_calling_thread() {
-    let me = thread::current().id();
-    let reports = crunch_chunks(sample_chunks());
     assert!(reports.iter().all(|r| r.thread != me));
 }
 
@@ -110,9 +101,9 @@ fn a_pool_crunches_every_chunk_in_order_on_at_most_its_workers() {
     assert!(reports.is_empty());
 }
 
-/// The starting signal for the next test: each of its three workers records
-/// its thread's id and then waits at the barrier, which lets them all through
-/// only once all three are waiting there.
+/// The starting signal for the next test: each of its three workers, holding
+/// its first chunk, records its thread's id and then waits at the barrier,
+/// which lets them all through only once all three are waiting there.
 static STARTED: Mutex<Vec<ThreadId>> = Mutex::new(Vec::new());
 static ALL_THREE_STARTED: Barrier = Barrier::new(3);
 
@@ -126,7 +117,7 @@ fn a_pool_s_workers_all_run_at_once() {
     let chunks = six_chunks();
     let (caller, reports) = within_two_seconds(
         "three workers that each wait until all three have started",
-        "are all three workers running at the same time?",
+        "are all three workers running at the same time, or is one holding on to something the others need while it crunches?",
         move || {
             let caller = thread::current().id();
             (caller, crunch_pool(chunks, 3, wait_for_all_three_workers))

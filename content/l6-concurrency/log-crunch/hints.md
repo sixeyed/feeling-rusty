@@ -7,7 +7,7 @@
 
 ---
 
-The hard part is the worker's loop in `crunch_pool`. Taking a chunk has to be one step that no two workers can share, and only the taking happens under it, never the crunching. Each worker hands back what it made, each report with its chunk's index, through its join handle, and after joining, the caller is the one place that puts the reports in order. `crunch_chunks` starts every thread before it joins any, and `total` folds the reports with `merge`.
+The hard part is the worker's loop in `crunch_pool`. Whatever hands out the chunks, taking one has to be a single step no two workers can share, with the crunching outside it. Then decide how each report gets back to the caller still knowing which chunk it was. `crunch_chunks` starts every thread before it joins any, and `total` is one fold.
 
 <!-- stage: stretch1 -->
 The dashboard rule is about what's in the map between one guard and the next. If every line takes the lock, what can the dashboard see in between?
@@ -18,7 +18,7 @@ Call centre's operators each kept a tally of their own and handed it in at the e
 
 ---
 
-Inside each worker's closure, the counting goes into a map that worker owns, and the shared tally's lock is taken once, after the chunk is counted, to add it all in. In `tally_statuses` itself, keep the handles and join every one before returning.
+The place is the worker's closure in `tally_statuses`: a chunk's counts should reach the shared map under a single guard, so the counting has to happen somewhere only that worker can see. `tally_statuses` itself mustn't return while any worker could still hold its clone.
 
 <!-- stage: stretch2 -->
 For `stream_errors`, count the `Sender`s: who holds each one, and when does it go? For `page_errors`, something has to remember which paths have been paged. Who should own that memory?
@@ -29,7 +29,7 @@ For `stream_errors`, count the `Sender`s: who holds each one, and when does it g
 
 ---
 
-In `stream_errors`, each worker's clone is made before its `move` closure, and the original goes when the function returns the receiver. In `page_errors`, decide where the set lives first. If one thread owns it, that thread can read everything `stream_errors` sends and pass on only the new paths, on a channel of its own. Either way, the look and the record are one `insert`, not a `contains` and an `insert` with a gap between them.
+In `stream_errors`, each worker's clone is made before its `move` closure, and the original goes when the function returns the receiver. In `page_errors`, the decision sits in one place: the loop of whichever thread hands a hit on, the forwarding thread or the worker about to send. There, looking at the set and recording the path are one step, not a look and then a record with a gap between them.
 
 <!-- stage: stretch3 -->
 Why does `thread::spawn` refuse a closure that borrows `lines`, and what would have to be true about the threads for the borrow to be safe? And which of the level's locks lets readers in together?
