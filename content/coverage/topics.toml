@@ -1196,7 +1196,6 @@ links = [
   { title = "RwLock::read (std docs)", url = "https://doc.rust-lang.org/std/sync/struct.RwLock.html#method.read" },
 ]
 
-# not yet covered
 [[topic]]
 id = "arc"
 level = 6

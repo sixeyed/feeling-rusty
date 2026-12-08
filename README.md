@@ -10,7 +10,7 @@ A challenge is one core exercise plus three stretches, 30–50 minutes in all. N
 
 ## Status
 
-Levels 1 to 5 are complete: 34 challenges covering every topic planned for them. Levels 6 to 9 have one challenge each so far and are greyed out until they're finished. Tested on macOS; Linux and Windows haven't been tried yet.
+Levels 1 to 6 are complete: 41 challenges covering every topic planned for them. Levels 7 to 9 have one challenge each so far and are greyed out until they're finished. Tested on macOS; Linux and Windows haven't been tried yet.
 
 ## Inspiration
 

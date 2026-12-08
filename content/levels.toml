@@ -30,8 +30,9 @@ description = "Borrowing that outlives a function call, and the pointer types fo
 
 [[level]]
 level = 6
+ready = true
 title = "Concurrency"
-description = "Threads, shared state and channels, with the compiler checking your work."
+description = "Threads, shared state and channels, with the compiler checking your work. Spawning and joining, Send and Sync, Arc, Mutex and RwLock, channels, deadlocks, Condvar and Barrier, atomics, OnceLock and LazyLock, and thread-locals."
 
 [[level]]
 level = 7

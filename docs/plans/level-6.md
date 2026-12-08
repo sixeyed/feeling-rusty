@@ -22,13 +22,13 @@ It keeps the shape of Levels 2 to 5: one core plus three stretches, 30 to 50 min
 
 | Order | Id | Kind | Topics | Idea |
 |---|---|---|---|---|
-| 10 | `l6-pizza-ovens` | write | threads, join handles, `move` closures | A pizzeria bakes orders on several ovens at once: start a thread per oven, hand each its orders, and collect what comes out. |
-| 20 | `l6-call-centre` | fix-compile | `Send` and `Sync`, `Arc`, scoped threads | A call centre's code shares its price list between operators with `Rc`, and the compiler refuses to send it to another thread. |
-| 30 | `l6-box-office` | fix-bug | `Arc<Mutex<_>>`, `RwLock` | A box office sells the same seat twice, because the check and the sale are two separate locks. |
-| 40 | `l6-harbour` | write | channels | Ships arrive, cranes unload: producers and consumers joined by a channel, which closes when the last sender has gone. |
-| 50 | `l6-canal-lock` | fix-bug | deadlocks, `Condvar` and `Barrier` | Two boats each hold one gate and wait for the other. Then: waiting for a signal without spinning. |
+| 10 | `l6-pizza-ovens` | write | threads, join handles, `move` closures, closures | A pizzeria bakes orders on several ovens at once: start a thread per oven, hand each its orders, and collect what comes out. |
+| 20 | `l6-call-centre` | fix-compile | `Send` and `Sync`, `Arc`, scoped threads, `Rc` | A call centre's code shares its price list between operators with `Rc`, and the compiler refuses to send it to another thread. |
+| 30 | `l6-box-office` | fix-bug | `Arc<Mutex<_>>`, `RwLock`, `Arc` | A box office sells the same seat twice, because the check and the sale are two separate locks. |
+| 40 | `l6-harbour` | write | channels, threads, `move` closures | Ships arrive, cranes unload: producers and consumers joined by a channel, which closes when the last sender has gone. |
+| 50 | `l6-canal-lock` | fix-bug | deadlocks, `Condvar` and `Barrier`, `Arc<Mutex<_>>` | Two boats each hold one gate and wait for the other. Then: a guard held across a call, waiting for a signal without spinning, and starting a convoy together. |
 | 60 | `l6-toll-booth` | refactor | atomics, `OnceLock` and `LazyLock`, thread-locals | A toll booth counts cars behind a `Mutex` and rebuilds its price table on every call. Use the lighter tools. |
-| 70 | `l6-log-crunch` | write | (exists) | The capstone: threads, shared state, channels and scoped borrows in one program. |
+| 70 | `l6-log-crunch` | write | threads, join handles, `move` closures, `Arc<Mutex<_>>`, channels, scoped threads, `RwLock` | The capstone: threads, shared state, channels and scoped borrows in one program. |
 
 Prerequisites chain in order: each challenge lists the one before it, and Pizza ovens lists `l5-highlighter`.
 
@@ -85,15 +85,17 @@ Concurrency bugs depend on timing, and a challenge's tests have to fail on the s
 
 ## Checks beyond tests
 
-Only where one construct is the stage's teaching point and tests can't pin it, each stated in the brief. Expected:
+Only where one construct is the stage's teaching point and tests can't pin it, each stated in the brief. As built:
 
-| Challenge | Stage | Rule |
-|---|---|---|
-| Toll booth | core | forbids `Mutex` in the stage's file |
-| Toll booth | stretch3 | needs `thread_local!` |
-| Call centre | stretch3 | needs `thread::scope` |
+| Challenge | Stage | Check | Rule | Message |
+|---|---|---|---|---|
+| Call centre | stretch2 | source | forbids `RefCell`, `Mutex`, `RwLock` in `src/stretch2.rs` | Give each operator a tally of their own |
+| Call centre | stretch3 | source | needs `thread::scope` | Borrow with thread::scope |
+| Canal lock | stretch2 | source | needs `notify_all` in `src/stretch2.rs` | Wake every waiting boat with notify_all |
+| Toll booth | core | source | forbids `Mutex` and `RwLock` in `src/lib.rs` | Count with an atomic, not a lock |
+| Toll booth | stretch3 | source | needs `thread_local!` in `src/stretch3.rs` | Give each thread its own with thread_local! |
 
-Any added or dropped during the build are listed under "As built".
+Pizza ovens, Box office, Harbour and Log crunch have none. The design expected three; the table now has five, and the two additions are explained under "As built".
 
 ## Other work
 
@@ -111,3 +113,21 @@ Any added or dropped during the build are listed under "As built".
 - **Deadlocks inside Box office.** Rejected: the lost-sale bug and the two-lock deadlock are different lessons, and `Condvar` needs a home.
 - **A separate challenge for `Send` and `Sync`.** Rejected: on their own they are definitions. Met through the `Rc` error and the `RefCell` error, they explain something the learner has just hit.
 - **Keep `rayon` in Level 6.** Rejected: it would be the only external crate below Level 7.
+
+## As built
+
+Where the challenges differ from the design above.
+
+- **Canal lock:** the stages run core (two mutexes taken in opposite orders), stretch1 (a guard held across a call that needs the same mutex), stretch2 (`Condvar`, including the missed wake-up) and stretch3 (`Barrier`). The design had `Barrier`, then `Condvar`, then the missed wake-up. The same-thread deadlock keeps the promise Box office made, and the missed wake-up is part of the `Condvar` stage.
+- **Source checks:** five, not three. Call centre's stretch2 forbids `RefCell`, `Mutex` and `RwLock` in `src/stretch2.rs`, because an `Arc<RwLock<_>>` passes every test and rustc's note suggests it. Canal lock's stretch2 needs `notify_all`, as a backstop, since waking only one of several waiting boats is the mistake the stage is about. Toll booth's core forbids `RwLock` as well as `Mutex`, with the message "Count with an atomic, not a lock", because an `RwLock<u64>` skips the same lesson. The other two are as designed.
+- **Log crunch** is the capstone and had little to cut. Its core gained `crunch_pool` and its stretch2 gained `page_errors`, because the old stages only repeated Pizza ovens and Harbour. Every test in it now runs under a two-second timeout.
+- **Forcing interleavings:** the code takes a hook parameter and calls it at the moment that matters (`ready`, `between`, `started`, `alongside`). The test's hook waits at a `Barrier` or probes with `try_lock`, so the interleaving happens every run and nothing sleeps. Timeout helpers tell a timeout from a panic, so a panic in learner code is not reported as a deadlock.
+- **What the tests can't see.** Each is named in the brief or the walkthrough.
+  - Box office stretch1 passes with a two-lock fix that locks before the hook.
+  - Toll booth's core passes with `fetch_add` followed by `load`.
+  - Call centre's core passes with `Arc` and a deep copy of the list per thread.
+  - Harbour's `work_the_quay` passes if it ignores the channel it is given.
+  - Canal lock's stretch2 passes with `if` for `while`, and its stretch3 passes without a barrier.
+  - Log crunch's stretch1 passes with a lock per line.
+- **Platforms:** everything was run on macOS only before the pull request. CI's challenges job is the first Linux run.
+- **`rayon`** moved to Level 7, as planned.
