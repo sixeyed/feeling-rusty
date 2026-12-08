@@ -1,0 +1,25 @@
+id = "l6-harbour"
+title = "Harbour"
+level = 6
+order = 40
+kind = "write"
+summary = "Ships send their containers down a channel and cranes take them off the other end. Send and receive, unload until the channel closes, give every ship a sender of its own without keeping a spare, and make a fast ship wait at a quay with room for only so many."
+estimate_minutes = 45
+topics = ["mpsc-channels", "threads", "move-closures"]
+prerequisites = ["l6-box-office"]
+
+[[stage]]
+id = "core"
+title = "One ship, one quay"
+
+[[stage]]
+id = "stretch1"
+title = "Until the last ship has gone"
+
+[[stage]]
+id = "stretch2"
+title = "A harbour full of ships"
+
+[[stage]]
+id = "stretch3"
+title = "A quay with room for so many"

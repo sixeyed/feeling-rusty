@@ -1,0 +1,29 @@
+id = "l6-canal-lock"
+title = "Canal lock"
+level = 6
+order = 50
+kind = "fix-bug"
+summary = "Boats going up and down through one chamber stop dead. Take two mutexes in one agreed order, let go of a guard before calling out, wake waiting boats with a Condvar, and start a convoy together with a Barrier."
+estimate_minutes = 50
+topics = ["deadlocks", "condvar-and-barrier", "arc-mutex"]
+prerequisites = ["l6-harbour"]
+
+[[stage]]
+id = "core"
+title = "Two gates, two orders"
+
+[[stage]]
+id = "stretch1"
+title = "Holding on while the sluice runs"
+
+[[stage]]
+id = "stretch2"
+title = "Waiting for the water"
+checks = [
+  { kind = "test" },
+  { kind = "source", file = "src/stretch2.rs", needs = ["notify_all"], message = "Wake every waiting boat with notify_all" },
+]
+
+[[stage]]
+id = "stretch3"
+title = "Setting off together"

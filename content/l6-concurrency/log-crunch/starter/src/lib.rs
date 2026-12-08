@@ -114,3 +114,15 @@ pub fn crunch_chunks(chunks: Vec<Vec<String>>) -> Vec<ChunkReport> {
 pub fn total(reports: &[ChunkReport]) -> Stats {
     todo!("merge the stats of {} reports", reports.len())
 }
+
+/// Crunches the chunks on a pool of at most `workers` threads.
+///
+/// The reports come back in chunk order, each with the id of the worker that
+/// crunched it.
+pub fn crunch_pool(chunks: Vec<Vec<String>>, workers: usize, started: fn()) -> Vec<ChunkReport> {
+    let _ = started;
+    todo!(
+        "share {} chunks out between at most {workers} workers",
+        chunks.len()
+    )
+}

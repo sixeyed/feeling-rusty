@@ -1,0 +1,25 @@
+id = "l6-pizza-ovens"
+title = "Pizza ovens"
+level = 6
+order = 10
+kind = "write"
+summary = "Bake a pizzeria's orders on a thread per oven: spawn, join, move what each thread needs into it, and carry on when one oven fails."
+estimate_minutes = 45
+topics = ["threads", "join-handle", "move-closures", "closures"]
+prerequisites = ["l5-highlighter"]
+
+[[stage]]
+id = "core"
+title = "One oven, one thread"
+
+[[stage]]
+id = "stretch1"
+title = "Give the thread what it needs"
+
+[[stage]]
+id = "stretch2"
+title = "Every oven at once"
+
+[[stage]]
+id = "stretch3"
+title = "When an oven fails"

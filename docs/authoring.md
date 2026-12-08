@@ -130,7 +130,48 @@ It points at the brief for the steps instead of restating them, and gives the pl
 - `tests/<stage id>.rs`: integration tests for that stage only. 3–7 focused tests each, with descriptive names (`rejects_negative_amount`), because the names are shown in the UI. A stage's tests are only copied into the learner's workspace when the stage unlocks, so they may use items that don't exist yet. Tests for one stage must keep passing after later stages are done.
 - Shared test helpers go in `tests/common/mod.rs`.
 - External crates are fine from level 7 up. Levels 1–6 are std only. Network access must never be needed at test time; spin up a local listener inside the test instead.
-- Tests must be deterministic and finish in a few seconds.
+- Tests must be deterministic and finish in a few seconds; for threads, see *Tests that involve threads* below.
+
+### Tests that involve threads
+
+A test that passes or fails by timing is a defect, however rarely, because a learner who sees it once stops trusting every red test. So:
+
+- Tests fail on the starter every run and pass on the solution every run.
+- Never `sleep` to make something happen in order, and never depend on the number of cores; neither is the same on the learner's machine. Where a bug needs a particular interleaving, force it with a `Barrier` both threads wait at, a channel message, or a lock the test holds.
+- Safe Rust has no data races, so a "lost update" bug has to be a logic race: a check and an action under two separate lock acquisitions. Don't build a challenge around a bug that can't happen.
+- Anything that could hang (a deadlock, a channel that never closes, a missed wake-up) runs on its own thread, and the test waits for the result with a timeout of a second or two, failing with a message that says what it was waiting for. The runner's 30-second limit is not a test.
+
+```rust
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::thread;
+use std::time::Duration;
+
+/// Runs `work` on a thread of its own and waits up to two seconds for its
+/// answer, so a test that would wait for ever fails quickly instead.
+pub fn within_two_seconds<T: Send + 'static>(
+    waiting_for: &str,
+    question: &str,
+    work: impl FnOnce() -> T + Send + 'static,
+) -> T {
+    let (sender, receiver) = mpsc::channel();
+    thread::spawn(move || {
+        let _ = sender.send(work());
+    });
+    match receiver.recv_timeout(Duration::from_secs(2)) {
+        Ok(answer) => answer,
+        Err(RecvTimeoutError::Timeout) => {
+            panic!("still waiting after 2 seconds for {waiting_for}: {question}")
+        }
+        Err(RecvTimeoutError::Disconnected) => {
+            panic!("the thread running {waiting_for} panicked before answering")
+        }
+    }
+}
+```
+
+- To reach a moment inside the learner's code, give the function a hook parameter (`between: impl Fn()`, `ready: fn()`), say in the brief where it must be called, and have the test's hook wait at a `Barrier` or probe with `try_lock`. Where the thing to prove is that something does not happen, a bounded wait is the only tool: make it one a correct solution always passes, and say so in the brief.
+- A stage's tests finish in a few seconds and use a handful of threads.
+- Before a challenge is done, run the starter's failing tests 20 times and the solution's tests 50 times; a flaky test shows up in repetition, not in one run.
 
 ### Conventions that come up often
 
