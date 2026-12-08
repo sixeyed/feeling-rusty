@@ -221,6 +221,10 @@
           <li>Run <code>claude</code> in a terminal and sign in.</li>
           <li>Restart <code>rusty</code>.</li>
         </ol>
+        <p>
+          In the container, Claude Code is already installed: run <code>claude setup-token</code> on a machine where you're signed in,
+          and pass the token to the container as <code>CLAUDE_CODE_OAUTH_TOKEN</code>.
+        </p>
         <p class="dim">Everything else works without it: checks, hints and walkthroughs.</p>
       </div>
     {:else if loadingHistory}

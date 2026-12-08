@@ -95,7 +95,8 @@
           <div>
             <strong>The tutor is unavailable.</strong>
             {state.tutor.reason ?? 'Claude Code was not found.'}
-            Everything else works. To enable it, install Claude Code and sign in, then restart <span class="mono">rusty</span>.
+            Everything else works. To enable it, install Claude Code and sign in, then restart <span class="mono">rusty</span>; in the container, pass a token as
+            <span class="mono">CLAUDE_CODE_OAUTH_TOKEN</span>.
           </div>
         </div>
       {/if}
