@@ -148,13 +148,12 @@ async fn main() -> Result<()> {
     }) {
         Cmd::List => {
             for c in &content.challenges {
-                println!(
-                    "L{}  {:<28} {:<12} {}",
-                    c.level,
-                    c.id,
-                    format!("{:?}", c.kind).to_lowercase(),
-                    c.title
-                );
+                // The kind as challenge.toml and the API spell it, e.g. "fix-compile".
+                let kind = serde_json::to_value(c.kind)
+                    .ok()
+                    .and_then(|v| v.as_str().map(str::to_owned))
+                    .unwrap_or_default();
+                println!("L{}  {:<28} {:<12} {}", c.level, c.id, kind, c.title);
             }
             Ok(())
         }
@@ -234,14 +233,17 @@ async fn main() -> Result<()> {
             }
             println!("  workspaces: {}", app.cfg.workspace_root.display());
             println!("  challenges: {}", app.content.challenges.len());
-            println!(
-                "  tutor:      {}",
-                if app.tutor.available {
-                    "ready"
-                } else {
-                    "off (Claude Code not found)"
-                }
-            );
+            if app.tutor.available {
+                println!("  tutor:      ready");
+            } else {
+                println!(
+                    "  tutor:      off. {}",
+                    app.tutor
+                        .detail
+                        .as_deref()
+                        .unwrap_or("Claude Code isn't available.")
+                );
+            }
             println!("Press Ctrl+C to stop.");
             if !no_open {
                 let _ = open::that(&url);
