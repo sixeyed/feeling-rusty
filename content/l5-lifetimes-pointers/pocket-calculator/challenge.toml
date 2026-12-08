@@ -1,0 +1,25 @@
+id = "l5-pocket-calculator"
+title = "Pocket calculator"
+level = 5
+order = 40
+kind = "fix-compile"
+summary = "A calculator's sums are a tree, and a type that contains itself has no size the compiler can work out. Put the pieces in boxes, move values out of them, meet the types that only live behind a pointer, and write a wrapper the compiler sees through."
+estimate_minutes = 45
+topics = ["box", "unsized-types", "deref", "enums"]
+prerequisites = ["l5-spam-filter"]
+
+[[stage]]
+id = "core"
+title = "A type with no end"
+
+[[stage]]
+id = "stretch1"
+title = "What's in the box"
+
+[[stage]]
+id = "stretch2"
+title = "Only behind a pointer"
+
+[[stage]]
+id = "stretch3"
+title = "A wrapper you can see through"

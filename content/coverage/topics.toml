@@ -945,87 +945,192 @@ links = [
 [[topic]]
 id = "lifetimes"
 level = 5
+title = "Lifetimes"
+links = [
+  { title = "Validating references with lifetimes (The Rust Book)", url = "https://doc.rust-lang.org/book/ch10-03-lifetime-syntax.html#validating-references-with-lifetimes" },
+  { title = "Lifetimes (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/scope/lifetime.html" },
+]
 
 [[topic]]
 id = "lifetime-elision"
 level = 5
+title = "Lifetime elision"
+links = [
+  { title = "Lifetime elision (The Rust Book)", url = "https://doc.rust-lang.org/book/ch10-03-lifetime-syntax.html#lifetime-elision" },
+  { title = "Lifetime elision (The Rust Reference)", url = "https://doc.rust-lang.org/reference/lifetime-elision.html" },
+]
 
 [[topic]]
 id = "structs-with-references"
 level = 5
+title = "Structs with references"
+links = [
+  { title = "Lifetime annotations in struct definitions (The Rust Book)", url = "https://doc.rust-lang.org/book/ch10-03-lifetime-syntax.html#in-struct-definitions" },
+  { title = "Structs (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/scope/lifetime/struct.html" },
+]
 
 [[topic]]
 id = "zero-copy"
 level = 5
+title = "Zero-copy borrowing"
+links = [
+  { title = "String slices (The Rust Book)", url = "https://doc.rust-lang.org/book/ch04-03-slices.html#string-slices" },
+  { title = "str (std docs)", url = "https://doc.rust-lang.org/std/primitive.str.html" },
+]
 
 [[topic]]
 id = "cow"
 level = 5
+title = "Cow"
+links = [
+  { title = "Cow (std docs)", url = "https://doc.rust-lang.org/std/borrow/enum.Cow.html" },
+  { title = "Cow::to_mut (std docs)", url = "https://doc.rust-lang.org/std/borrow/enum.Cow.html#method.to_mut" },
+]
 
 [[topic]]
 id = "rc"
 level = 5
+title = "Rc"
+links = [
+  { title = "Rc<T>, the reference counted smart pointer (The Rust Book)", url = "https://doc.rust-lang.org/book/ch15-04-rc.html" },
+  { title = "Rc (std docs)", url = "https://doc.rust-lang.org/std/rc/struct.Rc.html" },
+]
 
 [[topic]]
 id = "refcell"
 level = 5
+title = "RefCell"
+links = [
+  { title = "RefCell<T> and the interior mutability pattern (The Rust Book)", url = "https://doc.rust-lang.org/book/ch15-05-interior-mutability.html#refcellt-and-the-interior-mutability-pattern" },
+  { title = "RefCell (std docs)", url = "https://doc.rust-lang.org/std/cell/struct.RefCell.html" },
+]
 
 [[topic]]
 id = "interior-mutability"
 level = 5
+title = "Interior mutability"
+links = [
+  { title = "Using interior mutability (The Rust Book)", url = "https://doc.rust-lang.org/book/ch15-05-interior-mutability.html#using-interior-mutability" },
+  { title = "Interior mutability (The Rust Reference)", url = "https://doc.rust-lang.org/reference/interior-mutability.html" },
+]
 
-# not yet covered
 [[topic]]
 id = "returning-closures"
 level = 5
+title = "Returning closures"
+links = [
+  { title = "Returning closures (The Rust Book)", url = "https://doc.rust-lang.org/book/ch20-04-advanced-functions-and-closures.html#returning-closures" },
+  { title = "As output parameters (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/fn/closures/output_parameters.html" },
+]
 
 [[topic]]
 id = "cell"
 level = 5
+title = "Cell"
+links = [
+  { title = "Cell (std docs)", url = "https://doc.rust-lang.org/std/cell/struct.Cell.html" },
+  { title = "Shareable mutable containers (std docs)", url = "https://doc.rust-lang.org/std/cell/index.html" },
+]
 
 [[topic]]
 id = "box"
 level = 5
+title = "Box"
+links = [
+  { title = "Using Box<T> to point to data on the heap (The Rust Book)", url = "https://doc.rust-lang.org/book/ch15-01-box.html#using-boxt-to-point-to-data-on-the-heap" },
+  { title = "Box (std docs)", url = "https://doc.rust-lang.org/std/boxed/struct.Box.html" },
+]
 
 [[topic]]
 id = "trait-objects"
 level = 5
+title = "Trait objects"
+links = [
+  { title = "Using trait objects to abstract over shared behavior (The Rust Book)", url = "https://doc.rust-lang.org/book/ch18-02-trait-objects.html#using-trait-objects-to-abstract-over-shared-behavior" },
+  { title = "Trait object types (The Rust Reference)", url = "https://doc.rust-lang.org/reference/types/trait-object.html" },
+]
 
 [[topic]]
 id = "box-dyn-error"
 level = 5
+title = "Box<dyn Error>"
+links = [
+  { title = "Boxing errors (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/error/multiple_error_types/boxing_errors.html" },
+  { title = "Error (std docs)", url = "https://doc.rust-lang.org/std/error/trait.Error.html" },
+]
 
 [[topic]]
 id = "downcasting"
 level = 5
+title = "Downcasting"
+links = [
+  { title = "dyn Error::downcast_ref (std docs)", url = "https://doc.rust-lang.org/std/error/trait.Error.html#method.downcast_ref" },
+  { title = "Any (std docs)", url = "https://doc.rust-lang.org/std/any/trait.Any.html" },
+]
 
 [[topic]]
 id = "deref"
 level = 5
+title = "Deref"
+links = [
+  { title = "Treating smart pointers like regular references (The Rust Book)", url = "https://doc.rust-lang.org/book/ch15-02-deref.html#treating-smart-pointers-like-regular-references" },
+  { title = "Deref (std docs)", url = "https://doc.rust-lang.org/std/ops/trait.Deref.html" },
+]
 
 [[topic]]
 id = "typestate"
 level = 5
+title = "Typestate"
+links = [
+  { title = "Encoding states and behavior as types (The Rust Book)", url = "https://doc.rust-lang.org/book/ch18-03-oo-design-patterns.html#encoding-states-and-behavior-as-types" },
+  { title = "Typestate programming (The Embedded Rust Book)", url = "https://docs.rust-embedded.org/book/static-guarantees/typestate-programming.html" },
+]
 
 [[topic]]
 id = "mem-swap-replace-take"
 level = 5
+title = "mem::swap, replace and take"
+links = [
+  { title = "mem::swap (std docs)", url = "https://doc.rust-lang.org/std/mem/fn.swap.html" },
+  { title = "mem::replace (std docs)", url = "https://doc.rust-lang.org/std/mem/fn.replace.html" },
+  { title = "mem::take (std docs)", url = "https://doc.rust-lang.org/std/mem/fn.take.html" },
+]
 
 [[topic]]
 id = "drop-and-raii"
 level = 5
+title = "Drop and RAII"
+links = [
+  { title = "Running code on cleanup with the Drop trait (The Rust Book)", url = "https://doc.rust-lang.org/book/ch15-03-drop.html#running-code-on-cleanup-with-the-drop-trait" },
+  { title = "RAII (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/scope/raii.html" },
+]
 
 [[topic]]
 id = "unsized-types"
 level = 5
+title = "Unsized types"
+links = [
+  { title = "Dynamically sized types and the Sized trait (The Rust Book)", url = "https://doc.rust-lang.org/book/ch20-03-advanced-types.html#dynamically-sized-types-and-the-sized-trait" },
+  { title = "Dynamically sized types (The Rust Reference)", url = "https://doc.rust-lang.org/reference/dynamically-sized-types.html" },
+]
 
 [[topic]]
 id = "phantomdata"
 level = 5
+title = "PhantomData"
+links = [
+  { title = "PhantomData (The Rustonomicon)", url = "https://doc.rust-lang.org/nomicon/phantom-data.html#phantomdata" },
+  { title = "PhantomData (std docs)", url = "https://doc.rust-lang.org/std/marker/struct.PhantomData.html" },
+]
 
 [[topic]]
 id = "dyn-compatibility"
 level = 5
+title = "Dyn compatibility"
+links = [
+  { title = "Dyn compatibility (The Rust Reference)", url = "https://doc.rust-lang.org/reference/items/traits.html#dyn-compatibility" },
+  { title = "E0038 (Rust error codes index)", url = "https://doc.rust-lang.org/error_codes/E0038.html" },
+]
 
 # ---- Level 6 ----
 [[topic]]

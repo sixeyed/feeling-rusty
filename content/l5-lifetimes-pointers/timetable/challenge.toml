@@ -1,0 +1,29 @@
+id = "l5-timetable"
+title = "Timetable"
+level = 5
+order = 20
+kind = "write"
+summary = "Read a station's timetable into records that borrow every field from the text, and copy a station name only when it has to change."
+estimate_minutes = 45
+topics = ["structs-with-references", "zero-copy", "cow", "lifetimes"]
+prerequisites = ["l5-phrase-book"]
+
+[[stage]]
+id = "core"
+title = "A departure that borrows"
+checks = [
+  { kind = "test" },
+  { kind = "source", file = "src/lib.rs", needs = ["struct Timetable<'"], message = "Declare Timetable with a lifetime parameter" },
+]
+
+[[stage]]
+id = "stretch1"
+title = "Methods that hand back the text"
+
+[[stage]]
+id = "stretch2"
+title = "The whole board, copied nowhere"
+
+[[stage]]
+id = "stretch3"
+title = "Copy only what changes"

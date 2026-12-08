@@ -88,9 +88,35 @@ Show one or two example calls and results.
 ...
 ```
 
-- **brief.md**: say precisely what to implement, including signatures. The learner should never have to read the tests to find out the function name. Don't teach the concept at length; link ideas in a sentence and let them work.
-- **hints.md**: exactly three hints per stage, separated by a line containing only `---`. Hint 1 is a nudge (what to think about), hint 2 names the concept or std item, hint 3 points at the exact place and approach, short of pasting the answer.
+- **brief.md**: say precisely what to implement, including signatures. The learner should never have to read the tests to find out the function name. Introduce a concept the stage needs in a few sentences, with a skeleton on something that isn't the exercise; keep the reasoning for the walkthrough.
+- **hints.md**: exactly three hints per stage, separated by a line containing only `---`, written to the standard in *Hints* below.
 - **walkthrough.md**: per stage, the "working it out": the reasoning, the stage's solution code in a ```rust block, and what the alternatives or common mistakes are. This is where the teaching happens. 150–350 words per stage plus code.
+
+## Hints
+
+The three hints for a stage are graded: each one gets a stuck learner a little further, and none of them does the work.
+
+- **Hint 1** is a nudge: what to think about.
+- **Hint 2** names the concept or the std item.
+- **Hint 3** gives the place (which function, impl or line) and the approach.
+
+Each hint adds something to the one before. If hint 3 only says hint 2 again more loudly, the hints don't grade.
+
+Hint 3 never contains a function body, a finished line or expression, an iterator chain, or the whole algorithm in prose. A sentence that lists every step in order is the algorithm, even with no code in it. In a `refactor`, hint 3 may say which loop becomes which kind of step, never the chain. In a `fix-compile`, it may say which line the fix goes on and what kind of change it needs, never the corrected line. What hint 3 may not contain, hints 1 and 2 may not either.
+
+A hint can fail the other way too. Level 4 had a hint 3 cut down to "it is one decision on that old value", which no longer told a stuck learner where to look: hint 3 always names the place. In a stage with several functions, it names each place, and spends the approach on the hardest one.
+
+A test for both failures: after hint 3, the learner should know which function to open and what kind of thing to write there, with every line still left for them to work out.
+
+An example from Paint mixer's stretch2, where the learner writes `FromStr` for `Rgb`, and the brief lists three checks on text like `#ff8800`, in order, each with its own error. Both versions of hint 3 also say where the impls go; this is the part about `from_str`. It fails:
+
+> In `from_str`, take the three rules one at a time, each ending in an early `return Err(...)` or a `?`: `strip_prefix` for the hash, a `for` loop over the characters after it for the digits, `len()` for the count. Only after all three pass, slice out the three pairs and read each with `from_str_radix`.
+
+It is the algorithm, step by step, with the tool for each step. This one passes:
+
+> `from_str` takes the brief's three rules in the brief's order, and each one that fails leaves the function at once with its own variant; nothing is sliced or read as a number until all three have passed.
+
+It points at the brief for the steps instead of restating them, and gives the place and the approach.
 
 ## starter/
 
@@ -111,7 +137,7 @@ Show one or two example calls and results.
 - **Stretches of `fix-compile` and `fix-bug` challenges.** Later stages' broken code can't be live from the start, or it would break core. Ship each stretch's code as `src/stretch1.rs` (and so on) *without* declaring the module, and have that stage's brief say "add `pub mod stretch1;` to `lib.rs`". Until the learner adds the line the stage's tests fail with an unresolved import; once they add it, earlier stages stop compiling until the new module is fixed. Say so in the brief. `cargo fmt` doesn't reach undeclared modules, so format them by hand with `rustfmt`.
 - **Stubs.** Write `todo!("add up the coins in {coins:?}")` rather than a bare `todo!()`: using the parameters avoids unused-variable warnings, and the panic message tells the learner what to do.
 - **Formatting.** Everything in `starter/`, tests included, must be rustfmt-clean, except code that is deliberately broken. Starters need not be clippy-clean when the clumsy code is the point.
-- **Idiomatic versus the learner's level.** The solution may only use what the learner has met by that level. At levels 1–3 that means loops and `match` where an experienced developer might chain iterator adapters or use `?`; show the idiomatic form as an aside in the walkthrough.
+- **Idiomatic versus the learner's level.** The solution may only use what the learner has met by that challenge. Levels 1 and 2 have loops and `match`; `?` arrives in Level 3's Vending machine, closures you write yourself in Level 4's Sale day (a one-line closure passed to `Option::map` is fine earlier), iterator chains in Race results, and trait objects, `Box` and lifetime annotations in Level 5. Where an experienced developer would reach for something the learner hasn't met yet, use what they have and show the idiomatic form as an aside in the walkthrough.
 - **Endless loops.** The runner stops a stage's tests after 30 seconds and tells the learner to look for a loop with no exit.
 
 ## solution/
@@ -123,6 +149,15 @@ Only the files that differ from the starter, at the same relative paths. With th
 - `content/levels.toml` lists the levels. A level is greyed out and its challenges can't be opened until it has `ready = true`; `rusty serve --all-levels` opens everything for authoring.
 - `content/coverage/topics.toml` lists every topic. Give a topic a `title` and `links` (`{ title, url }` pairs to official docs or other free, stable pages) and they appear in the Library section of every challenge that lists the topic.
 - `rusty verify` fails if a ready level has a topic with no challenge, no title or no links.
+
+## What reviews keep finding
+
+- Check every hint 3 against *Hints* above before anything else: a hint 3 that gives the answer is the most common finding of all.
+- Show a skeleton of each construct the learner meets for the first time (the first `dyn Trait`, the first lifetime annotation), in the brief or the starter, because nobody can guess syntax they've never seen.
+- Name the compiler errors the learner will meet in the brief, with the error code and the toolchain's exact wording, so they can match the screen to the brief; leave the fix to the learner.
+- Add a `source` check only under the rule in *challenge.toml* above, since a check the brief doesn't state fails a learner for a choice they were never asked to make.
+- Give a `write` challenge's core real code to write, not stubs that each take one line, because the core is where the level's idea gets practised.
+- Write tests that a wrong but plausible solution fails (hashing a constant, a missed boundary), so passing the stage means the idea was understood.
 
 ## Verify
 

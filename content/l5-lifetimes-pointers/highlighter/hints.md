@@ -1,43 +1,43 @@
 <!-- stage: core -->
-You never need to build a `String` here. Every answer is a piece of `text`, so look for `str` methods that hand back pieces of the string they're called on. For `offset_of`, think about what a `&str` actually is underneath: where it starts in memory, and how long it is.
+Every answer in this stage is already in one of the inputs, so nothing here needs a new `String`: the work is finding the right piece and handing it back. For `find_first`, decide what "earliest" is measured by, and what an empty needle would do to that measure.
 
 ---
 
-`str::find` returns the byte position of the first match and slicing (`&text[a..b]`) gives a `&str` that points into `text`; `str::matches` and `str::lines` do the whole job as iterators of such slices. For `offset_of`, `as_ptr()` gives the address of a string's first byte, and you can turn it into a number with `as usize`. No `unsafe` is needed just to compare addresses.
+`str::matches` and `str::lines` hand out slices of the string they're called on. `str::find` gives the byte position of a match, and `&text[a..b]` cuts a slice there. `Iterator::min_by_key` keeps the first of several equal smallest items. `offset_of` uses `as_ptr()` and `as usize`, as Timetable's `lies_inside` did.
 
 ---
 
-`find_all`: return an empty `Vec` if `needle.is_empty()`, otherwise `text.matches(needle).collect()`. `first_line_with`: `text.lines().find(|line| line.contains(needle))`. `offset_of`: take `text.as_ptr() as usize` and `part.as_ptr() as usize`; `part` is inside `text` when its start is at or after the text's start and its start plus `part.len()` is at or before the text's start plus `text.len()`. If so, the offset is the difference between the two starts.
+`find_all` and `first_line_with` are each one chain on `text`, with an early return in `find_all` for the empty needle. In `find_first`, the two halves of the answer come from different places: the needle is the list's own `&'n str`, copied out of the list rather than borrowed from it, and the match is a slice of `text`, cut where `find` said it starts. Compare candidates by position alone, and let the order of the list settle ties. `offset_of` is `lies_inside` with a subtraction once the check has passed.
 
 <!-- stage: stretch1 -->
-Begin with the struct on its own and let the compiler ask for what it needs. Then, for each method, ask one question: when the caller drops the highlighter, should the returned value still be usable? If yes, it mustn't borrow from `self`.
+Begin with the struct on its own and let the compiler ask for what it needs. Then, for each method, ask two questions: when the caller drops the highlighter, should the returned value still be usable? And when they drop the needle?
 
 ---
 
-A struct holding a reference declares a lifetime, `struct Highlighter<'a>`, and uses it on the field. The impl block repeats it: `impl<'a> Highlighter<'a>`. The elision rules say that in a method taking `&self`, an unannotated returned reference borrows from `self`. To say something different, name the lifetime you mean: the struct's `'a`, or a fresh one declared on the method, like `fn matches<'t>(...)`.
+The struct and its `impl` line follow Timetable's `Departure<'a>`, and inside the `impl`, `'a` is the needle's lifetime. By rule 3 a reference returned from a `&self` method with no lifetime written gets `self`'s. A method can declare a lifetime of its own, as Phrase book's `first_unknown` did.
 
 ---
 
-The field is `needle: &'a str` and the constructor is `pub fn new(needle: &'a str) -> Self`. `needle` should be `pub fn needle(&self) -> &'a str`: the struct's lifetime, not the lifetime of the `&self` borrow. `matches` introduces its own: `pub fn matches<'t>(&self, text: &'t str) -> Vec<&'t str>`, and its body can simply call `find_all(text, self.needle)`.
+Both signatures are in the `impl` block. `needle` and `matches` each need one lifetime written where the compiler's default (rule 3) is wrong. Decide, for each, which input the answer really comes from, then name that lifetime.
 
 <!-- stage: stretch2 -->
-There are two different outcomes, and it's cheapest to know which one you're in before building anything. Then think about how to walk through the text once, copying the unchanged stretches and adding markers around each match.
+There are two outcomes, and it's cheapest to know which one you're in before building anything. Then think about how to walk through the text once, copying the unchanged stretches and adding markers around each match.
 
 ---
 
-`Cow<'t, str>` is an enum with two variants: `Cow::Borrowed(&'t str)` and `Cow::Owned(String)`. Its lifetime is the lifetime of the borrowed case, so annotate it to match `text` exactly as you did for `matches`. For building the owned text, `String::push_str` appends a slice, `str::find` locates the next match, and `split_at` cuts a string in two at a byte position.
+`Cow` is the one from Timetable's last stage, and its lifetime is the borrowed variant's, so it follows `text` as the result of `matches` did. For the owned text: `String::push_str` appends a slice, `str::find` locates the next match, `split_at` cuts a string in two at a byte position, and `String::with_capacity` reserves room up front when you know the final size.
 
 ---
 
-Signature: `pub fn highlight<'t>(&self, text: &'t str) -> Cow<'t, str>`. Add `open: &'a str` and `close: &'a str` fields, and have `new` call `Self::with_markers(needle, "[", "]")`. In `highlight`, if `self.matches(text)` is empty return `Cow::Borrowed(text)`. Otherwise start a `String` and loop with `let mut rest = text; while let Some(at) = rest.find(self.needle) { ... }`: push `&rest[..at]`, the open marker, the needle, the close marker, then set `rest = &rest[at + self.needle.len()..]`. After the loop push what's left of `rest` and return `Cow::Owned`.
+`highlight` is where this goes: settle which of the two outcomes you are in before allocating anything, then walk the text a match at a time, keeping track of how much of it is still unread. Check what happens after the last match.
 
 <!-- stage: stretch3 -->
-Two separate problems are being solved here. Several highlighters need to own the same `Stats` at once, and `highlight` needs to change those stats through a `&self`. Each problem has its own tool, and they're nested one inside the other.
+Two separate problems are being solved here. Several highlighters need to own the same `Stats` at once, and `highlight` needs to change those stats through a `&self`. Band practice solved both, with one tool each, nested one inside the other. Not every highlighter has stats.
 
 ---
 
-`Rc<T>` is shared ownership: `Rc::clone(&rc)` makes another handle to the same value and bumps a count; the value is freed when the last handle goes. `RefCell<T>` is interior mutability: `.borrow_mut()` gives you a mutable guard through a shared reference, with the one-writer rule checked at run time instead of compile time. Not every highlighter has stats, so the field wants to be an `Option`.
+`Rc::clone` makes another handle on the same value, and `borrow_mut()` on a `RefCell` gives a mutable guard through a shared reference. A field that may or may not be there is an `Option`. `with_stats` changes `self` and gives it back, which needs `mut self`. The stats outlive every needle they record, so the needle they keep has to be text of their own.
 
 ---
 
-Add a field `stats: Option<Rc<RefCell<Stats>>>`, set to `None` in `with_markers`. `with_stats` takes `mut self`, assigns `self.stats = Some(Rc::clone(stats));` and returns `self`. In `highlight`, once you know the match count and before either return: `if let Some(stats) = &self.stats { let mut stats = stats.borrow_mut(); stats.searches += 1; stats.matches += count; }`. Keep the guard inside that block so it is released straight away.
+The new field starts empty in `with_markers`, and `with_stats` fills it with a clone of the handle it was given. In `highlight`, the stats are updated once the match count is known and before the early return for text with no match, or a search that finds nothing won't be recorded. One guard can make all three changes; keep it in a block of its own so the `RefCell` is free again straight away.

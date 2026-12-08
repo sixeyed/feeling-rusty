@@ -1,39 +1,45 @@
 <!-- stage: core -->
-A `&str` is a pointer and a length. A slice of a string is another pointer and length, aimed at the same bytes. So "return the matches without copying" just means returning `&str`s that point into `text`, and the standard library's search methods already do that.
+`find_all` and `first_line_with` are Phrase book applied: `str::matches` and `str::lines` hand out slices of `text`, nothing is copied, and nothing in the result comes from `needle`, so it needs no name. `offset_of` is Timetable's `lies_inside` with the offset added. `find_first` is the new one.
 
 ```rust
-pub fn find_all<'a>(text: &'a str, needle: &str) -> Vec<&'a str> {
+pub fn find_all<'t>(text: &'t str, needle: &str) -> Vec<&'t str> {
     if needle.is_empty() {
         return Vec::new();
     }
     text.matches(needle).collect()
 }
 
-pub fn first_line_with<'a>(text: &'a str, needle: &str) -> Option<&'a str> {
+pub fn first_line_with<'t>(text: &'t str, needle: &str) -> Option<&'t str> {
     text.lines().find(|line| line.contains(needle))
+}
+
+pub fn find_first<'t, 'n>(text: &'t str, needles: &[&'n str]) -> Option<(&'n str, &'t str)> {
+    let (at, needle) = needles
+        .iter()
+        .filter(|needle| !needle.is_empty())
+        .filter_map(|&needle| text.find(needle).map(|at| (at, needle)))
+        .min_by_key(|&(at, _)| at)?;
+    Some((needle, &text[at..at + needle.len()]))
 }
 
 pub fn offset_of(text: &str, part: &str) -> Option<usize> {
     let text_start = text.as_ptr() as usize;
     let part_start = part.as_ptr() as usize;
-    let inside =
-        part_start >= text_start && part_start + part.len() <= text_start + text.len();
+    let inside = part_start >= text_start && part_start + part.len() <= text_start + text.len();
     inside.then(|| part_start - text_start)
 }
 ```
 
-The lifetimes are the real subject. A lifetime annotation doesn't make anything live longer. It describes a relationship so the compiler can check callers: "the references in the result are valid for as long as `text` is borrowed". When a function has a single reference parameter the compiler assumes that relationship for you (lifetime elision). With two, it refuses to guess, and `fn find_all(text: &str, needle: &str) -> Vec<&str>` is an error.
+Written with no lifetimes, `find_first` gets E0106, whose help says the signature doesn't say whether the result "is borrowed from `text` or one of `needles`'s 2 lifetimes", and suggests `'a` on all three: the text, the list and the needles in it. That compiles, and it's Phrase book's `easier`: one name means the answer might come from any of them, so it's only valid while all of them are. The tests then fail to compile five times, for two reasons.
 
-The lazy fix is to put `'a` on everything: `text: &'a str, needle: &'a str`. That compiles, and it tells callers something false, namely that the result might borrow from the needle. They'd then have to keep the needle alive as long as the matches, and the test that builds its needle in an inner block wouldn't compile. Annotate only what's true. The body confirms it: `text.matches(needle)` yields slices of `text`, and the compiler would reject the function if you tried to return a piece of `needle` under this signature.
+The text and the needles: a test keeps a match after its needles have gone, and another keeps a needle after the text has gone, and they fail with E0597 "`tide` does not live long enough" and "`text` does not live long enough". Each half of the answer comes from one place, so each half gets that place's name, `'t` or `'n`.
 
-`matches` skips past each match before looking for the next, which gives the non-overlapping behaviour. An empty needle is a different matter: it matches at every position in the text, which is no use to anyone, so that case is handled first. If you wrote the search by hand with `find` in a loop, that's fine and it's good practice; you'll do exactly that in stretch 2.
+The list and the needles: `&'n [&'n str]` says the needle is borrowed from the list itself. The test that passes a temporary array gets E0716 "temporary value dropped while borrowed", and the test that builds its list in a block and uses the needle after it gets E0597 "`needles` does not live long enough". (With all-`'a`, the other block test gets that E0597 too: five.) The list only has to last for the call, so its lifetime is left out. The `|&needle|` pattern copies each `&'n str` out of it, as reading `self.destination` through a short `&self` gave Timetable's `next_stop` a `&'a str`.
 
-`offset_of` compares addresses as plain numbers. Casting a pointer to `usize` is safe; only *dereferencing* a raw pointer needs `unsafe`. `bool::then` turns a condition into an `Option`. An `if`/`else` returning `Some` or `None` reads just as well.
-
-`offset_of` needs no annotations at all: it returns a number, so nothing in the result borrows from anything.
+`min_by_key` returns the first of equal minimums, which is the tie rule. Two wrong answers the tests catch: the first needle in the list that occurs anywhere, and a forgotten empty needle, which `find` reports at 0, so it would win every time.
 
 <!-- stage: stretch1 -->
-A struct that stores a reference has to promise it won't outlive what it points at. The lifetime parameter is that promise: `Highlighter<'a>` holds a `&'a str`, so no `Highlighter<'a>` value can exist once `'a` has ended.
+The struct and the `impl` line are Timetable's. The stage is in the two return types.
 
 ```rust
 pub struct Highlighter<'a> {
@@ -61,16 +67,14 @@ There are three lifetimes in play in this small type, and the stage is about kee
 - the anonymous lifetime of `&self`: how long this particular borrow of the highlighter lasts, which is often a single statement
 - `'t`: how long the text being searched lives
 
-Elision has a rule for methods: if there's a `&self`, every unannotated reference in the return type gets `self`'s lifetime. That is usually right, and here it is wrong twice.
+`needle()` is Timetable's `next_stop`. `-> &str` compiles, and rule 3 makes it promise less than the truth: the needle was valid before the highlighter existed and stays valid after it's gone. `-> &'a str` passes that on, and returning `self.needle` copies the stored reference out.
 
-`fn needle(&self) -> &str` compiles, but it means "the result is valid while the highlighter is borrowed". The truth is better than that: the needle was valid for `'a` before the highlighter existed and stays valid after it's gone. Writing `-> &'a str` passes the stronger guarantee on to callers. Returning `self.needle` works because `&'a str` is `Copy`: you hand out a copy of the reference that is stored in the struct.
+`matches` is Phrase book's `first_unknown` on a struct that now has a lifetime of its own, and that's where the trap is. `'a` is in scope in every method, so `text: &'a str` and `-> Vec<&'a str>` look tidy and compile. They say the text is borrowed for the needle's lifetime and the matches are only good for as long as the needle is. Every test where the needle outlives the matches passes. The one that makes its needle from a `String` in a block and uses the matches after it doesn't: E0597 "`needle` does not live long enough". The needle and the text are separate inputs, and the matches come from one of them, so the method declares `'t` for that one and says nothing about `self` or `'a`. With `'t` written down, the body can only compile if what it returns really is a slice of `text`.
 
-`fn matches(&self, text: &str) -> Vec<&str>` doesn't even compile. The compiler assumes the result borrows from `self`, sees you returning slices of `text`, and reports that the lifetime "may not live long enough". Declaring `'t` on the method and using it on `text` and on the result states the real relationship. `self` isn't mentioned, so the result is free of it.
-
-Why not store a `String`? It would be simpler: no lifetime parameter at all. It costs an allocation per highlighter and makes `needle()` borrow from `self` for real. For a short-lived helper built around text that already exists, borrowing is the natural design. If the highlighter had to be stored somewhere long-term, or sent to another thread, owning the needle would be the better trade.
+Storing a `String` instead would remove the lifetime parameter, cost an allocation per highlighter, and make `needle()` really borrow from `self`. For a short-lived helper built around text that already exists, borrowing is the natural design. A highlighter kept for the life of the program, or handed to another thread at Level 6, would own its needle.
 
 <!-- stage: stretch2 -->
-`highlight` has a split personality. When there are matches it must build new text, which has to be an owned `String`. When there are none, the answer is the input, and copying it would be waste. `Cow<'t, str>` ("clone on write") is an enum for exactly this: `Borrowed(&'t str)` or `Owned(String)`. It dereferences to `&str` either way, so callers can use it without caring which they got, and `into_owned()` gives them a `String` if they need one.
+`highlight` is Timetable's `tidy_name` on a method: borrowed when nothing changes, owned when something does.
 
 ```rust
 pub struct Highlighter<'a> {
@@ -116,18 +120,16 @@ impl<'a> Highlighter<'a> {
 }
 ```
 
-The lifetime in `Cow<'t, str>` belongs to the borrowed variant, and it follows the same reasoning as `matches`: the result may point at `text`, never at `self`. The markers and the needle are copied *into* the new `String`, so the owned variant borrows from nothing.
+The `String` is built from pieces of the text and from the markers, and both are copied into it, so the owned variant borrows from nothing, and only the borrowed variant needs a lifetime. It can only be `text`, so `Cow<'t, str>` follows the same reasoning as `matches`, and `'a`, the needle's and the markers', appears nowhere in the result.
 
-All three stored references share `'a`. Each argument may really live for a different length of time; the compiler picks an `'a` that all three cover. Separate parameters (`'n`, `'o`, `'c`) would be legal and would buy nothing here. `new` passes string literals, which are `&'static str` and satisfy any lifetime.
+All three stored references share `'a`. Each argument may really live for a different length of time; the compiler picks an `'a` that all three cover, as `easier`'s one name did in Phrase book. Separate parameters (`'n`, `'o`, `'c`) would be legal, and would only matter to a caller who kept `needle()`'s answer after the markers had gone: `highlight`'s result borrows from none of them. `new` passes string literals, which are `&'static str` and satisfy any lifetime.
 
-Counting first means the no-match path allocates nothing at all (apart from the temporary `Vec` in `matches`, which is empty and so never touches the heap). Knowing the count also lets `String::with_capacity` reserve the exact final size, so the string never has to grow. The loop then walks `rest` forward: everything before the match, the markers around it, and on to what follows. Because `matches` returns nothing for an empty needle, the loop is never reached with one, which matters: `find("")` succeeds at position 0 forever.
+Counting first means the no-match path allocates nothing at all (the empty `Vec` from `matches` never touches the heap). Knowing the count also lets `String::with_capacity` reserve the exact final size. The loop walks `rest` forward: everything before the match, the markers around it, and on to what follows. Because `matches` returns nothing for an empty needle, the loop is never reached with one, which matters: `find("")` succeeds at position 0 forever.
 
-The common wrong answers: returning `Cow::Owned(text.to_string())` when nothing matched, which has the right characters and fails the address test; and returning `String` always, the simple API that makes every caller pay for the rare case. `text.replace(...)` would do the marking in one line but always allocates, so you'd still need the check in front of it.
+The common wrong answers: `Cow::Owned(text.to_string())` when nothing matched, which has the right characters and fails the address test; and returning `String` always, which makes every caller pay for the rare case. `text.replace(...)` would do the marking in one line but always allocates, so it would still need the check in front of it.
 
 <!-- stage: stretch3 -->
-The requirement sounds small and breaks two of Rust's defaults at once. A value has one owner, but here several highlighters and the caller all need the same `Stats`. And `&self` means read-only, but `highlight` must update a counter.
-
-`Rc<RefCell<Stats>>` answers both, one layer each. `Rc` (reference counted) allows many owners: cloning an `Rc` copies a pointer and adds one to a count, and the `Stats` is dropped when the count reaches zero. But `Rc` only ever gives out shared access. `RefCell` goes inside to restore mutability: it enforces "one writer or many readers" while the program runs, not when it compiles.
+The `Option<Rc<RefCell<Stats>>>` field is Band practice's set list, made optional:
 
 ```rust
 pub struct Highlighter<'a> {
@@ -149,6 +151,7 @@ impl<'a> Highlighter<'a> {
             let mut stats = stats.borrow_mut();
             stats.searches += 1;
             stats.matches += count;
+            stats.last_needle = Some(self.needle.to_string());
         }
         if count == 0 {
             return Cow::Borrowed(text);
@@ -160,10 +163,8 @@ impl<'a> Highlighter<'a> {
 
 (`with_markers` gains `stats: None`; nothing else changes.)
 
-`Rc::clone(stats)` is written that way, not `stats.clone()`, by convention: it makes it obvious at a glance that this is the cheap handle copy and not a deep copy of the data. The `strong_count` test watches the count go 1, 3, and back to 1 as highlighters are created and dropped.
+The struct now holds two kinds of thing. The needle and the markers are borrowed, and `'a` ties every highlighter to them. The stats are owned, jointly, by every handle on them, so they need no lifetime, and the struct gets none from them. The two kinds don't constrain each other: a highlighter still can't outlive its needle, and the stats outlive every highlighter that fed them: one test reads the numbers afterwards, and the `strong_count` test watches the count go 1, 3, and back to 1.
 
-`borrow_mut()` returns a guard. While it's alive, any other `borrow()` or `borrow_mut()` on the same `RefCell` panics. That's the price of moving the check to run time, so keep guards short-lived. Here the guard lives only inside the `if let` block and is released before the function does anything else. Holding one across a call into other code that might touch the same stats is the classic way to earn an "already borrowed" panic.
+Where the update goes matters because of stretch 2's early return. Put it on the owned path only, after the `if count == 0`, and a search that finds nothing isn't counted; that's the bug `a_search_that_finds_nothing_still_counts_as_a_search` catches. Updating the counts first and `last_needle` only on the owned path fails it too, and two more tests. The guard lives only inside the `if let` block, so the `RefCell` is free again before the function builds anything. Holding it across a call into code that might borrow the same stats is how Band practice's `suggest` panicked with "RefCell already mutably borrowed".
 
-Why not plain references, as in the earlier stages? A `&mut Stats` in each highlighter is impossible, because there can only be one `&mut` at a time. A `&RefCell<Stats>` would work, at the cost of a second lifetime on the struct; `Rc` removes the question of who must outlive whom.
-
-There's a lighter tool for simple cases. `Cell<usize>` allows `get` and `set` through a shared reference with no guard and no possible panic, because it only copies values in and out. `RefCell` is the general answer for when you need a real `&mut` to the contents. Neither can cross threads: `Arc` and `Mutex` arrive at level 6.
+`last_needle` is why this is a `RefCell` and not Band practice's `Cell`. `Stats` holds a `String`, so it isn't `Copy`, and `Cell`'s `get`, which copies the value out, isn't available. `RefCell` lends the `Stats` out in place, so one guard makes all three changes, as one `borrow_mut()` changed Band practice's set list. The needle is copied into a `String` because the stats have no lifetime and outlive every needle they record; a `&'a str` would need `Stats<'a>`, tying the shared totals to one needle's lifetime. `Rc` and `RefCell` are for one thread; `Arc` and `Mutex` arrive at Level 6.
