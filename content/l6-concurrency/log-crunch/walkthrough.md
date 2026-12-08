@@ -1,7 +1,5 @@
 <!-- stage: core -->
-`thread::spawn` hands a closure to a new OS thread and returns immediately with a `JoinHandle`. The new thread might outlive the function that started it, so the closure can't borrow locals: it has to own what it uses. That is what `move` does here. Each chunk is moved into its thread, and nothing is shared.
-
-The return value of the closure travels back through the handle. `join()` blocks until the thread has finished and returns `Result<T, Box<dyn Any + Send>>`; the `Err` case means the thread panicked. A panic in a worker is a bug in this program, so `expect` is a fair way to pass it on.
+`crunch_chunks` is Pizza ovens' `bake_all`: spawn every thread, collect the handles, then join them in order, and the order of the joins is the order of the reports. `thread::current().id()` goes inside the closure, or every report records the caller.
 
 ```rust
 pub fn crunch_chunks(chunks: Vec<Vec<String>>) -> Vec<ChunkReport> {
@@ -14,7 +12,6 @@ pub fn crunch_chunks(chunks: Vec<Vec<String>>) -> Vec<ChunkReport> {
             })
         })
         .collect();
-
     handles
         .into_iter()
         .map(|handle| handle.join().expect("worker thread panicked"))
@@ -26,16 +23,55 @@ pub fn total(reports: &[ChunkReport]) -> Stats {
         .iter()
         .fold(Stats::default(), |sum, report| sum.merge(report.stats))
 }
+
+pub fn crunch_pool(chunks: Vec<Vec<String>>, workers: usize, started: fn()) -> Vec<ChunkReport> {
+    let workers = workers.max(1).min(chunks.len());
+    let next = AtomicUsize::new(0);
+    let mut reports: Vec<Option<ChunkReport>> = vec![None; chunks.len()];
+
+    thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                scope.spawn(|| {
+                    started();
+                    let mut crunched = Vec::new();
+                    loop {
+                        let index = next.fetch_add(1, Ordering::SeqCst);
+                        let Some(chunk) = chunks.get(index) else {
+                            break;
+                        };
+                        let report = ChunkReport {
+                            stats: crunch_chunk(chunk),
+                            thread: thread::current().id(),
+                        };
+                        crunched.push((index, report));
+                    }
+                    crunched
+                })
+            })
+            .collect();
+        for handle in handles {
+            for (index, report) in handle.join().expect("a worker's thread panicked") {
+                reports[index] = Some(report);
+            }
+        }
+    });
+
+    reports
+        .into_iter()
+        .map(|report| report.expect("every chunk is taken by exactly one worker"))
+        .collect()
+}
 ```
 
-The first `collect()` matters more than it looks. Iterators are lazy, so if you chain `.map(spawn).map(join)` in one pipeline, each thread is spawned and then joined before the next one starts. You get the right numbers, one thread at a time, and no speed-up. Collecting the handles forces every thread to start before the first join.
+The pool puts three earlier lessons together. The workers borrow `chunks` and `next` inside `thread::scope`, Call centre's way, so nothing is cloned or wrapped in an `Arc`. `fetch_add` is the queue: Toll booth's one operation that hands every caller a different number, so no two workers ever get the same index, and a worker that gets an index past the end stops. And the results go into nothing shared: each worker keeps its own `(index, report)` pairs and hands them back through its join handle, as Call centre's operators handed back their tallies, and only the caller writes into `reports`. Several scoped threads writing into one `Vec` is what E0499 refuses.
 
-Joining in order is also what keeps the reports in chunk order. It doesn't matter that chunk 2's thread may finish first: its result waits in its handle until you ask for it.
+A `Mutex<VecDeque<(usize, Vec<String>)>>` works as the queue too, as long as the guard goes before the crunching. `while let Some(job) = queue.lock().unwrap().pop_front()` doesn't do that: a temporary in a `while let` condition lives until the end of the loop body, so each worker holds the lock while it crunches and the pool runs one chunk at a time. `let job = queue.lock().unwrap().pop_front();` on a line of its own drops the guard at the semicolon. A channel of chunks with the `Receiver` in an `Arc<Mutex<_>>` works too, if the sending end is dropped once the last chunk is sent (Harbour's lesson), or the workers wait for ever.
 
-Note where `thread::current().id()` is called: inside the closure. Call it outside and you record the caller's thread for every report.
+Two versions can pass the tests and aren't right. `load` then `fetch_add` is two steps, and two workers can take the same chunk and skip the next one; the tests catch that only when the timing lands. Splitting the chunks into fixed groups, one per worker, is a real pool, but a worker given the slow chunks finishes last while the others stand idle; a shared queue keeps them all busy.
 
 <!-- stage: stretch1 -->
-Now the threads really do share something. Two problems need solving and `Arc<Mutex<T>>` has one part for each. `Arc` answers "who owns it?": everyone holding a clone, and the value is freed when the last clone goes. `Mutex` answers "who may change it?": whoever holds the lock guard, one at a time.
+The API settles the tool, an `Arc<Mutex<_>>` the caller shares, and the dashboard rule settles how it's used:
 
 ```rust
 pub fn tally_statuses(chunks: Vec<Vec<String>>, tally: Arc<Mutex<HashMap<u16, usize>>>) {
@@ -44,7 +80,6 @@ pub fn tally_statuses(chunks: Vec<Vec<String>>, tally: Arc<Mutex<HashMap<u16, us
         .map(|chunk| {
             let tally = Arc::clone(&tally);
             thread::spawn(move || {
-                // Count privately, then take the lock once to merge.
                 let mut local: HashMap<u16, usize> = HashMap::new();
                 for entry in chunk.iter().filter_map(|line| Entry::parse(line)) {
                     *local.entry(entry.status).or_default() += 1;
@@ -63,24 +98,18 @@ pub fn tally_statuses(chunks: Vec<Vec<String>>, tally: Arc<Mutex<HashMap<u16, us
 }
 ```
 
-The clone is made on the line *before* the `move` closure and shadows the name, so the closure captures the clone. If you write `Arc::clone(&tally)` inside the closure instead, the closure captures the original `tally`, the first iteration moves it, and the compiler stops you on the second.
+This is two earlier lessons in one closure. Call centre's: count where nobody else can see, in a map this thread owns, with no lock at all. Box office's: what must happen together happens under one guard. Every count from a chunk goes in under the same guard, so whenever the dashboard takes the lock, each chunk is either all in or not in yet.
 
-Locking once per line (`*tally.lock().unwrap().entry(status).or_default() += 1`) is correct too, and it's the obvious first version. But then sixteen threads spend their time queueing for one lock, and the work is effectively serial again. Counting into a private map and merging once per chunk holds the lock for a few microseconds per thread. Keep critical sections short: do the work outside, take the lock to publish.
+Locking once per line, `*tally.lock().unwrap().entry(status).or_default() += 1`, is the first version most people write, and it passes every test: the totals come out the same. But between one line's guard and the next, the dashboard can lock the map and see a chunk half counted. And the workers queue for one lock thousands of times, so they mostly wait for each other. Counting privately and merging once fixes both: the rule, and the queueing. Keep critical sections short; do the work outside, and take the lock to publish.
 
-`lock()` returns a `Result` because a thread that panics while holding the guard "poisons" the mutex. Unwrapping is the usual response.
+The clone is made on the line before the `move` closure and shadows the name, so the closure takes the clone. Joining every handle is what the `strong_count` test checks: each worker's clone is dropped when its closure ends, and the join is how the caller knows that has happened.
 
-Joining is what makes the last test pass: each thread owns a clone of the `Arc`, and the clone is dropped when the thread's closure ends.
+Unwrapping the lock is right here, by Box office's rule: a worker that panicked part-way through adding its counts could have left the tally with half a chunk in it.
 
 <!-- stage: stretch2 -->
-Shared state is one way to get results out of threads; passing messages is the other. An `mpsc` channel is "multiple producer, single consumer": clone the `Sender` as often as you like, keep one `Receiver`.
+`stream_errors` is Harbour's ships and quay, with the caller as the crane. `page_errors` builds on it:
 
 ```rust
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ErrorHit {
-    pub chunk: usize,
-    pub entry: Entry,
-}
-
 pub fn stream_errors(chunks: Vec<Vec<String>>) -> Receiver<ErrorHit> {
     let (tx, rx) = mpsc::channel();
     for (index, chunk) in chunks.into_iter().enumerate() {
@@ -91,83 +120,66 @@ pub fn stream_errors(chunks: Vec<Vec<String>>) -> Receiver<ErrorHit> {
                 .filter_map(|line| Entry::parse(line))
                 .filter(Entry::is_error);
             for entry in errors {
-                if tx
-                    .send(ErrorHit {
-                        chunk: index,
-                        entry,
-                    })
-                    .is_err()
-                {
-                    // The receiver has gone away; nobody wants the rest.
-                    return;
+                if tx.send(ErrorHit { chunk: index, entry }).is_err() {
+                    return; // the receiver has gone; nobody wants the rest
                 }
             }
         });
     }
-    // `tx` is dropped here, so only the workers' clones keep the channel open.
+    rx
+}
+
+pub fn page_errors(chunks: Vec<Vec<String>>) -> Receiver<ErrorHit> {
+    let hits = stream_errors(chunks);
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
+        let mut paged = HashSet::new();
+        for hit in hits {
+            if paged.insert(hit.entry.path.clone()) && tx.send(hit).is_err() {
+                return;
+            }
+        }
+    });
     rx
 }
 ```
 
-The whole exercise turns on one rule: the receiver sees "closed" when every sender has been dropped. Each worker's clone is dropped when its closure ends. The original `tx` is a local, so it is dropped when the function returns. After that, the channel's lifetime is exactly the lifetime of the workers.
+In `stream_errors`, Harbour's `drop(tx)` isn't needed: the original `tx` is a local, dropped when the function returns `rx`, so the channel lives exactly as long as the workers. The handles are dropped without a join, which detaches the threads, and the channel is how the caller learns they're done.
 
-The classic way to get this wrong is to keep a sender alive by accident: stash `tx` in a struct, or return it alongside `rx`, or move the original into the last worker in a way that leaves another copy around. The consumer's loop then never ends, which is why the tests give up after five seconds rather than hanging.
+The pager needs a memory of the paths paged so far, and the question is who owns it. Here one thread does: it reads every hit from `stream_errors`, and passes on only those whose path `insert` hasn't seen. Nothing is shared, so nothing is locked, and the workers don't wait for each other at all. When the workers finish, the inner channel closes, the forwarding loop ends, its `tx` is dropped, and the caller's channel closes behind the last page.
 
-There are no handles to join. Dropping a `JoinHandle` detaches the thread; it carries on and the channel tells the caller when it's done. That is what lets the function return before the work is finished.
+The other good answer shares a `Mutex<HashSet<String>>` between the workers, and each worker sends a hit only if `insert` under the lock returns `true`. What doesn't work is Box office's mistake: `contains` under one guard and `insert` under another lets two workers both see a path as new, and both page it. The test with eight chunks failing on one path catches that only when the timing lands; the rule holds on every run.
 
-`send` fails only if the receiver has been dropped. Stopping early in that case is polite: there is no point parsing the rest of a chunk for nobody. `.unwrap()` there would turn "the caller lost interest" into a panic.
-
-Order within a chunk comes for free, because one thread sends its hits in sequence. Order between chunks is up to the scheduler, so the tests sort or filter by chunk before comparing.
+Hits from one chunk stay in line order through both channels, because one thread sends them and one thread forwards them, so the first page for a path within a chunk is its first error there. Between chunks there's no order to keep, which is why the tests sort.
 
 <!-- stage: stretch3 -->
-`thread::spawn` demands `'static` closures because nothing ties the thread's life to the caller's stack frame. `thread::scope` supplies the missing guarantee: every thread spawned on the scope is joined before `scope` returns. With that, the compiler lets the threads borrow anything that outlives the scope, here both `lines` and `self`.
+Scoped threads let the workers borrow both the log and the cruncher, and an `RwLock` lets all of them read the ignore list at once:
 
 ```rust
-#[derive(Debug, Default)]
 pub struct Cruncher {
     ignored: RwLock<HashSet<String>>,
 }
 
 impl Cruncher {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
     pub fn ignore(&self, path: &str) {
-        self.ignored
-            .write()
-            .expect("ignore list lock poisoned")
-            .insert(path.to_string());
+        self.ignored.write().expect("ignore list lock poisoned").insert(path.to_string());
     }
 
     pub fn is_ignored(&self, path: &str) -> bool {
-        self.ignored
-            .read()
-            .expect("ignore list lock poisoned")
-            .contains(path)
+        self.ignored.read().expect("ignore list lock poisoned").contains(path)
     }
 
     pub fn slowest<'a>(&self, lines: &'a [String], workers: usize) -> Option<&'a str> {
         let chunk_size = lines.len().div_ceil(workers.max(1)).max(1);
-
         thread::scope(|scope| {
             let handles: Vec<_> = lines
                 .chunks(chunk_size)
                 .map(|chunk| scope.spawn(move || self.slowest_in(chunk)))
                 .collect();
-
             handles
                 .into_iter()
                 .filter_map(|handle| handle.join().expect("worker thread panicked"))
-                // Chunks are joined in order, so only a strictly slower line
-                // may replace an earlier one.
-                .reduce(|best, candidate| {
-                    if candidate.0 > best.0 {
-                        candidate
-                    } else {
-                        best
-                    }
-                })
+                .reduce(|best, candidate| if candidate.0 > best.0 { candidate } else { best })
                 .map(|(_, line)| line)
         })
     }
@@ -179,10 +191,7 @@ impl Cruncher {
             let Some(entry) = Entry::parse(line) else {
                 continue;
             };
-            if ignored.contains(&entry.path) {
-                continue;
-            }
-            if best.is_none_or(|(millis, _)| entry.millis > millis) {
+            if !ignored.contains(&entry.path) && best.is_none_or(|(millis, _)| entry.millis > millis) {
                 best = Some((entry.millis, line));
             }
         }
@@ -191,10 +200,12 @@ impl Cruncher {
 }
 ```
 
-The `'a` on `slowest` says the result lives as long as the caller's slice, not as long as `self` or the scope. Giving the helper its own `'a` carries that through the thread boundary. `move` on the scoped closure only moves the `chunk` reference and the `&self`, both of which are `Copy`.
+(`new` is `Self::default()`, with `#[derive(Default)]` on the struct.)
 
-`RwLock` allows any number of readers or one writer. Every worker takes a read guard at once and none of them waits for another, where a `Mutex` would make them queue. `ignore` takes `&self` because the lock supplies interior mutability, and that is also why `Cruncher` is `Sync` and the last test can call it from two threads.
+`thread::scope` is Call centre's stretch 3; what's new is that the answer leaves the scope. It can, because it borrows from `lines`, which was alive before the scope began, not from anything a thread owns. The `'a` on the helper is what carries that through: written out, the line it returns borrows from the piece, which borrows from `lines`. Left out, it borrows from `self`, and `slowest` can't promise `'a`. `move` on the scoped closure copies two references, `chunk` and `self`.
 
-The tie rule is easy to break twice: use `>`, not `>=`, both inside a chunk and when reducing across chunks. `Iterator::max_by_key` looks tempting but returns the *last* maximum.
+`RwLock` is Box office's stretch 3 again: every worker holds a read guard at once, where a `Mutex` would make them take turns. A `Mutex` passes every test, since no test can see the workers queueing, and it breaks the rule that no worker waits to read.
 
-`div_ceil` gives at most `workers` pieces; the final `.max(1)` is there because `chunks(0)` panics, which is what you'd get for an empty log.
+`div_ceil` gives at most `workers` pieces, and the `.max(1)` is there because `chunks(0)` panics, which is what an empty log would ask for. Ties are broken twice, with a strict `>` in both places: inside a piece, and across pieces, joined in order. `max_by_key`, from Race results, returns the *last* of several equal maximums, so it gets the tie wrong.
+
+Cloning each piece into `thread::spawn` and handing back an index to look up in `lines` also passes the tests, with a copy of the whole log made to get there, which is the one thing this stage says not to do.

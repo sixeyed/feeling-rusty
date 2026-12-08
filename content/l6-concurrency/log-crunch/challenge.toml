@@ -1,15 +1,16 @@
 id = "l6-log-crunch"
 title = "Log crunch"
 level = 6
+order = 70
 kind = "write"
-summary = "Summarise server logs on several threads: spawn and join, share a tally, stream results over a channel, then borrow with scoped threads."
-estimate_minutes = 45
+summary = "The Level 6 capstone: crunch a server log on several threads. A thread per chunk and then a pool of workers, a shared tally the dashboard only sees whole, errors streamed and paged once over channels, and a search that borrows the log. The tools are all ones you know; choosing between them is the work."
+estimate_minutes = 50
 topics = ["threads", "join-handle", "move-closures", "arc-mutex", "mpsc-channels", "scoped-threads", "rwlock"]
-prerequisites = []
+prerequisites = ["l6-toll-booth"]
 
 [[stage]]
 id = "core"
-title = "One thread per chunk"
+title = "A thread per chunk, then a pool"
 
 [[stage]]
 id = "stretch1"
@@ -17,7 +18,7 @@ title = "A shared tally"
 
 [[stage]]
 id = "stretch2"
-title = "Stream the errors"
+title = "Stream the errors, page them once"
 
 [[stage]]
 id = "stretch3"

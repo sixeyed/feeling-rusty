@@ -7,6 +7,7 @@
 //! everything after them fans the work out across threads.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex, RwLock};
 use std::thread::{self, ThreadId};
@@ -130,6 +131,55 @@ pub fn total(reports: &[ChunkReport]) -> Stats {
         .fold(Stats::default(), |sum, report| sum.merge(report.stats))
 }
 
+/// Crunches the chunks on a pool of at most `workers` threads (`0` counts as
+/// `1`, and there are never more workers than chunks).
+///
+/// Each worker calls `started` once, on its own thread, before it takes a
+/// chunk. The reports come back in chunk order, each with the id of the
+/// worker that crunched it.
+pub fn crunch_pool(chunks: Vec<Vec<String>>, workers: usize, started: fn()) -> Vec<ChunkReport> {
+    let workers = workers.max(1).min(chunks.len());
+    // The index of the next chunk nobody has taken yet.
+    let next = AtomicUsize::new(0);
+    let mut reports: Vec<Option<ChunkReport>> = vec![None; chunks.len()];
+
+    thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                scope.spawn(|| {
+                    started();
+                    let mut crunched = Vec::new();
+                    loop {
+                        // Taking a chunk is one operation, so no two workers
+                        // can be handed the same one.
+                        let index = next.fetch_add(1, Ordering::SeqCst);
+                        let Some(chunk) = chunks.get(index) else {
+                            break;
+                        };
+                        let report = ChunkReport {
+                            stats: crunch_chunk(chunk),
+                            thread: thread::current().id(),
+                        };
+                        crunched.push((index, report));
+                    }
+                    crunched
+                })
+            })
+            .collect();
+
+        for handle in handles {
+            for (index, report) in handle.join().expect("a worker's thread panicked") {
+                reports[index] = Some(report);
+            }
+        }
+    });
+
+    reports
+        .into_iter()
+        .map(|report| report.expect("every chunk is taken by exactly one worker"))
+        .collect()
+}
+
 /// Counts status codes from every chunk into a tally the caller also holds.
 ///
 /// Each chunk is counted on its own thread. Counts are added to whatever is
@@ -194,6 +244,26 @@ pub fn stream_errors(chunks: Vec<Vec<String>>) -> Receiver<ErrorHit> {
         });
     }
     // `tx` is dropped here, so only the workers' clones keep the channel open.
+    rx
+}
+
+/// Pages the on-call engineer once for each path that has a server error:
+/// the first hit on that path to arrive, and nothing more about it.
+///
+/// Returns straight away. The receiver closes once every chunk has been
+/// searched.
+pub fn page_errors(chunks: Vec<Vec<String>>) -> Receiver<ErrorHit> {
+    let hits = stream_errors(chunks);
+    let (tx, rx) = mpsc::channel();
+    // One thread owns the set of paths already paged, so nothing is shared.
+    thread::spawn(move || {
+        let mut paged = HashSet::new();
+        for hit in hits {
+            if paged.insert(hit.entry.path.clone()) && tx.send(hit).is_err() {
+                return;
+            }
+        }
+    });
     rx
 }
 
