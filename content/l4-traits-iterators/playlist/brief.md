@@ -1,4 +1,4 @@
-You're building the core of a music app: tracks, playlists, and the ways people want to slice them up. The types are small. The interest is in how they plug into the rest of Rust through traits, so that `{}` formatting, `.parse()`, `.into()` and `for` loops all work on your types.
+You're building the core of a music app: tracks, playlists, and the ways people want to slice them up. The types are small. The interest is in how they plug into the rest of Rust through traits, so that `{}` formatting, `.parse()`, `.into()` and `for` loops all work on your types. This is the last challenge of Level 4: the first three stages use what the six before it taught, together, and the last has you write an iterator of your own.
 
 <!-- stage: core -->
 The starter has a `Timed` trait, a `Track` struct, a `Playlist` struct and the shells of their methods. Fill them in.
@@ -25,7 +25,7 @@ impl Playlist {
 impl Timed for Playlist
 ```
 
-- `Timed::formatted` is a default method. Write it once in the trait, using only `self.seconds()`, as minutes, a colon, and seconds padded to two digits: `3:35`, `3:05`, `0:42`. Minutes just keep counting past an hour: 3660 seconds is `61:00`. Don't write `formatted` again in either `impl`.
+- `formatted` is a default method, like `quote` in Hire shop: write it once in the trait, using only `self.seconds()`, and not again in either `impl`. The tests implement `Timed` for a type of their own that only gives `seconds`. The format is minutes, a colon, and seconds padded to two digits: `3:35`, `3:05`, `0:42`. Minutes just keep counting past an hour: 3660 seconds is `61:00`.
 - A track's `seconds()` is its own length. A playlist's is the total of its tracks.
 - A track displays as `Artist - Title (m:ss)`.
 
@@ -41,7 +41,7 @@ playlist.formatted();         // "6:42"
 ```
 
 <!-- stage: stretch1 -->
-Tracks arrive from other places: tuples in code, lines in an import file. Teach `Track` the standard conversion traits so callers can use `.into()` and `.parse()`.
+Tracks arrive from other places: tuples in code, lines in an import file. Give `Track` the conversions from Paint mixer, so callers can use `.into()` and `.parse()`.
 
 Implement `From<(&str, &str, u32)> for Track`, where the tuple is `(title, artist, seconds)`.
 
@@ -66,6 +66,15 @@ Then loosen `Playlist::add` so it takes anything that can become a track:
 pub fn add(&mut self, track: impl Into<Track>)
 ```
 
+Last, read a whole import file into a playlist:
+
+```rust
+pub fn import(name: &str, text: &str) -> Result<Playlist, ParseTrackError>
+```
+
+- `text` has one track per line, in the format above. Lines that are empty, or only spaces, are skipped.
+- The first line that doesn't parse stops the import, and its error is the result.
+
 ```rust
 let a: Track = ("Low Tide", "The Estuaries", 215).into();
 let b: Track = "Low Tide; The Estuaries; 3:35".parse().unwrap();   // a == b
@@ -74,6 +83,11 @@ let b: Track = "Low Tide; The Estuaries; 3:35".parse().unwrap();   // a == b
 
 playlist.add(a);                                 // a Track still works
 playlist.add(("Kettle On", "Mo Finch", 187));    // and now so does a tuple
+
+Playlist::import("Road trip", "Low Tide; The Estuaries; 3:35\n\nKettle On; Mo Finch; 3:07\n")
+// Ok: a playlist called "Road trip" with two tracks
+Playlist::import("Broken", "Low Tide; 3:35\nKettle On; Mo Finch; 3:75")
+// Err(ParseTrackError::WrongFieldCount): the first bad line
 ```
 
 <!-- stage: stretch2 -->
@@ -81,21 +95,23 @@ Give `Playlist` some ways to ask questions about its tracks. Each one is a short
 
 ```rust
 impl Playlist {
-    pub fn tracks(&self) -> impl Iterator<Item = &Track> + '_
-    pub fn longer_than(&self, seconds: u32) -> impl Iterator<Item = &Track> + '_
+    pub fn tracks(&self) -> impl Iterator<Item = &Track>
+    pub fn longer_than(&self, seconds: u32) -> impl Iterator<Item = &Track>
     pub fn count_where(&self, predicate: impl Fn(&Track) -> bool) -> usize
     pub fn fits_in(&self, budget_seconds: u32) -> Vec<&Track>
     pub fn numbered(&self) -> Vec<String>
 }
 ```
 
-Copy the first two signatures exactly. `impl Iterator<Item = &Track>` means "some iterator over borrowed tracks, and I'm not saying which type"; the `+ '_` tells the compiler that the iterator borrows from the playlist. That's a lifetime, and they're covered properly at level 5.
+The first two return the iterator itself, as `finishers` did in Race results, and for the same reason they need no lifetime annotation: `&self` is the only reference passed in.
 
 - `tracks` yields every track in playing order.
 - `longer_than` yields the tracks with strictly more than `seconds` of running time, in order.
 - `count_where` returns how many tracks the caller's closure returns `true` for.
 - `fits_in` answers "what can I hear before I arrive?": the tracks from the start of the playlist that can be played in order, in full, within the budget. It stops at the first track that would go over, even if a shorter one comes later. A track that lands exactly on the budget fits.
 - `numbered` returns one line per track, numbered from 1, using the track's `Display` output: `1. The Estuaries - Low Tide (3:35)`.
+
+Two adapters you haven't used yet fit the last two: `take_while(|x| ...)` yields items until its closure first says `false`, then stops for good, and `a.zip(b)` pairs the items of two iterators, `(a1, b1)`, `(a2, b2)` and so on, until either runs out.
 
 ```rust
 // a playlist of four tracks lasting 215, 187, 241 and 302 seconds
@@ -106,7 +122,21 @@ playlist.fits_in(450);                               // the first two tracks (21
 ```
 
 <!-- stage: stretch3 -->
-Two people, two playlists, one car. Write an iterator that takes turns: one from the first, one from the second, and so on. Add this struct as written:
+Two people, two playlists, one car. Write an iterator that takes turns: one from the first, one from the second, and so on.
+
+Every iterator you've used so far came from the standard library. Here is the trait they all implement, cut down to the part you write:
+
+```rust
+pub trait Iterator {
+    type Item;
+    fn next(&mut self) -> Option<Self::Item>;
+    // and around seventy default methods: map, filter, take, sum, collect...
+}
+```
+
+`type Item;` is an associated type, the same kind of item as `type Err` in `FromStr` and `type Output` in `Add`, seen from the trait's side: a name the trait leaves for each impl to fill in. `next` hands out the next item, or `None` when there are no more. An iterator is a struct that remembers where it has got to, and implementing `Iterator` for it means writing `type Item = ...;` and `next`.
+
+Add this struct as written:
 
 ```rust
 pub struct Alternate<A, B> {
@@ -116,7 +146,7 @@ pub struct Alternate<A, B> {
 }
 ```
 
-with a constructor and an `Iterator` implementation:
+with a constructor and an `Iterator` implementation with this header:
 
 ```rust
 impl<A, B> Alternate<A, B> {
@@ -127,9 +157,12 @@ impl<A, B> Iterator for Alternate<A, B>
 where
     A: Iterator,
     B: Iterator<Item = A::Item>,
+{
+    // type Item, and next
+}
 ```
 
-The bounds say: `A` and `B` can be any two iterator types, as long as they yield the same type of item. That item type is what `Alternate` yields too.
+`A::Item` is the item type of `A`, and it can only be written because `A: Iterator` is stated: until `A` is known to be an iterator, the compiler doesn't know it has an `Item`. The bounds say `A` and `B` can be any two iterator types, as long as they yield the same type of item, and that type is what `Alternate` yields too: say so with `type Item`. Leave it out and you get E0046, "not all trait items implemented, missing: `Item`", as a missing method gave in Hire shop.
 
 - The first item comes from `first`, the next from `second`, and so on in turn.
 - When one side runs out, the rest of the other side follows with no gaps.
@@ -145,4 +178,4 @@ let mixed: Vec<char> = Alternate::new("ab".chars(), "WXYZ".chars()).collect();
 let shared = Alternate::new(yours.tracks(), mine.tracks());   // an Iterator<Item = &Track>
 ```
 
-You only write `next`. Every other iterator method (`map`, `filter`, `take`, `collect`, `sum`) comes for free.
+Once `next` exists, every default method of `Iterator` (`map`, `filter`, `take`, `collect`, `sum`) works on `Alternate`, and the tests use several.

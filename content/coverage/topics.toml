@@ -380,7 +380,6 @@ links = [
   { title = "rustfmt on GitHub", url = "https://github.com/rust-lang/rustfmt" },
 ]
 
-# not yet covered
 [[topic]]
 id = "constants-and-statics"
 level = 1
@@ -478,7 +477,6 @@ links = [
   { title = "Clone (std docs)", url = "https://doc.rust-lang.org/std/clone/trait.Clone.html" },
 ]
 
-# not yet covered
 [[topic]]
 id = "stack-and-heap"
 level = 2
@@ -591,7 +589,6 @@ links = [
   { title = "HashMap (std docs)", url = "https://doc.rust-lang.org/std/collections/struct.HashMap.html" },
 ]
 
-# not yet covered
 [[topic]]
 id = "generics"
 level = 3
@@ -722,103 +719,227 @@ links = [
 [[topic]]
 id = "traits"
 level = 4
+title = "Traits"
+links = [
+  { title = "Traits: defining shared behaviour (The Rust Book)", url = "https://doc.rust-lang.org/book/ch10-02-traits.html#defining-a-trait" },
+  { title = "Traits (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/trait.html" },
+]
 
 [[topic]]
 id = "default-methods"
 level = 4
+title = "Default methods"
+links = [
+  { title = "Default implementations (The Rust Book)", url = "https://doc.rust-lang.org/book/ch10-02-traits.html#default-implementations" },
+  { title = "Traits (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/trait.html" },
+]
 
 [[topic]]
 id = "display"
 level = 4
+title = "The Display trait"
+links = [
+  { title = "Display (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/hello/print/print_display.html" },
+  { title = "Display (std docs)", url = "https://doc.rust-lang.org/std/fmt/trait.Display.html" },
+]
 
 [[topic]]
 id = "from-into"
 level = 4
+title = "From and Into"
+links = [
+  { title = "From and Into (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/conversion/from_into.html" },
+  { title = "From (std docs)", url = "https://doc.rust-lang.org/std/convert/trait.From.html" },
+]
 
 [[topic]]
 id = "fromstr"
 level = 4
+title = "FromStr and parse"
+links = [
+  { title = "Parsing a String (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/conversion/string.html" },
+  { title = "FromStr (std docs)", url = "https://doc.rust-lang.org/std/str/trait.FromStr.html" },
+]
 
 [[topic]]
 id = "impl-trait"
 level = 4
+title = "impl Trait"
+links = [
+  { title = "Traits as parameters (The Rust Book)", url = "https://doc.rust-lang.org/book/ch10-02-traits.html#traits-as-parameters" },
+  { title = "Returning types that implement traits (The Rust Book)", url = "https://doc.rust-lang.org/book/ch10-02-traits.html#returning-types-that-implement-traits" },
+]
 
 [[topic]]
 id = "closures"
 level = 4
+title = "Closures"
+links = [
+  { title = "Closures (The Rust Book)", url = "https://doc.rust-lang.org/book/ch13-01-closures.html" },
+  { title = "Closures (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/fn/closures.html" },
+]
 
 [[topic]]
 id = "iterator-adapters"
 level = 4
+title = "Iterator adapters"
+links = [
+  { title = "Methods that produce other iterators (The Rust Book)", url = "https://doc.rust-lang.org/book/ch13-02-iterators.html#methods-that-produce-other-iterators" },
+  { title = "Adapters (std iter docs)", url = "https://doc.rust-lang.org/std/iter/index.html#adapters" },
+]
 
 [[topic]]
 id = "implementing-iterator"
 level = 4
+title = "Implementing Iterator"
+links = [
+  { title = "The Iterator trait and the next method (The Rust Book)", url = "https://doc.rust-lang.org/book/ch13-02-iterators.html#the-iterator-trait-and-the-next-method" },
+  { title = "Implementing Iterator (std iter docs)", url = "https://doc.rust-lang.org/std/iter/index.html#implementing-iterator" },
+]
 
-# not yet covered
 [[topic]]
 id = "trait-bounds"
 level = 4
+title = "Trait bounds"
+links = [
+  { title = "Trait bound syntax (The Rust Book)", url = "https://doc.rust-lang.org/book/ch10-02-traits.html#trait-bound-syntax" },
+  { title = "Bounds (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/generics/bounds.html" },
+]
 
 [[topic]]
 id = "orphan-rule"
 level = 4
+title = "The orphan rule"
+links = [
+  { title = "Implementing a trait on a type (The Rust Book)", url = "https://doc.rust-lang.org/book/ch10-02-traits.html#implementing-a-trait-on-a-type" },
+  { title = "Trait implementation coherence (The Rust Reference)", url = "https://doc.rust-lang.org/reference/items/implementations.html#trait-implementation-coherence" },
+]
 
 [[topic]]
 id = "operator-traits"
 level = 4
+title = "Operator overloading"
+links = [
+  { title = "Operator overloading (The Rust Book)", url = "https://doc.rust-lang.org/book/ch20-02-advanced-traits.html#default-generic-type-parameters-and-operator-overloading" },
+  { title = "Operator overloading (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/trait/ops.html" },
+]
 
 [[topic]]
 id = "associated-types"
 level = 4
+title = "Associated types"
+links = [
+  { title = "Placeholder types with associated types (The Rust Book)", url = "https://doc.rust-lang.org/book/ch20-02-advanced-traits.html#specifying-placeholder-types-in-trait-definitions-with-associated-types" },
+  { title = "Associated types (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/generics/assoc_items/types.html" },
+]
 
 [[topic]]
 id = "fn-traits"
 level = 4
+title = "The Fn traits"
+links = [
+  { title = "Moving captured values out and the Fn traits (The Rust Book)", url = "https://doc.rust-lang.org/book/ch13-01-closures.html#moving-captured-values-out-of-closures-and-the-fn-traits" },
+  { title = "Fn (std docs)", url = "https://doc.rust-lang.org/std/ops/trait.Fn.html" },
+]
 
 [[topic]]
 id = "blanket-impls"
 level = 4
+title = "Blanket implementations"
+links = [
+  { title = "Conditionally implementing methods with trait bounds (The Rust Book)", url = "https://doc.rust-lang.org/book/ch10-02-traits.html#using-trait-bounds-to-conditionally-implement-methods" },
+  { title = "Blanket implementations (std ToString docs)", url = "https://doc.rust-lang.org/std/string/trait.ToString.html#impl-ToString-for-T" },
+]
 
 [[topic]]
 id = "asref-borrow"
 level = 4
+title = "AsRef and Borrow"
+links = [
+  { title = "AsRef (std docs)", url = "https://doc.rust-lang.org/std/convert/trait.AsRef.html" },
+  { title = "Borrow (std docs)", url = "https://doc.rust-lang.org/std/borrow/trait.Borrow.html" },
+]
 
 [[topic]]
 id = "iterator-laziness"
 level = 4
+title = "Iterator laziness"
+links = [
+  { title = "Processing a series of items with iterators (The Rust Book)", url = "https://doc.rust-lang.org/book/ch13-02-iterators.html#processing-a-series-of-items-with-iterators" },
+  { title = "Laziness (std iter docs)", url = "https://doc.rust-lang.org/std/iter/index.html#laziness" },
+]
 
 [[topic]]
 id = "eq-hash-ord-contracts"
 level = 4
+title = "Eq, Hash and Ord contracts"
+links = [
+  { title = "Hash and Eq (std Hash docs)", url = "https://doc.rust-lang.org/std/hash/trait.Hash.html#hash-and-eq" },
+  { title = "Ord (std docs)", url = "https://doc.rust-lang.org/std/cmp/trait.Ord.html" },
+]
 
 [[topic]]
 id = "where-clauses"
 level = 4
+title = "where clauses"
+links = [
+  { title = "Clearer trait bounds with where clauses (The Rust Book)", url = "https://doc.rust-lang.org/book/ch10-02-traits.html#clearer-trait-bounds-with-where-clauses" },
+  { title = "Where clauses (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/generics/where.html" },
+]
 
 [[topic]]
 id = "generic-impls"
 level = 4
+title = "Generic impl blocks"
+links = [
+  { title = "Generics in method definitions (The Rust Book)", url = "https://doc.rust-lang.org/book/ch10-01-syntax.html#in-method-definitions" },
+  { title = "Implementation (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/generics/impl.html" },
+]
 
 [[topic]]
 id = "supertraits"
 level = 4
+title = "Supertraits"
+links = [
+  { title = "Using supertraits (The Rust Book)", url = "https://doc.rust-lang.org/book/ch20-02-advanced-traits.html#using-supertraits-to-require-one-traits-functionality-within-another-trait" },
+  { title = "Supertraits (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/trait/supertraits.html" },
+]
 
 [[topic]]
 id = "associated-consts"
 level = 4
+title = "Associated constants"
+links = [
+  { title = "Associated constants (The Rust Reference)", url = "https://doc.rust-lang.org/reference/items/associated-items.html#associated-constants" },
+  { title = "u32::MAX, an associated constant (std docs)", url = "https://doc.rust-lang.org/std/primitive.u32.html#associatedconstant.MAX" },
+]
 
 [[topic]]
 id = "try-from"
 level = 4
+title = "TryFrom and TryInto"
+links = [
+  { title = "TryFrom and TryInto (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/conversion/try_from_try_into.html" },
+  { title = "TryFrom (std docs)", url = "https://doc.rust-lang.org/std/convert/trait.TryFrom.html" },
+]
 
 [[topic]]
 id = "collect-and-fromiterator"
 level = 4
+title = "collect and FromIterator"
+links = [
+  { title = "collect (std Iterator docs)", url = "https://doc.rust-lang.org/std/iter/trait.Iterator.html#method.collect" },
+  { title = "FromIterator (std docs)", url = "https://doc.rust-lang.org/std/iter/trait.FromIterator.html" },
+]
 
 [[topic]]
 id = "intoiterator-for-references"
 level = 4
+title = "IntoIterator for references"
+links = [
+  { title = "IntoIterator (std docs)", url = "https://doc.rust-lang.org/std/iter/trait.IntoIterator.html" },
+  { title = "for and iterators: iter, iter_mut, into_iter (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/flow_control/for.html#for-and-iterators" },
+]
 
 # ---- Level 5 ----
 [[topic]]

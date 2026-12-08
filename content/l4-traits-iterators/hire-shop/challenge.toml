@@ -1,0 +1,33 @@
+id = "l4-hire-shop"
+title = "Hire shop"
+level = 4
+order = 10
+kind = "write"
+summary = "Implement your first trait for a tool hire shop's stock, give it a default method and Display, then write generic functions and a generic fleet bounded by it."
+estimate_minutes = 45
+topics = ["traits", "default-methods", "display", "trait-bounds", "where-clauses", "generics"]
+prerequisites = ["l3-left-luggage"]
+
+[[stage]]
+id = "core"
+title = "What can be hired"
+checks = [
+  { kind = "test" },
+  { kind = "source", file = "src/lib.rs", needs = ["impl Hire for Drill"], message = "Implement Hire for Drill" },
+]
+
+[[stage]]
+id = "stretch1"
+title = "A week for the price of five days"
+
+[[stage]]
+id = "stretch2"
+title = "Invoices for anything"
+
+[[stage]]
+id = "stretch3"
+title = "Two types at once, and a fleet"
+checks = [
+  { kind = "test" },
+  { kind = "source", file = "src/lib.rs", needs = ["where"], message = "Write the bounds in a where clause" },
+]

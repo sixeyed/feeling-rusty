@@ -1,0 +1,25 @@
+id = "l4-tape-measure"
+title = "Tape measure"
+level = 4
+order = 30
+kind = "fix-bug"
+summary = "A joiner's lengths in feet and inches add up wrong, and the same length written two ways counts as two. Fix the operator traits, then make Eq, Hash and Ord keep their promises."
+estimate_minutes = 45
+topics = ["operator-traits", "eq-hash-ord-contracts", "associated-consts", "hashset", "btreemap"]
+prerequisites = ["l4-paint-mixer"]
+
+[[stage]]
+id = "core"
+title = "Carry the inches"
+
+[[stage]]
+id = "stretch1"
+title = "Equal however it's written"
+
+[[stage]]
+id = "stretch2"
+title = "Equal lengths, equal hashes"
+
+[[stage]]
+id = "stretch3"
+title = "Shortest first, and no magic numbers"

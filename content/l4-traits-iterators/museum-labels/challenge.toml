@@ -1,0 +1,25 @@
+id = "l4-museum-labels"
+title = "Museum labels"
+level = 4
+order = 40
+kind = "fix-compile"
+summary = "A museum's label printer is being generalised from one exhibit type to anything printable, and the compiler objects. Fix it with generic impls, a supertrait, a newtype round the orphan rule and a blanket impl."
+estimate_minutes = 50
+topics = ["generic-impls", "blanket-impls", "orphan-rule", "supertraits", "display", "newtype"]
+prerequisites = ["l4-tape-measure"]
+
+[[stage]]
+id = "core"
+title = "A case for anything"
+
+[[stage]]
+id = "stretch1"
+title = "No label without Display"
+
+[[stage]]
+id = "stretch2"
+title = "Whose trait, whose type"
+
+[[stage]]
+id = "stretch3"
+title = "A label for everything printable"
