@@ -83,7 +83,7 @@ The `while` matters even though no test can show it. `wait` can return when nobo
 let water = self.changed.wait_while(water, |water| water.level != level).unwrap();
 ```
 
-`notify_one` would wake one of the three boats waiting for high water, and the other two would sleep on. It's right only when any one waiter can use the news and the others couldn't; here every waiter for that level can go. Asking `level()` in a loop, without the condvar, passes the tests too, but it keeps a CPU busy asking, which is what the condvar is for.
+`notify_one` would wake one of the three boats waiting for high water, and nothing would wake the other two. It's right only when any one waiter can use the news and the others couldn't; here every waiter for that level can go. Asking `level()` in a loop, without the condvar, passes the tests too, but it keeps a CPU busy asking, which is what the condvar is for.
 
 <!-- stage: stretch3 -->
 The starter made the barrier inside each boat's thread, so every boat had a barrier of its own, made for the whole convoy. Each boat waited for others that could never arrive at its barrier, because they were waiting at theirs. A `Barrier` counts only the threads that call `wait` on it, as a `Mutex` only protects what's inside it.

@@ -1,5 +1,5 @@
 <!-- stage: core -->
-Draw the two boats at the moment the test stops them in `between`. Which gate does each one hold, and which is each one waiting for? Now draw the same moment with the two boats holding the same gate.
+Draw the two boats at the moment the test stops them in `between`. Which gate does each one hold, and which is each one waiting for?
 
 ---
 
@@ -18,7 +18,7 @@ A guard holds its mutex until it's dropped: at the end of its block, at `drop(gu
 
 ---
 
-The fix is in `raise` in `src/stretch1.rs`, and it changes how long guards live, not what's done through them: `enter` and `leave` each need a guard, and no guard may be alive when `sluice` is called. Each of `enter` and `leave` is one step under one guard, so Box office's rule still holds.
+The fix is in `raise` in `src/stretch1.rs`, and it changes how long the guard lives, not what's done through it: when `sluice` runs, this thread must hold nothing. `enter` is still one step under one guard, so Box office's rule still holds.
 
 <!-- stage: stretch2 -->
 Two different things go wrong. A boat that arrives when the water is already at its level never leaves. And a boat that is waiting when the keeper changes the level never hears about it. For each, which line would have to tell it?
