@@ -40,4 +40,4 @@ Call centre's `thread::scope` lets threads borrow for the length of a scope. Box
 
 ---
 
-In `slowest`, size the pieces so there are at most `workers` of them and the size is never 0, and give each piece a scoped thread that returns its best time and line. The search of one piece belongs in a private helper whose signature ties the line it returns to the piece's lifetime, not to `self`'s. For ties, in the helper and when the pieces' answers are combined in order, only a strictly larger time replaces the best so far.
+The work is in `slowest`, with the search of one piece in a private helper. The helper's signature is the hard part: the line it returns has to borrow from the piece it was given, not from `self`. For ties, look at what happens when a later line's time only equals the best so far, inside a piece and again when the pieces' answers come back.

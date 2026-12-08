@@ -92,10 +92,11 @@ Only where one construct is the stage's teaching point and tests can't pin it, e
 | Call centre | stretch2 | source | forbids `RefCell`, `Mutex`, `RwLock` in `src/stretch2.rs` | Give each operator a tally of their own |
 | Call centre | stretch3 | source | needs `thread::scope` | Borrow with thread::scope |
 | Canal lock | stretch2 | source | needs `notify_all` in `src/stretch2.rs` | Wake every waiting boat with notify_all |
+| Toll booth | core | clippy | `cargo clippy --all-targets -- -D warnings` is clean | clippy's own |
 | Toll booth | core | source | forbids `Mutex` and `RwLock` in `src/lib.rs` | Count with an atomic, not a lock |
 | Toll booth | stretch3 | source | needs `thread_local!` in `src/stretch3.rs` | Give each thread its own with thread_local! |
 
-Pizza ovens, Box office, Harbour and Log crunch have none. The design expected three; the table now has five, and the two additions are explained under "As built".
+Pizza ovens, Box office, Harbour and Log crunch have none. The design expected three source checks; the table now has five, and the two additions are explained under "As built". Toll booth's core also runs clippy.
 
 ## Other work
 
@@ -118,16 +119,21 @@ Pizza ovens, Box office, Harbour and Log crunch have none. The design expected t
 
 Where the challenges differ from the design above.
 
-- **Canal lock:** the stages run core (two mutexes taken in opposite orders), stretch1 (a guard held across a call that needs the same mutex), stretch2 (`Condvar`, including the missed wake-up) and stretch3 (`Barrier`). The design had `Barrier`, then `Condvar`, then the missed wake-up. The same-thread deadlock keeps the promise Box office made, and the missed wake-up is part of the `Condvar` stage.
+- **Canal lock:** the stages run core (two mutexes taken in opposite orders), stretch1 (a guard held across a call that needs the same mutex), stretch2 (`Condvar`, including the missed wake-up) and stretch3 (`Barrier`). The design had `Barrier`, then `Condvar`, then the missed wake-up. Core keeps the promise Box office made about taking two locks, and the same-thread deadlock follows from Box office's warning about calling `lock()` while holding a guard. The missed wake-up is part of the `Condvar` stage.
 - **Source checks:** five, not three. Call centre's stretch2 forbids `RefCell`, `Mutex` and `RwLock` in `src/stretch2.rs`, because an `Arc<RwLock<_>>` passes every test and rustc's note suggests it. Canal lock's stretch2 needs `notify_all`, as a backstop, since waking only one of several waiting boats is the mistake the stage is about. Toll booth's core forbids `RwLock` as well as `Mutex`, with the message "Count with an atomic, not a lock", because an `RwLock<u64>` skips the same lesson. The other two are as designed.
-- **Log crunch** is the capstone and had little to cut. Its core gained `crunch_pool` and its stretch2 gained `page_errors`, because the old stages only repeated Pizza ovens and Harbour. Every test in it now runs under a two-second timeout.
+- **Log crunch** is the capstone and had little to cut. Its core gained `crunch_pool` and its stretch2 gained `page_errors`, because the old stages only repeated Pizza ovens and Harbour. Every test that could hang now runs under a two-second timeout: the pool's two tests in core and every test in the stretches.
 - **Forcing interleavings:** the code takes a hook parameter and calls it at the moment that matters (`ready`, `between`, `started`, `alongside`). The test's hook waits at a `Barrier` or probes with `try_lock`, so the interleaving happens every run and nothing sleeps. Timeout helpers tell a timeout from a panic, so a panic in learner code is not reported as a deadlock.
 - **What the tests can't see.** Each is named in the brief or the walkthrough.
+  - Box office's core passes with one guard held for a window's whole queue.
   - Box office stretch1 passes with a two-lock fix that locks before the hook.
   - Toll booth's core passes with `fetch_add` followed by `load`.
+  - Toll booth's stretch1 passes with a `Mutex<Option<_>>` and `Box::leak`; its stretch3 check passes if `thread_local!` appears anywhere outside a comment.
   - Call centre's core passes with `Arc` and a deep copy of the list per thread.
+  - Call centre's stretch2 passes with the counting done on the calling thread.
+  - Harbour's stretch1 passes with `unload(&quay, usize::MAX)`.
   - Harbour's `work_the_quay` passes if it ignores the channel it is given.
-  - Canal lock's stretch2 passes with `if` for `while`, and its stretch3 passes without a barrier.
-  - Log crunch's stretch1 passes with a lock per line.
-- **Platforms:** everything was run on macOS only before the pull request. CI's challenges job is the first Linux run.
+  - Canal lock's stretch2 passes with `if` for `while`, and also with a loop that polls `level()`; its stretch3 passes without a barrier.
+  - Log crunch's core passes with fixed groups of chunks per worker, usually passes with `load` then `fetch_add`, and passes with a pool that calls `started` before its first take and holds the queue's guard while it crunches.
+  - Log crunch's stretch1 passes with a lock per line, and its stretch2 usually passes with `contains` and `insert` under two guards. Its stretch3 passes with a `Mutex` for the `RwLock`, and with cloned pieces and an index.
+- **Platforms:** the per-task runs were on macOS. The final review ran every solution 30 times, and the fix-bug starters stage by stage, in a Linux container (aarch64). CI's challenges job is the first x86-64 Linux run.
 - **`rayon`** moved to Level 7, as planned.

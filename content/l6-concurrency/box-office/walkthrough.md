@@ -43,9 +43,9 @@ between();
 plan.lock().unwrap().issue(Ticket::new(&seat, buyer));
 ```
 
-Each guard was a temporary, dropped at the end of its statement. Between the two statements the plan was unlocked, and "A1 is free" was already old news: Bo's window could lock the plan, find A1 free too, and issue it. Then Ada's window came back and issued A1 again. The tests opened that gap every time; in a real box office it opens now and then, which is worse, because it'd pass every test you ran.
+Each guard was a temporary, dropped at the end of its statement, so between the two the plan was unlocked and "A1 is free" was already old news: Bo's window could lock it, find A1 free too, and issue it, then Ada's window issued A1 again. The tests opened that gap every time; a real box office opens it now and then, which is worse: it passes every test you run.
 
-This is the lesson of the stage: **a `Mutex` protects data, not a sequence of steps.** Every access was locked, and the program still broke its own rule, because the rule ("never two tickets for one seat") is about a check and the action it decides, and those were under two different guards. That's a *race condition* in the logic: the outcome depends on which thread gets there first. It isn't a data race, two threads touching the same memory at once with nothing to order them, which safe Rust doesn't compile. The fix is one guard from the check to the act:
+The lesson: **a `Mutex` protects data, not a sequence of steps.** Every access was locked and the program still broke its rule ("never two tickets for one seat"), which is about a check and the action it decides: two steps under two guards. That's a *race condition* in the logic: the outcome depends on which thread gets there first. It isn't a data race (two threads touching the same memory with nothing to order them), which safe Rust doesn't compile. The fix is one guard from the check to the act:
 
 ```rust
 pub fn sell_best_available(
@@ -61,11 +61,11 @@ pub fn sell_best_available(
 }
 ```
 
-Now Bo's window waits at `lock()` until Ada's sale is done, then finds A2. The `?` returns with the guard dropped, so a sold-out answer unlocks too.
+Now Bo's window waits at `lock()` until Ada's sale is done, then finds A2. The `?` drops the guard as it returns, so selling out unlocks too.
 
-Three fixes that look right aren't. Finding the seat under one lock and then selling it with core's `sell` under another refuses the second window with `AlreadySold` while A2 sits empty: still two locks, failing safe but wrong. Calling `plan.lock()` again while `seats` is alive waits for ever, as the tests said, because this thread holds the guard it's waiting for. Moving the second `lock()` above `between`, so a guard is held while the hook runs, passes the tests and is still two locks: the seat is found under one guard and issued under another, and the gap between them is one the tests can't reach, because `between` is the only place they can send Bo in.
+Three fixes that look right aren't. Finding the seat under one lock and selling it with core's `sell` under another refuses Bo with `AlreadySold` while A2 sits empty: still two locks, failing safe but wrong. Calling `plan.lock()` again while `seats` is alive waits for ever, as the tests said: this thread holds the guard it's waiting for. Moving the second `lock()` above `between`, so a guard is held while the hook runs, passes the tests and is still two locks, with a gap between finding and issuing that the tests can't reach: `between` is their only way to send Bo in.
 
-Holding the lock longer is the price. If something slow, a card payment, had to happen in the middle, the usual design is to mark the seat as held under the lock, let go for the payment, and lock again to confirm or release it. Taking two different locks at once is where real care is needed; Canal lock is about that.
+Holding the lock longer is the price. If something slow like a card payment had to happen in the middle, the usual design marks the seat held under the lock, lets go for the payment, then locks again to confirm or release it. Taking two locks at once needs real care; that's Canal lock.
 
 <!-- stage: stretch2 -->
 Both functions that lock the plan take the guard out of a poisoned lock instead of panicking:

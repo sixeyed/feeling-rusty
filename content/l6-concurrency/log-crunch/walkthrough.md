@@ -1,5 +1,5 @@
 <!-- stage: core -->
-`crunch_chunks` is Pizza ovens' `bake_all`: spawn every thread, collect the handles, then join them in order, and the order of the joins is the order of the reports. `thread::current().id()` goes inside the closure, or every report records the caller.
+`crunch_chunks` is Pizza ovens' `bake_all`: spawn every thread, collect the handles, then join them in order, which is the order of the reports. `thread::current().id()` goes inside the closure, or every report records the caller.
 
 ```rust
 pub fn crunch_chunks(chunks: Vec<Vec<String>>) -> Vec<ChunkReport> {
@@ -66,11 +66,11 @@ pub fn crunch_pool(chunks: Vec<Vec<String>>, workers: usize, started: fn()) -> V
 }
 ```
 
-The pool puts three earlier lessons together. The workers borrow `chunks` and `next` inside `thread::scope`, Call centre's way, so nothing is cloned or wrapped in an `Arc`. `fetch_add` is the queue: Toll booth's one operation that hands every caller a different number, so no two workers ever get the same index, and a worker that gets an index past the end stops. And the results go into nothing shared: each worker keeps its own `(index, report)` pairs and hands them back through its join handle, as Call centre's operators handed back their tallies, and only the caller writes into `reports`. Several scoped threads writing into one `Vec` is what E0499 refuses.
+The pool puts three earlier lessons together. The workers borrow `chunks` and `next` inside `thread::scope`, Call centre's way, so nothing is cloned or wrapped in an `Arc`. `fetch_add` is the queue: Toll booth's one operation that hands every caller a different number, so no two workers get the same index, and one that gets an index past the end stops. The results go into nothing shared: each worker keeps its own `(index, report)` pairs and hands them back through its join handle, as Call centre's operators did their tallies, and only the caller writes into `reports`. Several scoped threads writing into one `Vec` is what E0499 refuses.
 
-A `Mutex<VecDeque<(usize, Vec<String>)>>` works as the queue too, as long as the guard goes before the crunching. `while let Some(job) = queue.lock().unwrap().pop_front()` doesn't do that: a temporary in a `while let` condition lives until the end of the loop body, so each worker holds the lock while it crunches and the pool runs one chunk at a time. That's why `started` comes after the first take: the test's workers wait at a barrier holding their first chunk, and a worker that still holds the queue's guard there keeps the other two from ever reaching it. `let job = queue.lock().unwrap().pop_front();` on a line of its own drops the guard at the semicolon. A channel of chunks with the `Receiver` in an `Arc<Mutex<_>>` works too, if the sending end is dropped once the last chunk is sent (Harbour's lesson), or the workers wait for ever.
+A `Mutex<VecDeque<(usize, Vec<String>)>>` works as the queue too, as long as the guard goes before the crunching. `while let Some(job) = queue.lock().unwrap().pop_front()` doesn't do that: a temporary in a `while let` condition lives until the end of the loop body, so each worker holds the lock while it crunches and the pool runs one chunk at a time. That's why `started` comes after the first take: the test's workers wait at a barrier holding their first chunk, and one still holding the queue's guard there keeps the other two from ever reaching it. `let job = queue.lock().unwrap().pop_front();` on a line of its own drops the guard at the semicolon. A channel of chunks with the `Receiver` in an `Arc<Mutex<_>>` works too, if the sender is dropped after the last chunk (Harbour's lesson); otherwise the workers wait for ever.
 
-`load` then `fetch_add` can pass the tests and isn't right: it's two steps, and two workers can take the same chunk and skip the next one; the tests catch that only when the timing lands. Splitting the chunks into fixed groups, one per worker, passes too and is a real pool, but a worker given the slow chunks finishes last while the others stand idle; a shared queue keeps them all busy.
+`load` then `fetch_add` can pass the tests and isn't right: in two steps, two workers can take the same chunk and skip the next; the tests catch that only when the timing lands. Splitting the chunks into fixed groups, one per worker, passes too and is a real pool, but a worker given the slow chunks finishes last while the others idle; a shared queue keeps them all busy.
 
 <!-- stage: stretch1 -->
 The API settles the tool, an `Arc<Mutex<_>>` the caller shares, and the dashboard rule settles how it's used:
@@ -206,7 +206,7 @@ impl Cruncher {
 }
 ```
 
-(`new` is `Self::default()`, with `#[derive(Default)]` on the struct.)
+(`new` is `Self::default()`, with `#[derive(Default)]` on the struct. `is_none_or` is true for `None` or when the closure is; `reduce` is a `fold` that starts from the first item.)
 
 `thread::scope` is Call centre's stretch 3; what's new is that the answer leaves the scope. It can, because it borrows from `lines`, which was alive before the scope began, not from anything a thread owns. The `'a` on the helper is what carries that through: written out, the line it returns borrows from the piece, which borrows from `lines`. Left out, it borrows from `self`, and `slowest` can't promise `'a`. `move` on the scoped closure copies two references, `chunk` and `self`.
 

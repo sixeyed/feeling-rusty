@@ -135,8 +135,8 @@ pub fn total(reports: &[ChunkReport]) -> Stats {
 /// `1`, and there are never more workers than chunks).
 ///
 /// Each worker calls `started` once, on its own thread, after it has taken
-/// its first chunk and before it crunches it. The reports come back in chunk order, each with the id of the
-/// worker that crunched it.
+/// its first chunk and before it crunches it. The reports come back in chunk
+/// order, each with the id of the worker that crunched it.
 pub fn crunch_pool(chunks: Vec<Vec<String>>, workers: usize, started: fn()) -> Vec<ChunkReport> {
     let workers = workers.max(1).min(chunks.len());
     // The index of the next chunk nobody has taken yet.

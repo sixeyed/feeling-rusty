@@ -85,14 +85,14 @@ sell_best_available(&plan, "Bo", || {})    // Ok("A2")
 sell_best_available(&plan, "Cy", || {})    // Err(SoldOut)
 ```
 
-Three tests use `between` to send a second customer. Ada asks for the best seat at one window, on a thread of her own. When her sale calls `between`, the test sends Bo to a second window, on another thread, to ask for the best seat too. The test checks the plan with `try_lock`, which takes the lock only if nobody holds it and never waits. If it can take the lock, Bo's whole sale happens there and then, before Ada's ticket is issued. If it can't, Bo waits for the lock like any other window. The tests can only send Bo in at `between`, but no window should be able to get in anywhere between Ada's look at the plan and her ticket. Either way, Ada asked first, and the tests expect her to get the best seat and Bo the next one, or "sold out" if there was only one.
+Three tests use `between` to send a second customer. Ada asks for the best seat at one window, on a thread of her own. When her sale calls `between`, the test sends Bo to a second window, on another thread, to ask for the best seat too. The test checks the plan with `try_lock`, which takes the lock only if nobody holds it and never waits. If it can take the lock, Bo's whole sale happens there and then, before Ada's ticket is issued. If it can't, Bo waits for the lock like any other window. Either way, Ada asked first, and the tests expect her to get the best seat and Bo the next one, or "sold out" if there was only one. The tests can only send Bo in at `between`, but no window should be able to get in anywhere between Ada's look at the plan and her ticket.
 
 Run them, and the three fail every time: Ada and Bo are both sold A1. The comment in the starter says what its author meant to do. Every look at the plan and every change to it is made under the lock, and the seat still goes twice. Fix `sell_best_available` so that no window can ever be sold a seat another window has.
 
 Two messages you may meet on the way:
 
 - **E0596** "cannot borrow `seats` as mutable, as it is not declared as mutable", if you keep a guard in a variable and then call `issue` through it: `issue` takes `&mut self`, so the guard has to be `mut`, as `waiting` was in core's example.
-- "still waiting after 2 seconds for Ada's sale: is something deadlocked?", if your code calls `lock()` while the same thread still holds a guard from the same mutex. A `RefCell` would panic there; a `Mutex` waits for the guard to be dropped, and the thread that would drop it is the one waiting.
+- "still waiting after 2 seconds for Ada's sale: is something deadlocked?", if your code calls `lock()` while the same thread still holds a guard from the same mutex. A `RefCell` would panic there; a `Mutex` won't hand over the lock, and today it waits for the guard to be dropped, and the thread that would drop it is the one waiting.
 
 If the test's own checks fail, you'll see "sell_best_available should call between once the seat is found" or "between should be called before the ticket is issued".
 

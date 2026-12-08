@@ -76,12 +76,10 @@ fn gate_held_at_between(direction: Direction) -> &'static str {
 /// Sends `up` up and `down` down at the same time, each on a thread of its
 /// own, and returns the boats that went through each gate, upper first.
 ///
-/// If the two boats hold different gates' mutexes when they call `between`,
-/// each one's `between` waits at a `Barrier` until the other is there too, so
-/// both have taken their first gate before either tries for its second. If
-/// they hold the same gate's mutex, the second boat can't get to `between`
-/// until the first has gone through, so there's nothing to wait for, and
-/// `between` does nothing.
+/// Where the code lets both boats reach `between` together, each one's
+/// `between` waits at a `Barrier` until the other is there too, so both
+/// have taken their first gate before either tries for its second. Where
+/// it can't, there's nothing to wait for, and `between` does nothing.
 fn up_and_down_at_once(up: &'static str, down: &'static str) -> (Vec<String>, Vec<String>) {
     let meet = gate_held_at_between(Up) != gate_held_at_between(Down);
     within_two_seconds(

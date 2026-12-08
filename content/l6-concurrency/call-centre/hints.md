@@ -18,7 +18,7 @@ The first errors are about `go_on_shift` alone: `spawn` asks things of its closu
 
 ---
 
-Two places change. `go_on_shift`'s bounds on `A`, as the helps say. And `Desk`'s `script` field, which the chain ends at, along with the lines in `staff` that make the script and hand it to each desk. Leave the bound alone when the tests' errors point at it.
+Two places change. `go_on_shift`'s bounds on `A`, as the helps say. And the `script` field of `Desk`, the struct the first note names, along with the lines in `staff` that make the script and hand it to each desk. Leave the bound alone when the tests' errors point at it.
 
 <!-- stage: stretch2 -->
 Each operator's thread only ever adds to the floor's tally, and nobody reads the tally until every thread has finished. Does it have to be one value that the threads share while they run?
