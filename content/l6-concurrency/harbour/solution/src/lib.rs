@@ -2,7 +2,7 @@
 //! Each ship sends its containers to the quay from a thread of its own, and
 //! whoever is unloading takes them off the other end.
 
-use std::sync::mpsc::{self, Receiver, SendError, Sender, TrySendError};
+use std::sync::mpsc::{self, Receiver, SendError, Sender, SyncSender, TrySendError};
 use std::thread::{self, JoinHandle};
 
 /// One container: its id, its weight in tonnes, and where it's going.
@@ -120,11 +120,15 @@ pub fn fill_quay(
     (rx, Vec::new())
 }
 
-/// Unloads a ship through a quay with room for `capacity` containers: the
-/// ship's thread waits whenever the quay is full, and the calling thread is
-/// the crane. Returns everything landed, in order.
-pub fn work_the_quay(capacity: usize, manifest: Vec<Container>) -> Vec<Container> {
-    let (tx, rx) = mpsc::sync_channel(capacity);
+/// Unloads a ship through a bounded quay, given as its two ends: the ship's
+/// thread sends on `tx`, waiting whenever the quay is full, and the calling
+/// thread is the crane, unloading from `rx`. Returns everything landed, in
+/// order.
+pub fn work_the_quay(
+    tx: SyncSender<Container>,
+    rx: Receiver<Container>,
+    manifest: Vec<Container>,
+) -> Vec<Container> {
     let ship = thread::spawn(move || {
         for container in manifest {
             if tx.send(container).is_err() {

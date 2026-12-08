@@ -80,7 +80,10 @@ fn a_ship_bigger_than_the_quay_is_unloaded_in_order() {
     let expected = cargo.clone();
     let landed = within_two_seconds(
         "a crane unloading nine containers through a quay for two",
-        move || work_the_quay(2, cargo),
+        move || {
+            let (tx, rx) = mpsc::sync_channel(2);
+            work_the_quay(tx, rx, cargo)
+        },
     );
     assert_eq!(landed, expected);
 }
@@ -91,7 +94,10 @@ fn a_quay_with_no_room_hands_each_container_straight_to_the_crane() {
     let expected = cargo.clone();
     let landed = within_two_seconds(
         "a crane unloading four containers through a quay for none",
-        move || work_the_quay(0, cargo),
+        move || {
+            let (tx, rx) = mpsc::sync_channel(0);
+            work_the_quay(tx, rx, cargo)
+        },
     );
     assert_eq!(landed, expected);
 }
@@ -99,7 +105,8 @@ fn a_quay_with_no_room_hands_each_container_straight_to_the_crane() {
 #[test]
 fn an_empty_ship_lands_nothing() {
     let landed = within_two_seconds("a crane unloading an empty ship", || {
-        work_the_quay(3, Vec::new())
+        let (tx, rx) = mpsc::sync_channel(3);
+        work_the_quay(tx, rx, Vec::new())
     });
     assert!(landed.is_empty());
 }

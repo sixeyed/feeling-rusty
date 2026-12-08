@@ -1,7 +1,7 @@
 Port Calder handles container ships. A ship comes alongside, its containers go ashore one at a time onto the quay, and a crane lifts each one away. You're writing the harbour's library: every ship works on a thread of its own, and the quay between a ship and a crane is a channel.
 
 <!-- stage: core -->
-The last two challenges shared one value between threads: an `Arc` so that each thread could read it, and a lock so that one at a time could change it. A channel is the other way for threads to work together, and nothing is shared at all. One thread sends a value and another receives it, and ownership of the value goes with it: once it's sent, the sender can't touch it, and the receiver owns it outright, so there's nothing to lock.
+The last two challenges shared one value between threads, behind an `Arc` and a lock. A channel is the other way for threads to work together, and nothing is shared: one thread sends a value, another receives it, and ownership goes with it, so there's nothing to lock.
 
 `std::sync::mpsc::channel()` makes one and returns its two ends, a `Sender<T>` and a `Receiver<T>`. ("mpsc" is "multiple producer, single consumer"; stretch 2 is about the multiple producers.) Here's a weather station sending a reading to the thread that started it:
 
@@ -19,13 +19,12 @@ let reading = rx.recv().unwrap();   // waits until a reading arrives
 station.join().unwrap();
 ```
 
-- `send(value)` moves the value onto the channel. It never waits: a `channel()` has no limit on how many values it holds. It returns `Result<(), SendError<T>>`, which is an `Err` only if the `Receiver` has been dropped, so nobody could ever receive the value. The `Err` hands the value back: `SendError` is a tuple struct whose one field is the value, so the pattern `Err(SendError(value))` gets it. `SendError` is in `std::sync::mpsc`.
-- `recv()` takes the oldest value off the channel and, if there isn't one, waits until there is. It returns `Result<T, RecvError>`, which is an `Err` only when the channel is empty and every `Sender` has been dropped, so nothing more can ever come.
+- `send(value)` moves the value onto the channel. It never waits: a `channel()` has no limit. It returns `Result<(), SendError<T>>`, an `Err` only if the `Receiver` has been dropped, and the `Err` hands the value back: the pattern `Err(SendError(value))` gets it. `SendError` is in `std::sync::mpsc`.
+- `recv()` takes the oldest value off the channel, waiting until there is one. It returns `Result<T, RecvError>`, an `Err` only when the channel is empty and every `Sender` has been dropped, so nothing more can come.
 - Values sent from one `Sender` arrive in the order they were sent.
 - A value can go to another thread down a channel only if its type is `Send`, Call centre's trait. A `Container` is.
-- `try_recv()` doesn't wait: it's an `Err` at once if there's nothing there. `recv_timeout(duration)` waits up to that long. You won't need either; the tests' helper uses `recv_timeout`.
 
-The compiler works out the channel's `T` from how you use the two ends: what you send, or where the ends go. If nothing pins it yet, perhaps because the rest of the function is still a `todo!()`, you get **E0282** "type annotations needed", "cannot infer type of the type parameter `T` declared on the function `channel`", with the help "consider specifying a concrete type for the type parameter `T`" and `mpsc::channel::</* Type */>()`. If the first use of the `Sender` is a `move` into a thread, the same thing is reported as **E0283** "type annotations needed", with the note "the type must implement `Send`". Either way, write the rest of the function, or name the type: `mpsc::channel::<Container>()`.
+The compiler works out the channel's `T` from how you use its ends. If nothing pins it yet, perhaps because the rest of the function is still a `todo!()`, you get **E0282** "type annotations needed", "cannot infer type of the type parameter `T` declared on the function `channel`"; if the `Sender`'s first use is a `move` into a thread, it's **E0283** "type annotations needed", with "the type must implement `Send`". Write the rest of the function, or name the type: `mpsc::channel::<Container>()`.
 
 The starter has the harbour's container:
 
@@ -41,9 +40,9 @@ pub fn sail_in(manifest: Vec<Container>) -> (Receiver<Container>, JoinHandle<Vec
 pub fn unload(quay: &Receiver<Container>, count: usize) -> Vec<Container>
 ```
 
-- `deliver` sends the manifest's containers down the quay one at a time, in order, on whatever thread calls it. If the quay has closed, because its `Receiver` has gone, nothing more can be landed: `deliver` returns the containers still aboard, in manifest order, starting with the one that came back. If everything was landed, it returns an empty `Vec`.
-- `sail_in` brings a ship alongside. It makes a new channel and starts a thread, the ship, that delivers the manifest down it. It returns at once, without waiting for the ship, with the channel's `Receiver` and the ship's `JoinHandle`. Joining the ship gives what `deliver` left aboard.
-- `unload` takes `count` containers off the quay, in the order they arrive, waiting for each one. If the channel closes first, it stops and returns what it got. `unload(&quay, 0)` returns an empty `Vec` at once, without waiting for anything.
+- `deliver` sends the manifest's containers down the quay one at a time, in order, on whatever thread calls it. If the quay has closed (its `Receiver` has gone), it returns the containers still aboard, in manifest order, starting with the one that came back; otherwise an empty `Vec`.
+- `sail_in` makes a new channel and starts a thread, the ship, that delivers the manifest down it. It returns at once with the channel's `Receiver` and the ship's `JoinHandle`; joining the ship gives what `deliver` left aboard.
+- `unload` takes `count` containers off the quay, in the order they arrive, waiting for each one. If the channel closes first, it returns what it got. `unload(&quay, 0)` returns at once.
 
 ```rust
 let (quay, ship) = sail_in(vec![Container::new("AUR-1", 12, "Leeds"), Container::new("AUR-2", 9, "York")]);
@@ -53,11 +52,9 @@ ship.join().unwrap()   // []: nothing left aboard
 
 Add `use std::sync::mpsc;` and `use std::thread;` to the top of `src/lib.rs`; the starter imports only the types in the signatures.
 
-`send` takes the container by value, and from then on it's the quay's. Write anything after the `send` that still uses it, such as pushing it onto the list of what's left aboard in case the send failed, and you get **E0382** "use of moved value: `container`" (or "borrow of moved value: `container`" if you only read a field), with "value moved here" at the `send`. The help suggests cloning it before the send. Don't: a clone is a second container, one on the quay and one still aboard. That the compiler won't let a sender keep what it sent is the point of a channel. No two threads ever hold the same container, so there's nothing for them to fight over. If a send fails, the container comes back inside the `Err`.
+`send` takes the container by value, and from then on it's the quay's. Write anything after the `send` that still uses it, such as pushing it onto the list of what's left aboard in case the send failed, and you get **E0382** "use of moved value: `container`" (or "borrow of moved value: `container`" if you only read a field), with "value moved here" at the `send`. If a send fails, the container comes back inside the `Err`. A ship's closure that only borrows its `Sender` gets Pizza ovens' **E0373**; the cure is the same `move`.
 
-If the ship's closure only borrows the `Sender`, it's Pizza ovens' **E0373** again, "closure may outlive the current function, but it borrows `tx`, which is owned by the current function", and the cure is the same `move`.
-
-The tests that receive run on a thread of their own and wait up to two seconds for an answer, so code that waits for ever fails quickly. If there's no answer by then, the test fails with "still waiting after 2 seconds for ...: is something waiting for a container that will never come?" If your code panics, it fails at once with "the thread running ... panicked before answering", and the panic's own message is above it in the test's output. If `unload` unwraps what `recv` returns, that message is "called `Result::unwrap()` on an `Err` value: RecvError", from the test that sends two containers, drops its `Sender` and asks for five. One test checks that the ship has a thread of its own: `ship.thread().id()` is the id of the thread a `JoinHandle` is for.
+The tests that receive wait up to two seconds for an answer, failing with "still waiting after 2 seconds for ...: is something waiting for a container that will never come?", or at once with "the thread running ... panicked before answering" if your code panics, its own message above. One test checks the ship has a thread of its own with `ship.thread().id()`, the id of the thread a `JoinHandle` is for.
 
 <!-- stage: stretch1 -->
 `unload` has to be told how many containers to expect, and usually nobody knows: a ship sends what it has, and the crane works until the ship is done. The channel says when that is. When every `Sender` has been dropped and the channel is empty, the channel is closed: `recv` returns `Err`, and nothing more can ever arrive. A ship's thread owns its `Sender`, so when the thread finishes, the `Sender` is dropped with it, and the channel closes behind the last container.
@@ -124,7 +121,7 @@ The order the containers land in is this stage's first lesson in what concurrenc
 
 Each ship's thread needs a `Sender` it owns. A `move` closure in a `for` loop that uses the one `tx` gets **E0382** "use of moved value: `tx`", with "value moved into closure here, in previous iteration of loop"; in a `map` closure, the same thing is **E0507** "cannot move out of `tx`, a captured variable in an `FnMut` closure". Both have the help "consider cloning the value before moving it into the closure", and this time it's right: a clone for each ship.
 
-Then comes the mistake this stage is about. Clone a `Sender` for every ship, and the original `tx` is still alive in `harbour`. The channel closes only when every `Sender` has gone, that one included, and while it's alive the crane waits for it for ever, though it will never send a thing. The tests will tell you: every one of them fails after two seconds with "still waiting after 2 seconds for the harbour to finish unloading: is a sender still alive?" Make sure the original has gone before the crane starts to wait: `drop(tx)` once every ship has its clone, or move it into one of the ships in place of a clone. Whichever you choose, a harbour with no ships must still close its quay.
+Then comes the mistake this stage is about. When it happens, every one of the stage's tests fails after two seconds with "still waiting after 2 seconds for the harbour to finish unloading: is a sender still alive?" The channel closes only when every `Sender` has gone, and the original `tx` is one of them. Work out what is still alive while the crane waits, and get rid of it before the crane starts; there is more than one way. Whichever you choose, a harbour with no ships must still close its quay.
 
 One test checks that the ships are alongside at once. Its `alongside` records which thread called it and then waits at a `std::sync::Barrier`, which holds threads back until a set number of them, here three, are waiting at it. If the ships sail one after another, or `alongside` is called on the crane's thread, the first ship waits for ever for the other two, and the test fails after two seconds with "still waiting after 2 seconds for three ships that each wait until all three are alongside: is a sender still alive, or is a ship waiting for one that hasn't sailed?" If it gets an answer, it checks that `alongside` was called on three different threads, none of them the crane's: "alongside should be called once by each ship's thread", "alongside should be called on the ship's own thread", "two ships shared a thread".
 
@@ -151,21 +148,20 @@ Add two functions:
 
 ```rust
 pub fn fill_quay(capacity: usize, manifest: Vec<Container>) -> (Receiver<Container>, Vec<Container>)
-pub fn work_the_quay(capacity: usize, manifest: Vec<Container>) -> Vec<Container>
+pub fn work_the_quay(tx: SyncSender<Container>, rx: Receiver<Container>, manifest: Vec<Container>) -> Vec<Container>
 ```
 
 - `fill_quay` lands what it can on a new quay with room for `capacity` containers, with nobody unloading, on the calling thread, and never waits. It returns the quay's `Receiver`, holding the containers that fitted, and the containers that didn't, in manifest order. With room for three and five aboard, three land and two stay aboard.
-- `work_the_quay` unloads a whole ship through a new quay with room for `capacity` containers. The ship is a thread of its own that sends each container with `send`, waiting whenever the quay is full, and the calling thread is the crane. It returns everything landed, in order, and works for a quay of any size, 0 included.
+- `work_the_quay` unloads a whole ship through a quay the caller has already made, given as its two ends, `tx` and `rx`, from `sync_channel`. The ship is a thread of its own that sends each container on `tx` with `send`, waiting whenever the quay is full, and the calling thread is the crane, unloading from `rx`. It returns everything landed, in order, and works for a quay of any size, 0 included. `SyncSender` is in `std::sync::mpsc`.
 
 ```rust
 let (quay, left_aboard) = fill_quay(3, manifest_of_five);
 quay.iter().count()    // 3
 left_aboard.len()      // 2
-work_the_quay(2, manifest_of_nine)   // all nine, in order
+let (tx, rx) = mpsc::sync_channel(2);
+work_the_quay(tx, rx, manifest_of_nine)   // all nine, in order
 ```
 
-`deliver` takes a `&Sender`, and a `SyncSender` is a different type: hand it one and you get **E0308** "mismatched types", "expected `&Sender<Container>`, found `&SyncSender<_>`". The ship's loop in `work_the_quay` is yours to write again. A `match` on `try_send`'s result that handles `Full` and forgets the other `Err` gets **E0004** "non-exhaustive patterns: `Err(TrySendError::Disconnected(_))` not covered".
+`deliver` takes a `&Sender`, and a `SyncSender` is a different type: hand it one and you get **E0308** "mismatched types", "expected `&Sender<Container>`, found `&SyncSender<Container>`". The ship's loop in `work_the_quay` is yours to write again. A `match` on `try_send`'s result that handles `Full` and forgets the other `Err` gets **E0004** "non-exhaustive patterns: `Err(TrySendError::Disconnected(_))` not covered".
 
 If something sends to a full quay that nobody will ever take a container off, it waits for ever, and the test fails after two seconds with "still waiting after 2 seconds for ...: is a ship waiting for room on a full quay?"
-
-The tests can check that a quay holds no more than its capacity, with `fill_quay`, where nothing else is running. They can't check that `work_the_quay`'s ship was held back, because how far ahead it gets depends on how fast each thread runs; the walkthrough says why it is.

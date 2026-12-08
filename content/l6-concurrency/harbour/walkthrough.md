@@ -37,7 +37,7 @@ pub fn unload(quay: &Receiver<Container>, count: usize) -> Vec<Container> {
 
 `deliver` keeps the manifest's iterator in a variable, `hold`, instead of handing it to a `for` loop, because a `for` loop owns its iterator and nobody else can touch it. Once a send fails, `extend(hold)` takes everything the loop hadn't reached. A `for` loop with a `Vec` that, once anything is in it, collects the rest is as good.
 
-The container that failed comes back in the `SendError`, so nothing is cloned and nothing is lost. That's the deal a channel makes: `send` takes ownership, and gives it back only if nobody could receive it. Sending needs only `&Sender`, which is why `deliver` borrows it.
+The container that failed comes back in the `SendError`, so nothing is cloned and nothing is lost. That's the deal a channel makes: `send` takes ownership, and gives it back only if nobody could receive it. E0382's help, to clone the container before sending it, would make a second container, one on the quay and one still aboard. That the compiler won't let a sender keep what it sent is the point of a channel: no two threads ever hold the same container, so there's nothing for them to fight over. Sending needs only `&Sender`, which is why `deliver` borrows it.
 
 In `sail_in`, the channel is made on the calling thread. `move` gives the `Sender` to the ship's closure, and the `Receiver` goes back to the caller. `deliver(&tx, manifest)` only borrows `tx`, so without `move` the closure would borrow it, and `spawn` refuses a borrow. When `deliver` returns, the closure ends and drops `tx`: that's how the crane will learn the ship has finished, in the next stage.
 
@@ -64,7 +64,7 @@ pub fn start_crane(quay: Receiver<Container>) -> JoinHandle<Vec<Container>> {
 
 The end is exact, not a guess. A channel reports itself closed only when it is empty *and* every `Sender` has been dropped, so the crane can't stop with a container still on the quay, and it can't stop while a ship could still send one. The ship's thread drops its `Sender` when it finishes its manifest, after its last `send`, so the last thing the crane receives is the last container, and the next `recv` is the `Err`. No timing is involved: however slowly either thread runs, that's the order.
 
-A tempting alternative is `try_recv` in a loop, stopping at the first `Err`. That stops whenever the quay happens to be empty for a moment, which is a race: if the crane gets ahead of the ship, it goes home early. `recv` waits; that's what makes the loop right.
+A tempting alternative is `try_recv` in a loop, stopping at the first `Err`. That stops whenever the quay happens to be empty for a moment, which is a race: if the crane gets ahead of the ship, it goes home early. `recv` waits; that's what makes the loop right. (`try_recv` is for a thread with other work to do between looks, and `recv_timeout(duration)`, which waits up to a limit, is what the tests' helper uses to give up after two seconds.)
 
 `unload(&quay, usize::MAX)` would pass these tests too, since `unload` stops when the channel closes. It says "a very large number" when what you mean is "until the end", and the loop says that.
 
@@ -107,7 +107,7 @@ What's guaranteed: everything every ship sent arrives once, and each ship's cont
 `fill_quay` never waits; `work_the_quay` waits, with a crane at work on the other side:
 
 ```rust
-use std::sync::mpsc::TrySendError;
+use std::sync::mpsc::{SyncSender, TrySendError};
 
 pub fn fill_quay(capacity: usize, manifest: Vec<Container>) -> (Receiver<Container>, Vec<Container>) {
     let (tx, rx) = mpsc::sync_channel(capacity);
@@ -125,8 +125,11 @@ pub fn fill_quay(capacity: usize, manifest: Vec<Container>) -> (Receiver<Contain
     (rx, Vec::new())
 }
 
-pub fn work_the_quay(capacity: usize, manifest: Vec<Container>) -> Vec<Container> {
-    let (tx, rx) = mpsc::sync_channel(capacity);
+pub fn work_the_quay(
+    tx: SyncSender<Container>,
+    rx: Receiver<Container>,
+    manifest: Vec<Container>,
+) -> Vec<Container> {
     let ship = thread::spawn(move || {
         for container in manifest {
             if tx.send(container).is_err() {
@@ -144,6 +147,6 @@ pub fn work_the_quay(capacity: usize, manifest: Vec<Container>) -> Vec<Container
 
 In `work_the_quay`, the crane has to be working while the ship sends. Join the ship before unloading, or send from the calling thread, and the ship fills the quay and waits for room that only the crane can make, while the crane waits for the ship: neither moves again. That's a deadlock, made of nothing but channels.
 
-The bound is what the stage is for, and the tests can't see it here. At every moment, the ship has sent at most `capacity` containers more than the crane has taken, because each `send` past that waits for a `recv`. With `channel()` the ship could race ahead and leave its whole manifest on the quay; the containers would still arrive in order, so the tests would pass. Only timing could show the difference, and a test that depends on timing is a test that sometimes lies. `fill_quay`'s tests show the bound where nothing else is running.
+`work_the_quay` takes the quay's two ends rather than a capacity, so the bound is in its signature: the ship can only send on a `SyncSender`, and an unbounded `channel()` has no way in. Because of the bound, at every moment the ship has sent at most `capacity` containers more than the crane has taken, since each `send` past that waits for a `recv`. How far ahead it actually gets on a given run depends on how fast each thread runs, which is why no test looks at it: `fill_quay`'s tests show the bound where nothing else is running.
 
 `sync_channel(0)` passes each container hand to hand: every `send` waits for a `recv`. It's the tightest back-pressure there is, and it still works here, because the crane is always there to take.

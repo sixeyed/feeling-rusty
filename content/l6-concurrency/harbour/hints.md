@@ -7,7 +7,7 @@ There are three jobs here. `deliver` is the ship's end of the quay, `unload` is 
 
 ---
 
-In `deliver`, a failed `send` is where the ship stops, and what's left aboard is the container in the `Err` followed by whatever the loop hadn't reached yet, so the loop has to leave the rest of the manifest somewhere you can still get at it. In `sail_in`, the channel is made before the `spawn`, and its two ends go different ways. In `unload`, a `recv` that fails ends the unloading early.
+In `deliver`, a failed send is where the ship stops, and the return value is built from the container in the `Err` plus whatever the manifest still holds; decide how the loop keeps hold of that rest. In `sail_in`, the channel is made before the `spawn`, and its two ends go different ways. In `unload`, a `recv` that fails ends the unloading early.
 
 <!-- stage: stretch1 -->
 `unload` needed a count because nothing else told it when to stop. Something else does now: what happens to the channel when the ship's thread finishes?
@@ -36,7 +36,7 @@ In `harbour`, each ship's clone is made outside its closure, in the loop or `map
 
 ---
 
-`sync_channel(capacity)` gives a `SyncSender` with room for that many. `try_send` answers at once and hands the container back in `TrySendError::Full` when there's no room; `send` waits for room. The `Receiver` is the same type as ever, so `unload_all` will take it.
+`sync_channel(capacity)` gives a `SyncSender` with room for that many; `work_the_quay` is handed one ready-made. `try_send` answers at once and hands the container back in `TrySendError::Full` when there's no room; `send` waits for room. The `Receiver` is the same type as ever, so `unload_all` will take it.
 
 ---
 
