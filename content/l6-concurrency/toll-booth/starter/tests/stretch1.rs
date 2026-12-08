@@ -4,8 +4,10 @@ use common::within_two_seconds;
 use l6_toll_booth::stretch1::PriceBoard;
 use l6_toll_booth::{PriceTable, TARIFF};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Barrier};
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Arc, Barrier, Mutex};
 use std::thread;
+use std::time::Duration;
 
 // Each test has a builder of its own, which counts how many times it has
 // been called, so tests running at the same time can't add to each other's
@@ -123,5 +125,61 @@ fn four_lanes_asking_at_once_build_it_once() {
         RUSH_HOUR_BUILDS.load(Ordering::SeqCst),
         1,
         "four lanes asked for prices at the same moment, and the table should still be built once"
+    );
+}
+
+// The next test holds the first lane inside its builder while a second lane
+// asks for the table. The builder's first call tells the test it's inside,
+// then waits up to 300 milliseconds for a second call to say it has come in.
+// Any later call says so at once.
+
+static HELD_BUILDS: AtomicUsize = AtomicUsize::new(0);
+static HELD_INSIDE: Mutex<Option<Sender<()>>> = Mutex::new(None);
+static HELD_SECOND_IN: Mutex<Option<Sender<()>>> = Mutex::new(None);
+static HELD_WAITING_FOR_SECOND: Mutex<Option<Receiver<()>>> = Mutex::new(None);
+
+fn held_standard() -> PriceTable {
+    if HELD_BUILDS.fetch_add(1, Ordering::SeqCst) == 0 {
+        if let Some(inside) = HELD_INSIDE.lock().unwrap().take() {
+            let _ = inside.send(());
+        }
+        let waiting = HELD_WAITING_FOR_SECOND.lock().unwrap().take();
+        if let Some(second_in) = waiting {
+            let _ = second_in.recv_timeout(Duration::from_millis(300));
+        }
+    } else if let Some(second_in) = HELD_SECOND_IN.lock().unwrap().as_ref() {
+        let _ = second_in.send(());
+    }
+    PriceTable::parse(TARIFF)
+}
+
+#[test]
+fn a_lane_that_asks_while_the_table_is_being_built_waits_for_it() {
+    let (inside, first_is_inside) = mpsc::channel();
+    let (second_in, waiting_for_second) = mpsc::channel();
+    *HELD_INSIDE.lock().unwrap() = Some(inside);
+    *HELD_SECOND_IN.lock().unwrap() = Some(second_in);
+    *HELD_WAITING_FOR_SECOND.lock().unwrap() = Some(waiting_for_second);
+
+    let prices = within_two_seconds("two lanes to read the price board", move || {
+        let board = Arc::new(PriceBoard::new(held_standard));
+        let first = {
+            let board = Arc::clone(&board);
+            thread::spawn(move || board.price("car"))
+        };
+        first_is_inside
+            .recv()
+            .expect("the first lane should call the builder");
+        let second = thread::spawn(move || board.table().price("van"));
+        (
+            first.join().expect("the first lane's thread panicked"),
+            second.join().expect("the second lane's thread panicked"),
+        )
+    });
+    assert_eq!(prices, (Some(250), Some(400)));
+    assert_eq!(
+        HELD_BUILDS.load(Ordering::SeqCst),
+        1,
+        "a second lane built the table while the first was still building it"
     );
 }

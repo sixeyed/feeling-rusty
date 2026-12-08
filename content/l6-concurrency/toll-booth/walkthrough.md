@@ -35,7 +35,7 @@ self.cars.load(Ordering::SeqCst)          // another lane can add between these 
 
 If lanes A and B both add before either loads, both load 2 and both cars get receipt 2. It's the check-then-act bug from Box office, with atomics instead of guards: each step is atomic, and the pair isn't. It passes the tests, because no test can put a lane between those two lines on cue, but it's wrong. When a decision depends on the current value, such as a booth that shuts once it has let 500 cars through, `fetch_add`'s return value often isn't enough. `compare_exchange(expected, new, ..)` changes the value only if it's still what you expected, and tells you if it wasn't, and `try_update` (called `fetch_update` in older code) wraps that in a retry loop around a closure that decides. Each try is still one atomic step.
 
-An `RwLock<u64>` also passes the tests and the check, since the check only looks for `Mutex`. It's a lock all the same, and every car is a writer, so it buys nothing here.
+An `RwLock<u64>` would pass the tests, and the check forbids it along with `Mutex`: it's a lock all the same, and every car is a writer, so it buys nothing here.
 
 `SeqCst` is the right default. For a count like this one, `Relaxed` would give the same numbers: every ordering keeps `fetch_add` whole and its results distinct, and joining the lanes' threads makes their adds visible to the thread that joined them. What the orderings decide is what a thread may assume about *other* memory when it sees an atomic change, which matters when an atomic is used as a signal that something else is ready. That's for later; reach for `SeqCst` until then.
 
@@ -81,7 +81,7 @@ if self.table.get().is_none() {
 self.table.get().unwrap()
 ```
 
-it still lends out one table, because `set` refuses the second value, but two lanes can both see an empty cell and both build. The four-lane test catches that only when the timing lands, so a pass proves nothing.
+it still lends out one table, because `set` refuses the second value, but two lanes can both see an empty cell and both build. The tests hold one lane inside its builder while a second asks, so this version builds twice and fails.
 
 `table` returns `&PriceTable` with the board's lifetime: the reference points into the board's own field, and the borrow checker knows the cell is never emptied while the board is borrowed. That's what a `Mutex<Option<PriceTable>>` can't do: it builds once too, but anything you lend out from it has to go when the guard does. (`Box::leak` gets round that by never dropping the table, and passes the tests: a lock and a leak, where a `OnceLock` does the job alone.) Building the table in `new` instead would also lend out one table, and the first test says it's built too early.
 

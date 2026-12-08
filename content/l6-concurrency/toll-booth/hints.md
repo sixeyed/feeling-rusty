@@ -29,7 +29,7 @@ A `static`'s initialiser runs at compile time, and building a `PriceTable` can o
 
 ---
 
-`STANDARD_PRICES` goes in `src/stretch2.rs`, and its initialiser is a function that makes the table from `TARIFF` the way the starter's `standard_prices` did. `standard_prices` then builds nothing: it borrows the table out of the static, going through the deref.
+`STANDARD_PRICES` goes in `src/stretch2.rs`, and what you hand `LazyLock::new` is a recipe for the table, something it can call later, not the table itself. `standard_prices` then builds nothing: it borrows the table out of the static, going through the deref.
 
 <!-- stage: stretch3 -->
 No lane ever reads another's tally, yet every car in every lane takes the one lock. If each thread had a counter that no other thread could see, what would there be left to lock?
@@ -40,4 +40,4 @@ No lane ever reads another's tally, yet every car in every lane takes the one lo
 
 ---
 
-In `src/stretch3.rs`, the list, its lock and the `ThreadId` lookups go, and a `thread_local!` block declares the tally, starting at 0. Each of the three functions then works on the current thread's tally only: one adds to it, one reads it, and one takes it, leaving 0 behind.
+In `src/stretch3.rs`, the list, its lock and the `ThreadId` lookups go, and a `thread_local!` block declares the tally, starting at 0. Each of the three functions then works on the current thread's tally only.

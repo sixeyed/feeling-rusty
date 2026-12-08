@@ -40,9 +40,9 @@ let now = ON_LOAN.load(Ordering::SeqCst);                // reads it: 2
 
 Every operation takes an `Ordering`, the one from `std::sync::atomic`, not `std::cmp`'s. It isn't about the atomic itself: every ordering keeps each operation on the atomic whole. It's about the program's other memory, the writes other threads made before or after, and what this thread is guaranteed to see of them. `Ordering::SeqCst` is the strongest: every `SeqCst` operation in the program happens in one order that all the threads agree on. Use `SeqCst` until you have a reason not to. A plain counter that nothing else depends on, like this one, would count just as exactly with `Relaxed`, the weakest; but choosing a weaker ordering means reasoning about the memory model, which is beyond this challenge.
 
-An atomic makes *one* operation indivisible, not two in a row. Change it and then read it, or read it and then change it, and another lane can get in between, exactly as another window got in between Box office's two guards. So whatever `let_through` needs, get it from one operation.
+An atomic makes *one* operation indivisible, not two in a row. Change it and then read it, or read it and then change it, and another lane can get in between, exactly as another window got in between Box office's two guards.
 
-Replace the `Mutex<u64>` with an `AtomicU64`, and keep the three signatures. The core tests pass on the starter already; what doesn't is this stage's other check, a look at `src/lib.rs`: comments aside, the word `Mutex` mustn't appear in it anywhere, not in a `use` line, a type, or even a string, or the check says "src/lib.rs still has `Mutex`." Clippy must be clean too.
+Replace the `Mutex<u64>` with an `AtomicU64`, and keep the three signatures. The core tests pass on the starter already; what doesn't is this stage's other check, a look at `src/lib.rs`: comments aside, neither `Mutex` nor `RwLock` may appear in it anywhere as a word, not in a `use` line, a type, or even a string, or the check says "src/lib.rs still has `Mutex`." (or "`RwLock`"). An `RwLock` would be a lock all the same. Clippy must be clean too.
 
 On the way you may meet:
 
@@ -112,13 +112,13 @@ kiosk.menu.set(Vec::new())                                 // Err(the Vec you pa
 - `get()` gives `Option<&T>`, and `set(value)` gives `Err(value)` back if the cell was set already.
 - `OnceLock<T>` is `Sync` when `T` is `Send` and `Sync`, and `OnceLock::new` is a `const fn`.
 
-Until `table` exists the tests stop with **E0599** "no method named `table` found for struct `PriceBoard` in the current scope". After that you may meet:
+Until `table` exists the tests stop with **E0599** "no method named `table` found for struct `PriceBoard` in the current scope", and once for `Arc<PriceBoard>`. After that you may meet:
 
-- **E0515** "cannot return reference to temporary value", if `table` builds a table and lends it out: the table is dropped when `table` returns. A `Mutex<Option<PriceTable>>` gets **E0515** "cannot return value referencing local variable", naming your guard: the reference would outlive the guard.
+- **E0515** "cannot return reference to temporary value", if `table` builds a table and lends it out in one expression, or "cannot return reference to local variable `t`" (with your variable's name) if it keeps the table in a variable first: either way the table is dropped when `table` returns. A `Mutex<Option<PriceTable>>` gets **E0515** "cannot return value referencing local variable", naming your guard: the reference would outlive the guard.
 - **E0277** "expected an `FnOnce()` closure, found `PriceTable`", if you hand `get_or_init` a table rather than something that makes one. **E0599** "no method named `build` found for reference `&PriceBoard` in the current scope", "field, not a method", if you call `self.build()`.
 - **E0277** "`OnceCell<PriceTable>` cannot be shared between threads safely", if you find `std::cell::OnceCell`: it's `OnceLock` for one thread, as `RefCell` is for `Mutex`, and its note says which to use.
 
-Each test gives the board a builder of its own, which adds one to an `AtomicUsize` in a `static` each time it's called, so the test can count the builds. One test starts four lanes on threads of their own; each waits at a `Barrier` until all four are there, then asks for ten prices, under `within_two_seconds`. Built more than once, the test says "four lanes asked for prices at the same moment, and the table should still be built once"; built in `new`, "PriceBoard::new shouldn't build the table: nobody has asked for a price yet". Another test gives two boards different builders, so a table shared by every board fails.
+Each test gives the board a builder of its own, which adds one to an `AtomicUsize` in a `static` each time it's called, so the test can count the builds. One test starts four lanes on threads of their own; each waits at a `Barrier` until all four are there, then asks for ten prices, under `within_two_seconds`. Another test's builder, on its first call, tells the test it's inside and then waits up to 300 milliseconds for a second call to say it has come in, and the test only sends a second lane to ask for the table once the first is inside the builder. Built more than once, the tests say "four lanes asked for prices at the same moment, and the table should still be built once" or "a second lane built the table while the first was still building it"; built in `new`, "PriceBoard::new shouldn't build the table: nobody has asked for a price yet". Another test gives two boards different builders, so a table shared by every board fails.
 
 <!-- stage: stretch2 -->
 Most of the program doesn't have a board: it wants the standard prices, from `TARIFF`, and `src/stretch2.rs` builds them every time it's asked:
@@ -134,7 +134,7 @@ pub static STANDARD_PRICES: LazyLock<PriceTable>    // the table from TARIFF, bu
 pub fn standard_prices() -> &'static PriceTable     // lends out the table in STANDARD_PRICES
 ```
 
-The obvious thing doesn't compile. A `static`'s value is worked out by the compiler, before the program runs, so it can only call `const fn`s, and `PriceTable::parse` fills a `HashMap` with `String`s, which needs the heap of a running program:
+The obvious thing doesn't compile. A `static`'s value is worked out by the compiler, before the program runs, so it can only call `const fn`s, and `PriceTable::parse` isn't a `const fn`: it fills a `HashMap` of `String`s, which a compile-time evaluation can't do:
 
 - **E0015** "cannot call non-const associated function `PriceTable::parse` in statics", with the note "calls in statics are limited to constant functions, tuple structs and tuple variants", and a second note that points at this stage's tool. Building the `HashMap` yourself gets the same error for `HashMap::<String, u64>::new`.
 

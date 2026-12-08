@@ -14,7 +14,7 @@ title = "Count with an atomic"
 checks = [
   { kind = "test" },
   { kind = "clippy" },
-  { kind = "source", file = "src/lib.rs", forbids = ["Mutex"], message = "Count with an atomic, not a Mutex" },
+  { kind = "source", file = "src/lib.rs", forbids = ["Mutex", "RwLock"], message = "Count with an atomic, not a lock" },
 ]
 
 [[stage]]
