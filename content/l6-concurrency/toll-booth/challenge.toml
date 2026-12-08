@@ -1,0 +1,34 @@
+id = "l6-toll-booth"
+title = "Toll booth"
+level = 6
+order = 60
+kind = "refactor"
+summary = "A toll booth counts cars behind a Mutex and rebuilds its price table on every call. Count with an atomic, build the table once with OnceLock, keep one for the whole program in a LazyLock, and give each lane a tally of its own with thread_local!."
+estimate_minutes = 45
+topics = ["atomics", "once-and-lazy-lock", "thread-local"]
+prerequisites = ["l6-canal-lock"]
+
+[[stage]]
+id = "core"
+title = "Count with an atomic"
+checks = [
+  { kind = "test" },
+  { kind = "clippy" },
+  { kind = "source", file = "src/lib.rs", forbids = ["Mutex"], message = "Count with an atomic, not a Mutex" },
+]
+
+[[stage]]
+id = "stretch1"
+title = "Build the table once"
+
+[[stage]]
+id = "stretch2"
+title = "One table for the whole program"
+
+[[stage]]
+id = "stretch3"
+title = "A tally for every lane"
+checks = [
+  { kind = "test" },
+  { kind = "source", file = "src/stretch3.rs", needs = ["thread_local!"], message = "Give each thread its own with thread_local!" },
+]
