@@ -1,6 +1,6 @@
 [package]
 name = "feeling-rusty"
-version = "0.1.2"
+version = "0.1.3"
 edition = "2024"
 # The version this is built and tested with (see rust-toolchain.toml), not a
 # researched minimum: older compilers may work but nothing checks them.
