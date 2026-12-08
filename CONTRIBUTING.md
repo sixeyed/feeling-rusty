@@ -19,7 +19,7 @@ What each check is for:
 - `cargo test --locked`: the engine's unit tests pass, with the versions in `Cargo.lock`.
 - `cargo run --locked -- --content content verify`: every challenge's starter fails, its solution passes every stage, and the solution is clean under clippy and rustfmt.
 - `cargo deny --all-features check`: dependencies meet the policy in `deny.toml`.
-- `helm lint` and `helm template` on `chart/`, and `scripts/check-versions.sh`: the chart is valid and carries the same version as the crate.
+- `helm lint --strict` and `helm template` on `chart/`, and `scripts/check-versions.sh`: the chart is valid and carries the same version as the crate.
 - `npm ci`, `npm run check` and `npm run build` in `web/`: the UI installs from its lockfile, type-checks and builds.
 - `test -z "$(git status --porcelain -- web/dist)"`: the committed `web/dist`, which the binary embeds, matches a fresh build, with no changed or new files. If it fails, commit the rebuilt `web/dist`.
 
@@ -50,7 +50,17 @@ If a lint is noise for the whole codebase, allow it in the `[workspace.lints.cli
 
 ## Dependencies
 
-`deny.toml` sets the policy that `cargo deny check` enforces: no crates with known vulnerabilities, no direct dependencies that are unmaintained, only the licences on its allow list, no wildcard versions, and crates from crates.io only. A new licence or an advisory fails the check until someone looks at it. If an advisory can't be fixed with `cargo update -p <crate>`, add it to `ignore` with a reason. CI also runs weekly, so new advisories show up without a push. Dependabot opens weekly update pull requests for the crates, the web UI's packages and the actions. The Rust version in the Dockerfile and `rust-toolchain.toml` is bumped by hand, the two together.
+`deny.toml` sets the policy that `cargo deny check` enforces: no crates with known vulnerabilities, no direct dependencies that are unmaintained, only the licences on its allow list, no wildcard versions, and crates from crates.io only. A new licence or an advisory fails the check until someone looks at it. If an advisory can't be fixed with `cargo update -p <crate>`, add it to `ignore` with a reason. CI also runs weekly, so new advisories show up without a push. Dependabot opens weekly update pull requests for the crates, the web UI's packages and the actions, with minor and patch updates grouped. It holds back the major versions of Svelte, Vite, the Svelte Vite plugin and TypeScript; `.github/dependabot.yml` says why. The Rust version in the Dockerfile (`RUST_VERSION`) and `rust-toolchain.toml` is bumped by hand, the two together, and so is `CLAUDE_CODE_VERSION` in the Dockerfile.
+
+## Releasing
+
+The crate, the chart and the image share one version number.
+
+1. Set the new version in `crates/feeling-rusty/Cargo.toml` and in both `version` and `appVersion` in `chart/Chart.yaml`, and run `cargo check` so `Cargo.lock` follows.
+2. Run `scripts/check-versions.sh` (it's part of `scripts/check.sh`), then merge to `main`.
+3. Tag the merge commit `vX.Y.Z` and push the tag.
+
+The tag runs `.github/workflows/image.yml`. It fails if the tag doesn't match `Cargo.toml`, builds the image for amd64 and arm64, and pushes it to `ghcr.io/sixeyed/feeling-rusty` as `X.Y.Z`, `X.Y`, `latest` and `sha-<commit>`. Then, if the tag matches `chart/Chart.yaml` too, it packages the chart and pushes it to `oci://ghcr.io/sixeyed/charts/feeling-rusty` as version `X.Y.Z`. Every push to `main` publishes the image as `edge` and `sha-<commit>`, and nothing else.
 
 ## Challenges
 

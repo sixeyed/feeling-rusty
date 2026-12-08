@@ -5,7 +5,7 @@
 #   docker run -p 7878:7878 -v rusty-data:/data -e CLAUDE_CODE_OAUTH_TOKEN=... feeling-rusty
 #
 # The tutor needs CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`); without it
-# everything else works and the tutor panel says it can't connect.
+# everything else works and the tutor panel says the tutor is switched off.
 
 ARG RUST_VERSION=1.100
 ARG DEBIAN=trixie

@@ -10,7 +10,7 @@ A challenge is one core exercise plus three stretches, 30–50 minutes in all. N
 
 ## Status
 
-Levels 1 to 6 are complete: 41 challenges covering every topic planned for them. Levels 7 to 9 have one challenge each so far and are greyed out until they're finished. Tested on macOS; Linux and Windows haven't been tried yet.
+Levels 1 to 6 are complete: 41 challenges covering every topic planned for them. Levels 7 to 9 have one challenge each so far and are greyed out until they're finished. Developed on macOS. CI builds and tests everything on Linux, and the container image is Linux (amd64 and arm64). Windows hasn't been tried yet.
 
 ## Inspiration
 
@@ -19,10 +19,10 @@ Levels 1 to 6 are complete: 41 challenges covering every topic planned for them.
 
 ## Run it
 
-You need [Rust](https://rustup.rs). For the tutor you also need [Claude Code](https://claude.com/claude-code), signed in; everything else works without it.
+You need [Rust](https://rustup.rs) 1.100 or newer (`rustup update` if you installed it a while ago). For the tutor you also need [Claude Code](https://claude.com/claude-code), signed in; everything else works without it.
 
 ```
-cargo install --git https://github.com/sixeyed/feeling-rusty feeling-rusty
+cargo install --locked --git https://github.com/sixeyed/feeling-rusty feeling-rusty
 rusty
 ```
 
@@ -44,7 +44,7 @@ For the tutor, the container needs a Claude Code token. Run `claude setup-token`
 docker run -d -p 7878:7878 -v feeling-rusty:/data -e CLAUDE_CODE_OAUTH_TOKEN ghcr.io/sixeyed/feeling-rusty:0.1
 ```
 
-`0.1` always points at the newest 0.1.x release, so you pick up fixes without changing the command. Each release also gets its own version tag (`X.Y.Z`) if you want to pin one, and `latest`; `edge` is the newest build of `main`. The Helm chart uses the release that matches its own version.
+`0.1` always points at the newest 0.1.x release, so you pick up fixes without changing the command. Each release also gets its own version tag (`X.Y.Z`) if you want to pin one, and `latest`; `edge` is the newest build of `main`, and every build also gets a `sha-<commit>` tag. The Helm chart uses the release that matches its own version.
 
 ### Or on Kubernetes
 
@@ -58,11 +58,19 @@ helm install rusty oci://ghcr.io/sixeyed/charts/feeling-rusty \
   -n feeling-rusty --set tutor.existingSecret=claude-token
 ```
 
-That installs the newest release; add `--version X.Y.Z` to pin one. `chart/values.yaml` has the options: ingress, storage, resources. The app has no login of its own and runs learners' code through cargo, so put authentication in front of any ingress that others can reach.
+That installs the newest release; add `--version X.Y.Z` to pin one. Installing from an OCI registry needs Helm 3.8 or later. `helm show values oci://ghcr.io/sixeyed/charts/feeling-rusty` lists the options: ingress, storage, resources, the tutor's model.
+
+From a clone of this repo you can install the chart in `chart/` instead, which runs the image version in its `appVersion`:
+
+```
+helm install rusty ./chart -n feeling-rusty --set tutor.existingSecret=claude-token
+```
+
+The app has no login of its own and runs learners' code through cargo, so put authentication in front of any ingress that others can reach.
 
 ### Commands and options
 
-Your challenge workspaces live in `~/feeling-rusty/<challenge-id>/`. Progress is kept in your user data directory (on macOS, `~/Library/Application Support/feeling-rusty/`).
+Your challenge workspaces live in `~/feeling-rusty/<challenge-id>/`. Progress (`progress.json`) and the build cache (`target/`) are kept in your user data directory: `~/Library/Application Support/feeling-rusty/` on macOS, `~/.local/share/feeling-rusty/` on Linux, `%APPDATA%\feeling-rusty\` on Windows. In the container everything is under `/data`: workspaces in `/data/workspaces`, progress and the build cache in `/data/app`.
 
 | Command | What it does |
 |---|---|
@@ -71,9 +79,33 @@ Your challenge workspaces live in `~/feeling-rusty/<challenge-id>/`. Progress is
 | `rusty list` | List the challenges |
 | `rusty verify` | Check every challenge (for authors) |
 
-Options: `--home <dir>` moves the workspaces, `--data <dir>` moves progress and build caches, `--content <dir>` loads challenges from a folder instead of the built-in set, `--tutor-model <name>` picks the tutor's model (default `sonnet`), `--all-levels` opens levels whose content isn't finished yet. Each can also be set with an environment variable: `RUSTY_HOME`, `RUSTY_DATA`, `RUSTY_CONTENT`, `RUSTY_TUTOR_MODEL`, `RUSTY_ALL_LEVELS`, `RUSTY_HOST`.
+Options for every command: `--home <dir>` moves the workspaces, `--data <dir>` moves progress and build caches, `--content <dir>` loads challenges from a folder instead of the built-in set.
+
+Options for `rusty serve`: `--port` (default 7878), `--host` (default 127.0.0.1), `--no-open` leaves the browser alone, `--tutor-model <name>` picks the tutor's model (default `sonnet`), `--all-levels` opens the greyed-out levels whose content isn't finished yet.
+
+Environment variables: `RUSTY_HOME`, `RUSTY_DATA`, `RUSTY_CONTENT`, `RUSTY_HOST`, `RUSTY_TUTOR_MODEL` and `RUSTY_ALL_LEVELS`. The last three also apply to plain `rusty`.
 
 The app only listens on this machine by default. To use it from another machine, run `rusty serve --host 0.0.0.0 --no-open` and browse to `http://<this-machine>:7878`. There is no login, and the app can edit files and run cargo, so only do this on a network you trust.
+
+### Upgrading
+
+Your workspaces and progress are kept across upgrades.
+
+```
+cargo install --locked --force --git https://github.com/sixeyed/feeling-rusty feeling-rusty
+docker pull ghcr.io/sixeyed/feeling-rusty:0.1    # then remove and re-run the container; the volume stays
+helm upgrade rusty oci://ghcr.io/sixeyed/charts/feeling-rusty -n feeling-rusty --reuse-values
+```
+
+### Starting over
+
+**Reset challenge** on a challenge's page deletes its workspace and your progress on it. To start everything again, stop the app and delete `progress.json` from the data directory and the challenge folders in your workspaces directory.
+
+### Troubleshooting
+
+- **The port is in use:** run `rusty serve --port 9000`, or map another port with `docker run -p 9000:7878 ...`.
+- **"Cargo wasn't found":** install Rust from [rustup.rs](https://rustup.rs), then restart `rusty`.
+- **The tutor is off:** the page says why. Run `claude` once and sign in, or set `CLAUDE_CODE_OAUTH_TOKEN` to a token from `claude setup-token` (`ANTHROPIC_API_KEY` works too), then restart `rusty`.
 
 ## How the tutor behaves
 
@@ -87,12 +119,14 @@ It coaches. It reads your files and the latest check results, explains errors in
 | `web/` | The UI (Svelte). `web/dist` is the built copy the binary embeds |
 | `Dockerfile`, `chart/` | The container image and a Helm chart for it; `.github/workflows/image.yml` builds and publishes both |
 | `.github/workflows/ci.yml`, `codeql.yml` | CI for pushes to main, pull requests and a weekly run (format, lints, tests, challenges, dependencies, web build, chart), and CodeQL scanning |
+| `scripts/` | `check.sh` runs what CI runs; `check-versions.sh` checks the crate and chart versions agree; `verify-challenge.sh` is a quick shell check of one challenge |
 | `rust-toolchain.toml` | The Rust version and components the repo is built and tested with |
 | `deny.toml` | The dependency policy `cargo deny check` enforces: advisories, licences, bans and sources |
 | `content/` | The challenges, one cargo project each, plus the level list and the topic plan with its reading links |
 | `docs/design.md` | The design: goals and the decisions behind it |
 | `docs/authoring.md` | How to write a challenge |
 | `docs/api.md` | The engine's HTTP API |
+| `docs/plans/` | The design record for each level's content, kept as history rather than maintained as docs |
 
 ## Working on it
 

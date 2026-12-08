@@ -30,11 +30,12 @@ content/l1-foundations/parking-meter/
 id = "l1-parking-meter"          # level prefix + slug; unique
 title = "Parking meter"
 level = 1
-kind = "write"                   # write | fix-compile | fix-bug | refactor | extend | issue
+kind = "write"                   # write | fix-compile | fix-bug | refactor | extend | issue (capstone is reserved)
 summary = "Turn coins into parking time with integer maths that can't overflow."
 estimate_minutes = 40
 topics = ["integers", "arithmetic", "checked-ops", "formatting"]   # kebab-case
 prerequisites = []               # challenge ids, advisory
+order = 1                        # position within the level; default 100, ties sorted by id
 
 [[stage]]
 id = "core"
@@ -70,6 +71,8 @@ checks = [
   { kind = "source", file = "src/lib.rs", needs = ["HashSet"], message = "Store the guests in a HashSet" },   # the file uses every `needs` and no `forbids`, comments aside
 ]
 ```
+
+Checks run in the order listed. A `clippy` check only runs once the checks before it pass, and shows "Runs once the checks above pass" until then, so list `clippy` after `test`. A `regression` check shows as two rows in the runner: the test failing on the original code, and passing on the learner's.
 
 A `source` check reads one file in the learner's workspace: every string in `needs` must appear in it and none in `forbids` (give at least one of the two). Comments are removed and runs of whitespace count as one space before matching, and a pattern that starts or ends with a letter, digit or `_` only matches whole words there, so `match` doesn't match `matches!`. The `message` is the check's title in the runner: one short imperative sentence, no full stop. `rusty verify` fails a `source` check that already passes on the starter. Use it only where the exact construct is the stage's teaching point; say the requirement in the brief; stages with several good answers stay unchecked.
 
@@ -188,7 +191,7 @@ Only the files that differ from the starter, at the same relative paths. With th
 ## Levels and the Library
 
 - `content/levels.toml` lists the levels. A level is greyed out and its challenges can't be opened until it has `ready = true`; `rusty serve --all-levels` opens everything for authoring.
-- `content/coverage/topics.toml` lists every topic. Give a topic a `title` and `links` (`{ title, url }` pairs to official docs or other free, stable pages) and they appear in the Library section of every challenge that lists the topic.
+- `content/coverage/topics.toml` lists every topic. Each has an `id` (kebab-case, what challenges list in `topics`) and the `level` it belongs to. Give a topic a `title` and `links` (`{ title, url }` pairs to official docs or other free, stable pages) and they appear in the Library section of every challenge that lists the topic.
 - `rusty verify` fails if a ready level has a topic with no challenge, no title or no links.
 
 ## What reviews keep finding
@@ -206,6 +209,8 @@ Only the files that differ from the starter, at the same relative paths. With th
 cargo run -- --content content verify --only l1-parking-meter
 ```
 
-It checks: metadata and files are complete (four stages, three hints each, a walkthrough each); the starter's core stage does not pass, and fails in the way the kind says (a `fix-compile` starter must not compile, a `write` starter must); every `source` check fails on the starter; with the solution overlaid every stage's checks pass, including `regression` and `clippy` checks; the solution is clippy- and rustfmt-clean. A challenge isn't done until this prints `ok`.
+It checks: the id starts with `l<level>-`; metadata and files are complete (four stages, each with a brief, three hints and a walkthrough; an intro in `brief.md`; `starter/Cargo.toml` and `solution/`; at least one test for each stage with a `test` check); every prerequisite is a real challenge id; the starter's core stage does not pass, and fails in the way the kind says (a `fix-compile` starter must not compile; `write`, `fix-bug` and `issue` starters must); every `source` check fails on the starter; with the solution overlaid every stage's checks pass, including `regression` and `clippy` checks; the solution is clippy- and rustfmt-clean. A challenge isn't done until this prints `ok`.
+
+Without `--only`, it also fails a challenge it couldn't load (a duplicate id, a `source` check with neither `needs` nor `forbids`, a `challenge.toml` that doesn't parse), a topic a challenge lists that isn't in `topics.toml`, and a ready level with gaps (see *Levels and the Library*). `--static` checks the structure only, without the cargo runs; `--strict` also fails on topics no challenge covers yet.
 
 `scripts/verify-challenge.sh <dir>` is a quicker shell-only version of the cargo checks, for use before the engine is built.
