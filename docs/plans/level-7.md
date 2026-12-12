@@ -86,7 +86,7 @@ The brief points at `cargo doc --open` and go-to-definition as the way to see a 
 
 **Photo lab** (refactor)
 - core: `par_iter().map().collect()` in place of the scoped-thread pool, with results in the same order.
-- stretch1: adding up in parallel: `sum`, and `fold` with `reduce`. The combining step must not care how the work was split, and a starter step that does gives a different answer on each run of the tests' forced splits.
+- stretch1: adding up in parallel: `sum`, and `fold` with `reduce`. The combining step must give the same answer however the work is split. rayon's splits can't be forced, so the tests call the learner's `combine` function directly, grouping the same parts in different ways.
 - stretch2: shared state: what rayon's closures refuse to capture and why (Level 6's `Send` and `Sync`), replacing a `Mutex<HashMap>` with a `fold` and `reduce`, and `par_sort`.
 - stretch3: was it worth it: write a small timing harness with `Instant` and `black_box` that reports the median of several runs, and a size below which the code stays sequential. The walkthrough shows the same measurement in `criterion`.
 
