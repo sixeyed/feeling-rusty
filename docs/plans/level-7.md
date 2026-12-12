@@ -47,7 +47,7 @@ Advanced Rust (40 topics, about half of them async) and the Maintainer track wil
 | Order | Id | Kind | Topics | Idea |
 |---|---|---|---|---|
 | 10 | `l7-print-shop` | refactor | modules, paths, visibility and re-exports, code navigation | A print shop's quoting code is one 400-line `lib.rs`. Split it into modules without changing what callers see. |
-| 20 | `l7-weather-station` | write | files and I/O, stdin and args, environment variables, std tour | Summarise a file of readings: read lines, write a report, take input from a file or stdin, and settings from the environment. |
+| 20 | `l7-tide-gauge` | write | files and I/O, stdin and args, environment variables, std tour | Summarise a file of tide readings: read lines, write a report, take input from a file or stdin, and settings from the environment. |
 | 30 | `l7-bank-import` | refactor | error design, anyhow, thiserror | A statement importer reports every failure as a string. Give the library an error type callers can match, and the program errors with context. |
 | 40 | `l7-rota` | write | external crates, chrono, rand, lazy statics | Build a staff rota: add crates to `Cargo.toml` yourself, work with dates, shuffle fairly with a seed. |
 | 50 | `l7-photo-lab` | refactor | rayon, benchmarking | A photo lab processes a batch on a hand-built pool of threads, as in Level 6. Replace it with `par_iter`, then find out whether it was worth it. |
@@ -66,11 +66,11 @@ Prerequisites chain in order: each challenge lists the one before it, and Print 
 
 The brief points at `cargo doc --open` and go-to-definition as the way to see a crate's shape before moving anything.
 
-**Weather station** (write)
+**Tide gauge** (write)
 - core: reading: `BufRead::lines` over anything that reads, so the function takes `impl BufRead` and the tests pass a `Cursor`. `io::Result` and `?`.
 - stretch1: writing: a report to `impl Write`, with `writeln!`, and `BufWriter` and flushing for a real file.
 - stretch2: arguments and stdin: `run(args, stdin, stdout)` with `-` meaning stdin. `std::env::args` and the real handles appear only in `main`.
-- stretch3: the environment and paths: units from `STATION_UNITS` through a lookup the caller passes in, since the environment belongs to the whole process and tests share it; `Path` and `PathBuf` for the output file's name.
+- stretch3: the environment and paths: units from `GAUGE_UNITS` through a lookup the caller passes in, since the environment belongs to the whole process and tests share it; `Path` and `PathBuf` for the output file's name.
 
 **Bank import** (refactor)
 - core: an error enum with `thiserror`: one variant per way an import can fail, with `#[error("...")]` messages, so a caller can `match` on what went wrong.
@@ -138,7 +138,7 @@ Only where one construct is the stage's teaching point and tests can't pin it, e
 
 ## Open questions
 
-- **`clap`.** It is the crate most Rust command-line programs use, and this plan doesn't teach it. It could replace Weather station's hand-read arguments in stretch 2, at the cost of a slow first build and a stage about derive attributes more than about arguments. Proposed: leave it out, and name it in the capstone's walkthrough.
+- **`clap`.** It is the crate most Rust command-line programs use, and this plan doesn't teach it. It could replace Tide gauge's hand-read arguments in stretch 2, at the cost of a slow first build and a stage about derive attributes more than about arguments. Proposed: leave it out, and name it in the capstone's walkthrough.
 - **Lock files.** Starters carry no `Cargo.lock` today, by design: the workspace copy skips it. Pinning versions would make every learner's build identical, but needs an engine change and a way to keep the pins current. Proposed: stay unpinned, and write tests that don't care.
 
 ## Other shapes considered
