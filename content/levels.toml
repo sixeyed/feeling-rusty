@@ -36,6 +36,7 @@ description = "Threads, shared state and channels, with the compiler checking yo
 
 [[level]]
 level = 7
+ready = true
 title = "Programs and crates"
 description = "Writing a real program with the standard library and other people's crates. Modules and visibility, files, stdin, arguments and the environment, error types with thiserror and anyhow, dates and random numbers, rayon, logging and tracing, and serde."
 

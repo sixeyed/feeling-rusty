@@ -6,11 +6,11 @@ A local practice app that takes you from Rust beginner to someone who can pick u
 
 You run one command. A page opens with four panels: the **problem**, an **editor**, the **runner** showing live test results, and a **tutor** (Claude Code) that can read your code and explain what's going wrong. Each challenge is a real cargo project on your disk, so you can also work in your own editor with rust-analyzer; every save re-runs the checks.
 
-A challenge is one core exercise plus three stretches, 30–50 minutes in all. Nine levels run from foundations to a maintainer track where you investigate and fix issues in realistic repositories. Each challenge has graded hints, a walkthrough once you're done, and a library of reading links for its topics.
+A challenge is one core exercise plus three stretches, 30–50 minutes in all. Ten levels run from foundations to a maintainer track where you investigate and fix issues in realistic repositories. Each challenge has graded hints, a walkthrough once you're done, and a library of reading links for its topics.
 
 ## Status
 
-Levels 1 to 6 are complete: 41 challenges covering every topic planned for them. Levels 7 to 9 have one challenge each so far and are greyed out until they're finished. Developed on macOS. CI builds and tests everything on Linux, and the container image is Linux (amd64 and arm64). Windows hasn't been tried yet.
+Levels 1 to 7 are complete: 48 challenges covering every topic planned for them. Level 8 has no challenges yet, and Levels 9 and 10 have one each; all three are greyed out until they're finished. Developed on macOS. CI builds and tests everything on Linux, and the container image is Linux (amd64 and arm64). Windows hasn't been tried yet.
 
 ## Inspiration
 

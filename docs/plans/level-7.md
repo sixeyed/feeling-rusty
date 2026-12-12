@@ -110,15 +110,32 @@ The brief points at `cargo doc --open` and go-to-definition as the way to see a 
 
 ## Checks beyond tests
 
-Only where one construct is the stage's teaching point and tests can't pin it, each stated in the brief. Expected:
+Only where one construct is the stage's teaching point and tests can't pin it, each stated in the brief. As built:
 
-| Challenge | Stage | Check | Rule |
-|---|---|---|---|
-| Print shop | stretch2 | source | needs `pub(crate)` in the module that holds the shared helper |
-| Print shop | stretch3 | source | needs `pub use` in `src/lib.rs` |
-| Rota | stretch3 | source | forbids `lazy_static` in `src/stretch3.rs` |
-| Photo lab | core | source | needs `par_iter`, forbids `thread::scope` and `thread::spawn` |
-| Parcel sorter | stretch3 | answer | the name of the function where the bad value is created |
+| Challenge | Stage | Check | Rule | Message |
+|---|---|---|---|---|
+| Print shop | core | source | needs `mod pricing;` in `src/lib.rs` | Declare the pricing module, with its code in src/pricing.rs |
+| Print shop | stretch1 | source | needs `mod line;` and `mod basket;` in `src/orders.rs` | Declare line and basket in src/orders.rs, each in a file of its own |
+| Print shop | stretch2 | source | needs `pub(crate)` in `src/pricing.rs` | Share what the crate needs from pricing with pub(crate) |
+| Print shop | stretch2 | source | forbids `pub product`, `pub copies` in `src/orders/line.rs` | Keep Job's fields private |
+| Print shop | stretch3 | source | needs `pub use` in `src/lib.rs` | Re-export from src/lib.rs with pub use |
+| Bank import | core | source | needs `#[error(` in `src/lib.rs` | Derive the error with thiserror |
+| Rota | stretch3 | source | forbids `lazy_static` in `src/stretch3.rs` | Replace lazy_static! with LazyLock |
+| Rota | stretch3 | source | needs `default-features` in `Cargo.toml`; forbids `default-features = true`, `default-features=true`, `default-features =true`, `default-features= true` | Keep chrono's default features turned off |
+| Photo lab | core | source | needs `par_iter` in `src/lib.rs`; forbids `thread::scope`, `thread::spawn`, `Mutex` | Develop the batch with rayon's par_iter, not a pool of threads |
+| Photo lab | stretch1 | source | needs `.sum`, `reduce` in `src/lib.rs` | Add up with rayon's sum and reduce |
+| Photo lab | stretch2 | source | needs `fold`, `reduce` in `src/orders.rs`; forbids `Mutex`, `thread::scope`, `thread::spawn`, `.sort_by`, `.sort_by_key`, `.sort_by_cached_key`, `.sort_unstable_by`, `.sort_unstable_by_key` | Total the orders with fold and reduce, with no Mutex, and sort with rayon |
+| Photo lab | stretch3 | source | needs `Instant`, `black_box` in `src/timing.rs` | Time each run with Instant, and keep the work with black_box |
+| Photo lab | stretch3 | source | needs `sequential_or_parallel(` in `src/lib.rs` | Choose the path in develop_batch with sequential_or_parallel |
+| Parcel sorter | stretch3 | answer | `ANSWER.txt` is `stop_for`, the function where the bad value is made | the runner's own ("Answer in ANSWER.txt") |
+| Parcel sorter | stretch3 | source | needs `#[track_caller]` in `src/stretch3.rs` | Mark the function that panicked with #[track_caller] |
+| Inventory CLI | stretch1 | unit | `cargo test --lib` passes | the runner's own ("Unit tests pass") |
+| Inventory CLI | stretch1 | source | needs `serde_json::from_str` in `src/model.rs` | Test an old item with serde_json::from_str |
+| Inventory CLI | stretch3 | doctest | `cargo test --doc` passes, with at least one doc test | the runner's own ("Doc tests pass") |
+| Inventory CLI | stretch3 | fmt | `cargo fmt --check` is clean | the runner's own ("Formatted with rustfmt") |
+| Inventory CLI | stretch3 | clippy | `cargo clippy --all-targets -- -D warnings` is clean | clippy's own |
+
+Tide gauge has none. The design expected five checks (four `source` and one `answer`); there are twenty: fifteen `source` checks, the `answer` check, and Inventory CLI's `unit`, `doctest`, `fmt` and `clippy` checks. All five designed checks are there, Photo lab's core forbidding `Mutex` as well; the other fifteen are explained under "As built".
 
 ## Other work
 
@@ -139,10 +156,51 @@ Only where one construct is the stage's teaching point and tests can't pin it, e
 ## Open questions
 
 - **`clap`.** It is the crate most Rust command-line programs use, and this plan doesn't teach it. It could replace Tide gauge's hand-read arguments in stretch 2, at the cost of a slow first build and a stage about derive attributes more than about arguments. Proposed: leave it out, and name it in the capstone's walkthrough.
+  - **Settled:** left out. Inventory CLI's stretch 3 walkthrough names it beside the hand-written `parse_invocation`, with a short `#[derive(Parser)]` example that isn't a dependency.
 - **Lock files.** Starters carry no `Cargo.lock` today, by design: the workspace copy skips it. Pinning versions would make every learner's build identical, but needs an engine change and a way to keep the pins current. Proposed: stay unpinned, and write tests that don't care.
+  - **Settled:** unpinned. The tests assert properties, and the briefs give a `0.x` crate's version in `cargo add`. With no lock file, the first build has to resolve versions, which is what the container finding under "As built" turns on.
 
 ## Other shapes considered
 
 - **One Level 7 with fourteen challenges.** Rejected: twice the size of any other level.
 - **Split by tool** (cargo and crates in one level, std in another). Rejected: a program uses both at once, and the split by who the code is for gives each level a capstone.
 - **Keep the dependency audit in Level 7.** Rejected: it needs `cargo-deny`, and the Maintainer track already plans the same ground.
+
+## As built
+
+Where the level differs from the design above.
+
+- **Tide gauge, not Weather station.** Level 1 already has Weather station (`l1-weather-station`), and the plan says no scenario reuses an existing challenge's, so the third challenge became Tide gauge (`l7-tide-gauge`), with its units from `GAUGE_UNITS`. The stages are as designed.
+- **One engine change: `learner_adds`.** Rota's core is about adding a crate, so its starter has no `chrono`, and `rusty verify` rejected a `write` starter whose core tests don't build. `challenge.toml` gained an optional `learner_adds` list. With it, verify accepts a core build that fails only with unresolved imports or paths (E0432, E0433) that name a listed crate; it then copies the solution's `Cargo.toml` over the starter's and checks that the core tests build and fail, as any starter's must. A starter whose core builds despite the list fails verify. Only verify reads the key: the runner and the learner's page are unchanged, and the learner sees rustc's own error, whose help says to `cargo add` the crate. No check kind was added. Rota is the only challenge that uses it.
+- **Print shop:**
+  - Three `source` checks more than designed. Core needs `mod pricing;` and stretch 1 needs `mod line;` and `mod basket;` in `src/orders.rs`, because an inline `mod pricing { ... }` gives the same paths and passes every test, and the stage is about files. Stretch 2 forbids `pub product` and `pub copies` in `src/orders/line.rs`, because the tests can call `Job::new` and the getters but can't tell whether the fields stayed public.
+  - The visibility rule in stretch 2's brief: everything that was public in the starter is the crate's API and stays public, `Basket`'s methods included; only what was made `pub` during core and stretch 1 so another module could use it becomes `pub(crate)`. The design's check, `pub(crate)` "in the module that holds the shared helper", is on `src/pricing.rs`, where `format_pence` lives.
+- **Tide gauge:** stretch 3 also takes an optional second argument, a folder that already exists, and saves the report there, in a file named by `report_path`; `run_with` is `run` with the environment from a lookup, and `run` calls it with nothing set. Stretch 1's `write_report` flushes the writer itself, so a test can pin flushing.
+- **Bank import:**
+  - Core has a `source` check that `src/lib.rs` has `#[error(`, because thiserror's derive generates what a hand-written `Display` and `Error` would, so no test can tell them apart, and the derive is the stage's point.
+  - Line numbers are fields of the error's variants (`WrongFields { line, found }`, `BadAmount { line, text, cause }`), and the program's context names only the file (`importing {path}`). `{:#}` still shows both.
+  - The `anyhow` code is in the library's public `program` module (`run` and `exit_code`), so the tests can call it; `src/main.rs` only passes it the real arguments and output and turns the error into an exit code. Stretch 3's two rules are new behaviour: `bail!` for a missing argument and `ensure!` that every statement is for the same account.
+- **Rota:**
+  - Stretch 3's layout: `src/stretch3.rs` ships undeclared with two `lazy_static!` statics, and `lazy_static` is in no `Cargo.toml`, starter or solution. Declaring the module gives E0432 for `lazy_static` with rustc's `cargo add` help, and the brief says not to take it this time but to rewrite both statics with `LazyLock`. The new `closed_notice` needs chrono's `format`, so the feature to turn on is `alloc`. Reviewers found this more coherent than adding a crate only to remove it.
+  - A second `source` check on stretch 3, on `Cargo.toml`: it needs `default-features` and forbids `default-features = true` in four spacings. A `source` check matches text, not TOML, so it is a nudge: it can't tell which dependency the key is on, and the brief says so.
+  - The briefs give versions: `cargo add chrono@0.4 --no-default-features` and `cargo add rand@0.10`, because without one `cargo add` writes the newest release, and for a `0.x` crate the next minor release is a breaking one. Parcel sorter does the same with `cargo add tracing@0.1 --features log`. Photo lab's `cargo add rayon` needs none, since rayon is past 1.0.
+- **Photo lab:** five `source` checks where the design had one. Core's forbids `Mutex` as well, because pushing prints into a locked `Vec` puts them in the order the threads finish, which the tests can only catch when there's more than one core. Stretch 1 needs `.sum` and `reduce` in `src/lib.rs`, so the loop doesn't stay. Stretch 2's needs `fold` and `reduce` in `src/orders.rs` and forbids `Mutex`, scoped or spawned threads and the standard library's sorts, because a scoped pool with the standard library's fold, reduce and sort passed every test. Stretch 3 needs `Instant` and `black_box` in `src/timing.rs`, and a call to `sequential_or_parallel(` in `src/lib.rs`, because the size rule is otherwise skippable: whether `develop_batch` goes through it can't be seen without watching threads. The starter has no `rayon`; the learner adds it in core.
+- **Parcel sorter:**
+  - Stretch 3 has a `source` check for `#[track_caller]` in `src/stretch3.rs` beside the designed `answer` check. The attribute only changes the location in a panic message, and testing that would need a panic hook, which is shared by every test in the process.
+  - `tracing-core` 0.1 is a dev-dependency in the starter, for the test helper in `tests/spans/mod.rs` that collects spans one test at a time.
+  - The learner adds `tracing` with its `log` feature, so that core's and stretch 1's tests, which read `log`, keep passing: while no `tracing` subscriber has been set, each event goes to `log` as well.
+- **Inventory CLI:**
+  - thiserror 2, as in Bank import, so the level uses one major version. Nothing else had to change for it.
+  - Stretch 2 is raised: the message ends `none in stock` when nothing is left, otherwise `only 40 in stock`, which takes thiserror's extra format arguments. After Bank import the old stage was one familiar variant.
+  - Stretch 1 asks the learner for a unit test in `src/model.rs` that reads an item written before reorder levels with `serde_json::from_str`, pinned by a `unit` check and a `source` check, because no other stage had the learner call `serde_json`.
+  - Stretch 3 has `doctest`, `fmt` and `clippy` checks: `resolve_path`'s doc example must run, and the crate must match its authors' style. `doc-tests` stays a Level 8 topic; the brief shows a skeleton.
+  - The store's unit tests write to a directory of each test's own and remove it.
+- **Crate versions.** The manifests ask for `anyhow = "1"`, `thiserror = "2"`, `chrono = "0.4"` (default features off, `alloc` on), `rand = "0.10"`, `rayon = "1"`, `log = "0.4"`, `tracing = "0.1"` with `log`, `tracing-core = "0.1"`, `serde = "1"` with `derive`, and `serde_json = "1"`. On 2026-12-12 those resolved to anyhow 1.0.105, thiserror 2.0.21, chrono 0.4.46, rand 0.10.5, rayon 1.12.0, log 0.4.35, tracing 0.1.44, tracing-core 0.1.37, serde 1.0.230 and serde_json 1.0.157.
+- **What the tests can't see.** Each was accepted in review as something no test or check can pin, and most are named in the brief or the walkthrough.
+  - Print shop's stretch 3 tests pin the re-exported types as the same items, but a wrapper `fn` could stand in for `quote` or `parse_line`, and the check only asks for a `pub use` in `src/lib.rs`.
+  - Tide gauge: nothing checks `main.rs`, which the learner tries by hand, and the tests can't tell whether the report file has a `BufWriter`. The brief's PowerShell notes weren't run.
+  - Rota's `Cargo.toml` check passes on a TOML comment that says `default-features`, since `#` comments aren't removed, and can't tell `chrono`'s line from another crate's. No test can tell that a feature is off.
+  - Photo lab's stretch 1 check can't tell rayon's `reduce` and `sum` from `Iterator`'s, so it catches a kept loop but doesn't pin parallelism. Its stretch 3 check passes on a call to `sequential_or_parallel` anywhere in `src/lib.rs`, and turns down a correct call written with a turbofish. The stable-sort tests fail an unstable sort today, but nothing guarantees they always will.
+  - Parcel sorter's stretch 3 brief gives the shelf rule as a formula, so once the learner reads `stop_for` the bug shows; the `answer` check pins finding the function.
+- **Progress.** Renumbering the later levels renamed `l8-polite-fetcher` to `l9-polite-fetcher` and `l9-issue-quoted-fields` to `l10-issue-quoted-fields`, so progress saved under the old ids doesn't carry over. Both levels were greyed out, so only authors who ran with `--all-levels` had any.
+- **Offline in the container.** The image has every starter's and solution's crates, but a learner's workspace has no `Cargo.lock`, so cargo has to resolve versions on the first build, and plain `cargo test`, which the engine runs, asks the crates.io index first. With `--network none`, plain `cargo test` on Rota's solution and on Parcel sorter's stops with "failed to get `chrono` as a dependency" (`log` for Parcel sorter) and "Could not resolve host: index.crates.io". With `--offline` or `CARGO_NET_OFFLINE=true` both resolve from the cached index, write `Cargo.lock` and pass, and `CARGO_NET_OFFLINE=true cargo add chrono@0.4 --no-default-features` and `cargo add rand@0.10` work too. A std-only challenge needs no network either way. With network, the first build updates the index and downloads nothing. So the design's "first check in it needs no network" holds only with cargo told to work offline, which the image doesn't do yet; setting `CARGO_NET_OFFLINE=true` in the image, or `[net] offline = true` in its cargo config, would do it, at the cost of any crate the image doesn't already have. The same held on the development Mac with the crates cached.

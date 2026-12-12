@@ -1,6 +1,6 @@
 Larkspur Café opens every day of the week, and the owner wants a program that works out who's on shift. Dates are harder than they look, with months of different lengths, leap years and weeks that run into the next year, and shuffling fairly is easy to get subtly wrong, so this crate leaves both to crates other people have written and tested: `chrono` for dates and `rand` for shuffling.
 
-Bank import came with its crates already in `Cargo.toml`. In this challenge you add each crate yourself, when a stage first needs it. This brief describes `chrono` 0.4 and `rand` 0.10. If `cargo add` gives you a later version, the brief still holds for any 0.4 of `chrono`. For `rand`, a version after 0.10 may have changed names, as 0.9 and 0.10 both did.
+Bank import came with its crates already in `Cargo.toml`. In this challenge you add each crate yourself, when a stage first needs it. This brief describes `chrono` 0.4 and `rand` 0.10, and the `cargo add` commands below ask for those versions, so the brief holds for whichever 0.4 and 0.10 releases cargo picks.
 
 <!-- stage: core -->
 The starter doesn't build. `src/lib.rs` begins with `use chrono::NaiveDate;`, and `Cargo.toml` has no `chrono` in it:

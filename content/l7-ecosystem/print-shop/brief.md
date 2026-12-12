@@ -155,7 +155,7 @@ Job::new(Product::Flyers, 0)                // Err(OrderError::NoCopies)
 parse_line("3 posters")                     // the same as Job::new(Product::Posters, 3)
 ```
 
-The tests can call `new` and the getters, but a test can't tell whether an item or a field is private, because code that uses a private item doesn't compile. So this stage has two checks on the source as well, comments aside: `src/pricing.rs` must use `pub(crate)`, since something in it is shared by the crate and not meant for callers. It asks for `pub(crate)` rather than `pub(super)`: here the two reach just as far, because `pricing`'s parent is the root, but what's meant is "this crate", and `pub(crate)` is what says so. And and `src/orders/line.rs` mustn't have `pub product` or `pub copies`.
+The tests can call `new` and the getters, but a test can't tell whether an item or a field is private, because code that uses a private item doesn't compile. So this stage has two checks on the source as well, comments aside: `src/pricing.rs` must use `pub(crate)`, since something in it is shared by the crate and not meant for callers. It asks for `pub(crate)` rather than `pub(super)`: here the two reach just as far, because `pricing`'s parent is the root, but what's meant is "this crate", and `pub(crate)` is what says so. And `src/orders/line.rs` mustn't have `pub product` or `pub copies`.
 
 Until `new` exists the tests stop with **E0599** "no associated function or constant named `new` found for struct `Job` in the current scope". On the way you may meet:
 

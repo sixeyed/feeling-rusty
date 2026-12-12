@@ -27,5 +27,5 @@ title = "Only the features you need"
 checks = [
   { kind = "test" },
   { kind = "source", file = "src/stretch3.rs", forbids = ["lazy_static"], message = "Replace lazy_static! with LazyLock" },
-  { kind = "source", file = "Cargo.toml", needs = ["default-features"], forbids = ["default-features = true", "default-features=true"], message = "Keep chrono's default features turned off" },
+  { kind = "source", file = "Cargo.toml", needs = ["default-features"], forbids = ["default-features = true", "default-features=true", "default-features =true", "default-features= true"], message = "Keep chrono's default features turned off" },
 ]

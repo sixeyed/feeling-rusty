@@ -1325,7 +1325,6 @@ links = [
   { title = "Using config files (Command Line Applications in Rust)", url = "https://rust-cli.github.io/book/in-depth/config-files.html" },
 ]
 
-# not yet covered
 [[topic]]
 id = "paths"
 level = 7
@@ -1471,7 +1470,7 @@ title = "Benchmarking"
 links = [
   { title = "Instant (std docs)", url = "https://doc.rust-lang.org/std/time/struct.Instant.html" },
   { title = "black_box (std docs)", url = "https://doc.rust-lang.org/std/hint/fn.black_box.html" },
-  { title = "Getting started (Criterion.rs book)", url = "https://bheisler.github.io/criterion.rs/book/getting_started.html" },
+  { title = "Getting started (Criterion.rs book)", url = "https://criterion-rs.github.io/book/getting_started.html" },
 ]
 
 [[topic]]

@@ -77,7 +77,7 @@ checks = [
 
 Checks run in the order listed. A `clippy` check only runs once the checks before it pass, and shows "Runs once the checks above pass" until then, so list `clippy` after `test`. A `regression` check shows as two rows in the runner: the test failing on the original code, and passing on the learner's.
 
-A `source` check reads one file in the learner's workspace: every string in `needs` must appear in it and none in `forbids` (give at least one of the two). Comments are removed and runs of whitespace count as one space before matching, and a pattern that starts or ends with a letter, digit or `_` only matches whole words there, so `match` doesn't match `matches!`. The `message` is the check's title in the runner: one short imperative sentence, no full stop. `rusty verify` fails a `source` check that already passes on the starter. Use it only where the exact construct is the stage's teaching point; say the requirement in the brief; stages with several good answers stay unchecked.
+A `source` check reads one file in the learner's workspace: every string in `needs` must appear in it and none in `forbids` (give at least one of the two). Comments are removed and runs of whitespace count as one space before matching, and a pattern that starts or ends with a letter, digit or `_` only matches whole words there, so `match` doesn't match `matches!`. The `message` is the check's title in the runner: one short imperative sentence, no full stop. `rusty verify` fails a `source` check that already passes on the starter. Use it only where the exact construct is the stage's teaching point; say the requirement in the brief; stages with several good answers stay unchecked. A `source` check on `Cargo.toml` matches text, not TOML (a `#` comment isn't removed, and `a=b` and `a = b` are different text), so it's only a nudge, and its patterns must allow for every spacing TOML allows.
 
 ## Markdown files
 
@@ -184,6 +184,7 @@ pub fn within_two_seconds<T: Send + 'static>(
 From Level 7 up a starter can depend on crates from crates.io. There's no `Cargo.lock` in the starter, so the learner builds against whatever versions are current, not the ones you tested with.
 
 - Ask for a major version (`chrono = "0.4"`), never an exact pin, and turn off default features the challenge doesn't need where that shortens the first build.
+- A brief that tells the learner to `cargo add` a `0.x` crate gives the version (`cargo add rand@0.10`): without it, `cargo add` takes the newest release, and for a `0.x` crate the next minor release is a breaking one.
 - Use only the crates the challenge's stages are about. Every stage works with cargo, rustc, clippy and rustfmt; anything else (`criterion`, `cargo-deny`, a debugger) is named in the walkthrough or the reading links, never required.
 - No test depends on a crate's exact output across versions. Assert properties: a seeded shuffle is a permutation of its input and the same seed gives the same answer, never a particular order. Don't assert the `Display` text or debug output of a crate's own types.
 - No network at test time. Crates download on the learner's first build, and the container image already has every starter's and every solution's crates.

@@ -11,7 +11,7 @@ type Kind = "write" | "fix-compile" | "fix-bug" | "refactor" | "extend" | "issue
 interface ChallengeSummary {
   id: string;               // e.g. "l1-parking-meter"
   title: string;
-  level: number;            // 1..9
+  level: number;            // 1..10
   kind: Kind;
   summary: string;          // one line
   estimate_minutes: number;
