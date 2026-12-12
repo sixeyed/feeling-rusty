@@ -55,7 +55,7 @@ id = "stretch3"
 title = "..."
 ```
 
-`learner_adds` is for a challenge whose first lesson is adding a crate, so the starter's `Cargo.toml` leaves it out and the core tests can't build until the learner adds it. `rusty verify` then accepts a core build that fails, as long as every error is an unresolved import or path (E0432 or E0433) naming one of the listed crates. Only the core stage is checked this way; crates a later stage asks for need no listing, since verify builds later stages only with the solution.
+`learner_adds` is for a challenge whose first lesson is adding a crate, so the starter's `Cargo.toml` leaves it out and the core tests can't build until the learner adds it. `rusty verify` then accepts a core build that fails, as long as every error is an unresolved import or path (E0432 or E0433) naming one of the listed crates (a hyphen in a package's name counts as the underscore rustc uses). It then adds the crates with the solution's `Cargo.toml` and checks that the core tests build and fail, as any other starter's must; and a starter whose core builds despite `learner_adds` fails, since the key would be wrong. Only the core stage is checked this way; crates a later stage asks for need no listing, since verify builds later stages only with the solution.
 
 A stage's checks default to `[{ kind = "test" }]`, which runs `cargo test --test <stage id>`. Override with a `checks` array on the stage when needed:
 

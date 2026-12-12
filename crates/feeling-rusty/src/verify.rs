@@ -1,7 +1,7 @@
 //! `rusty verify`: check that every challenge is well-formed and that its solution really works.
 
 use crate::checks::{self, CheckEnv, Outcome};
-use crate::content::{Challenge, CheckSpec, Content, Kind};
+use crate::content::{Challenge, CheckSpec, Content, Kind, Stage};
 use crate::workspace::copy_tree;
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -106,12 +106,12 @@ async fn dynamic_problems(c: &Challenge, env: &CheckEnv) -> Vec<String> {
         .filter(|i| i.status == Outcome::BuildError)
         .map(|i| i.output.as_str())
         .collect();
-    problems.extend(starter_core_problem(
-        c.kind,
-        r.status,
-        &build_output.join("\n"),
-        &c.learner_adds,
-    ));
+    let core_problem =
+        starter_core_problem(c.kind, r.status, &build_output.join("\n"), &c.learner_adds);
+    if core_problem.is_none() && r.status == Outcome::BuildError {
+        problems.extend(core_with_crates_added(c, core, &dir, &starter, env).await);
+    }
+    problems.extend(core_problem);
 
     // 2. With the solution laid over the full starter, every stage must pass.
     let _ = std::fs::remove_dir_all(&dir);
@@ -234,6 +234,71 @@ fn missing_crate_named(line: &str) -> Option<&str> {
     })
 }
 
+/// When the starter's library is what needs the crates, cargo stops before it reaches the core
+/// tests, so they haven't been compiled at all. This adds the crates the way the learner will,
+/// with the solution's `Cargo.toml`, and runs the core stage on the starter again. Only for a
+/// starter that lists `learner_adds` and whose kind must compile.
+async fn core_with_crates_added(
+    c: &Challenge,
+    core: &Stage,
+    dir: &Path,
+    starter: &Path,
+    env: &CheckEnv,
+) -> Option<String> {
+    if c.learner_adds.is_empty() || !matches!(c.kind, Kind::Write | Kind::FixBug | Kind::Issue) {
+        return None;
+    }
+    let manifest = c.solution_dir().join("Cargo.toml");
+    let added = if manifest.exists() {
+        if let Err(e) = std::fs::copy(&manifest, dir.join("Cargo.toml")) {
+            return Some(format!("could not copy the solution's Cargo.toml: {e}"));
+        }
+        let r = checks::run_stage(c, core, dir, starter, env).await;
+        let output: Vec<&str> = r.items.iter().map(|i| i.output.as_str()).collect();
+        Some((r.status, output.join("\n")))
+    } else {
+        None
+    };
+    crates_added_problem(added, &c.learner_adds)
+}
+
+/// What's wrong, if anything, with the starter's core stage once the crates in `learner_adds`
+/// are added: `added` is its outcome and output with the solution's `Cargo.toml`, or `None` if
+/// the solution has no `Cargo.toml` to add them with. The core tests must build and fail.
+fn crates_added_problem(
+    added: Option<(Outcome, String)>,
+    learner_adds: &[String],
+) -> Option<String> {
+    let crates = learner_adds.join(", ");
+    match added {
+        None => Some(format!(
+            "learner_adds lists {crates}, but the solution has no Cargo.toml that adds them"
+        )),
+        Some((Outcome::Failed, _)) => None,
+        Some((Outcome::BuildError, output)) => {
+            let first: Vec<&str> = output
+                .lines()
+                .filter(|l| !l.trim().is_empty())
+                .take(8)
+                .collect();
+            Some(format!(
+                "with {crates} added (the solution's Cargo.toml), the starter's core tests still don't build:\n{}",
+                first.join("\n")
+            ))
+        }
+        Some((status, _)) => Some(format!(
+            "with {crates} added (the solution's Cargo.toml), the starter's core stage should fail, but it is {status:?}"
+        )),
+    }
+}
+
+/// The paths a diagnostic's first line names in backticks, such as `chrono` and
+/// `crate::nope` in "unresolved imports `chrono`, `crate::nope`".
+fn named_in(header: &str) -> Vec<&str> {
+    let message = header.split_once("]: ").map_or(header, |(_, m)| m);
+    message.split('`').skip(1).step_by(2).collect()
+}
+
 /// Checks that a failed build's output (cargo's stderr) has only unresolved imports or paths
 /// (E0432, E0433) naming crates in `learner_adds`, and at least one of them. On failure, says
 /// which errors don't fit.
@@ -256,19 +321,38 @@ fn only_missing_crates(output: &str, learner_adds: &[String]) -> Result<(), Stri
         }
     }
 
+    // Cargo's package names may have hyphens; rustc's crate names have underscores.
+    let listed: Vec<String> = learner_adds.iter().map(|c| c.replace('-', "_")).collect();
+    let is_listed = |name: &str| listed.iter().any(|c| c == name);
     let mut explained = 0;
     let mut others = Vec::new();
     for lines in &errors {
         let header = lines[0];
         let unresolved = header.starts_with("error[E0432]") || header.starts_with("error[E0433]");
-        match lines.iter().find_map(|l| missing_crate_named(l)) {
-            Some(name) if unresolved && learner_adds.iter().any(|c| c == name) => explained += 1,
-            Some(name) if unresolved => {
+        let missing: Vec<&str> = lines
+            .iter()
+            .filter_map(|l| missing_crate_named(l))
+            .collect();
+        // One diagnostic can cover several paths of a `use` tree, and its header names them
+        // all: every one must be a listed crate, not only the first label that names a crate.
+        let named = named_in(header);
+        if unresolved && !missing.is_empty() && named.iter().all(|n| is_listed(n)) {
+            explained += 1;
+            continue;
+        }
+        if !unresolved || named.is_empty() {
+            others.push(format!("`{header}`"));
+            continue;
+        }
+        for name in named.into_iter().filter(|n| !is_listed(n)) {
+            if missing.contains(&name) {
                 others.push(format!(
                     "`{name}` is missing too, and learner_adds doesn't list it"
                 ));
+            } else {
+                others.push(format!("`{header}`"));
+                break;
             }
-            _ => others.push(format!("`{header}`")),
         }
     }
     if !others.is_empty() {
@@ -472,6 +556,102 @@ Some errors have detailed explanations: E0432, E0433.
 For more information about an error, try `rustc --explain E0432`.
 error: could not compile `l7-rota` (test \"core\") due to 2 previous errors";
 
+    /// One `use` tree with a missing crate and a missing module: rustc reports both in one
+    /// diagnostic, and only one of its labels names a crate.
+    const MERGED_USE_TREE: &str = "\
+error[E0432]: unresolved imports `chrono`, `crate::nope`
+ --> tests/core.rs:1:6
+  |
+1 | use {chrono::Weekday, crate::nope::X};
+  |      ^^^^^^                  ^^^^ could not find `nope` in the crate root
+  |      |
+  |      use of unresolved module or unlinked crate `chrono`
+  |
+  = help: if you wanted to use a crate named `chrono`, use `cargo add chrono` to add it to your `Cargo.toml`
+
+For more information about this error, try `rustc --explain E0432`.
+error: could not compile `l7-rota` (test \"core\") due to 1 previous error";
+
+    /// A package whose name has a hyphen, as rustc names the crate.
+    const TRACING_SUBSCRIBER: &str = "\
+error[E0432]: unresolved import `tracing_subscriber`
+ --> tests/core.rs:1:5
+  |
+1 | use tracing_subscriber::fmt;
+  |     ^^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `tracing_subscriber`
+  |
+  = help: if you wanted to use a crate named `tracing_subscriber`, use `cargo add tracing_subscriber` to add it to your `Cargo.toml`
+
+For more information about this error, try `rustc --explain E0432`.
+error: could not compile `l7-rota` (test \"core\") due to 1 previous error";
+
+    /// Errors and warnings together. rustc printed the two warnings after both errors; the
+    /// second warning's block is moved here between the errors, to check that a warning ends
+    /// one diagnostic without starting an error, wherever it falls.
+    const WITH_WARNINGS: &str = "\
+error[E0432]: unresolved import `chrono`
+ --> tests/core.rs:2:5
+  |
+2 | use chrono::NaiveDate;
+  |     ^^^^^^ use of unresolved module or unlinked crate `chrono`
+  |
+  = help: if you wanted to use a crate named `chrono`, use `cargo add chrono` to add it to your `Cargo.toml`
+
+warning: unnecessary parentheses around assigned value
+ --> tests/core.rs:7:13
+  |
+7 |     let _ = (chrono::Days::new(1));
+  |             ^                    ^
+  |
+  = note: `#[warn(unused_parens)]` (part of `#[warn(unused)]`) on by default
+help: remove these parentheses
+  |
+7 -     let _ = (chrono::Days::new(1));
+7 +     let _ = chrono::Days::new(1);
+  |
+
+error[E0433]: cannot find module or crate `chrono` in this scope
+ --> tests/core.rs:7:14
+  |
+7 |     let _ = (chrono::Days::new(1));
+  |              ^^^^^^ use of unresolved module or unlinked crate `chrono`
+  |
+  = help: if you wanted to use a crate named `chrono`, use `cargo add chrono` to add it to your `Cargo.toml`
+
+warning: unknown lint: `not_a_real_lint`
+ --> tests/core.rs:1:9
+  |
+1 | #![warn(not_a_real_lint)]
+  |         ^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unknown_lints)]` on by default
+
+Some errors have detailed explanations: E0432, E0433.
+For more information about an error, try `rustc --explain E0432`.
+warning: `l7-rota` (test \"core\") generated 2 warnings
+error: could not compile `l7-rota` (test \"core\") due to 2 previous errors; 2 warnings emitted";
+
+    /// A syntax error, which has no error code, beside the missing crate.
+    const SYNTAX_ERROR: &str = "\
+error: expected `;`, found keyword `let`
+ --> tests/core.rs:5:36
+  |
+5 |     let _: Option<NaiveDate> = None
+  |                                    ^ help: add `;` here
+6 |     let x = 1;
+  |     --- unexpected token
+
+error[E0432]: unresolved import `chrono`
+ --> tests/core.rs:1:5
+  |
+1 | use chrono::NaiveDate;
+  |     ^^^^^^ use of unresolved module or unlinked crate `chrono`
+  |
+  = help: if you wanted to use a crate named `chrono`, use `cargo add chrono` to add it to your `Cargo.toml`
+
+For more information about this error, try `rustc --explain E0432`.
+error: could not compile `l7-rota` (test \"core\") due to 2 previous errors";
+
     fn chrono() -> Vec<String> {
         vec!["chrono".to_string()]
     }
@@ -508,6 +688,52 @@ error: could not compile `l7-rota` (test \"core\") due to 2 previous errors";
     fn a_missing_crate_that_is_not_listed_is_rejected() {
         let err = only_missing_crates(CHRONO_AND_RAND, &chrono()).unwrap_err();
         assert!(err.contains("`rand` is missing too"), "{err}");
+        let problem =
+            starter_core_problem(Kind::Write, Outcome::BuildError, CHRONO_AND_RAND, &chrono());
+        assert!(problem.is_some_and(|p| p.contains("`rand` is missing too")));
+    }
+
+    #[test]
+    fn a_missing_module_in_the_same_use_tree_is_rejected() {
+        let err = only_missing_crates(MERGED_USE_TREE, &chrono()).unwrap_err();
+        assert!(err.contains("crate::nope"), "{err}");
+    }
+
+    #[test]
+    fn a_hyphenated_package_matches_its_crate_name() {
+        let listed = vec!["tracing-subscriber".to_string()];
+        assert_eq!(only_missing_crates(TRACING_SUBSCRIBER, &listed), Ok(()));
+    }
+
+    #[test]
+    fn warnings_between_the_errors_are_ignored() {
+        assert_eq!(only_missing_crates(WITH_WARNINGS, &chrono()), Ok(()));
+    }
+
+    #[test]
+    fn an_error_with_no_code_is_rejected() {
+        let err = only_missing_crates(SYNTAX_ERROR, &chrono()).unwrap_err();
+        assert!(err.contains("expected `;`"), "{err}");
+    }
+
+    #[test]
+    fn with_the_crates_added_the_core_tests_must_build_and_fail() {
+        assert_eq!(
+            crates_added_problem(Some((Outcome::Failed, String::new())), &chrono()),
+            None
+        );
+        let broken = crates_added_problem(
+            Some((
+                Outcome::BuildError,
+                "error[E0425]: cannot find function".into(),
+            )),
+            &chrono(),
+        );
+        assert!(broken.is_some_and(|p| p.contains("still don't build") && p.contains("E0425")));
+        let passing = crates_added_problem(Some((Outcome::Passed, String::new())), &chrono());
+        assert!(passing.is_some_and(|p| p.contains("Passed")));
+        let no_manifest = crates_added_problem(None, &chrono());
+        assert!(no_manifest.is_some_and(|p| p.contains("no Cargo.toml")));
     }
 
     #[test]
