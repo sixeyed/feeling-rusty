@@ -36,6 +36,7 @@ estimate_minutes = 40
 topics = ["integers", "arithmetic", "checked-ops", "formatting"]   # kebab-case
 prerequisites = []               # challenge ids, advisory
 order = 1                        # position within the level; default 100, ties sorted by id
+learner_adds = []                # crates the learner adds to Cargo.toml in the core stage; default none
 
 [[stage]]
 id = "core"
@@ -53,6 +54,8 @@ title = "..."
 id = "stretch3"
 title = "..."
 ```
+
+`learner_adds` is for a challenge whose first lesson is adding a crate, so the starter's `Cargo.toml` leaves it out and the core tests can't build until the learner adds it. `rusty verify` then accepts a core build that fails, as long as every error is an unresolved import or path (E0432 or E0433) naming one of the listed crates. Only the core stage is checked this way; crates a later stage asks for need no listing, since verify builds later stages only with the solution.
 
 A stage's checks default to `[{ kind = "test" }]`, which runs `cargo test --test <stage id>`. Override with a `checks` array on the stage when needed:
 
@@ -221,7 +224,7 @@ Only the files that differ from the starter, at the same relative paths. With th
 cargo run -- --content content verify --only l1-parking-meter
 ```
 
-It checks: the id starts with `l<level>-`; metadata and files are complete (four stages, each with a brief, three hints and a walkthrough; an intro in `brief.md`; `starter/Cargo.toml` and `solution/`; at least one test for each stage with a `test` check); every prerequisite is a real challenge id; the starter's core stage does not pass, and fails in the way the kind says (a `fix-compile` starter must not compile; `write`, `fix-bug` and `issue` starters must); every `source` check fails on the starter; with the solution overlaid every stage's checks pass, including `regression` and `clippy` checks; the solution is clippy- and rustfmt-clean. A challenge isn't done until this prints `ok`.
+It checks: the id starts with `l<level>-`; metadata and files are complete (four stages, each with a brief, three hints and a walkthrough; an intro in `brief.md`; `starter/Cargo.toml` and `solution/`; at least one test for each stage with a `test` check); every prerequisite is a real challenge id; the starter's core stage does not pass, and fails in the way the kind says (a `fix-compile` starter must not compile; `write`, `fix-bug` and `issue` starters must, except that with `learner_adds` the core tests must fail to build for want of those crates and nothing else); every `source` check fails on the starter; with the solution overlaid every stage's checks pass, including `regression` and `clippy` checks; the solution is clippy- and rustfmt-clean. A challenge isn't done until this prints `ok`.
 
 Without `--only`, it also fails a challenge it couldn't load (a duplicate id, a `source` check with neither `needs` nor `forbids`, a `challenge.toml` that doesn't parse), a topic a challenge lists that isn't in `topics.toml`, and a ready level with gaps (see *Levels and the Library*). `--static` checks the structure only, without the cargo runs; `--strict` also fails on topics no challenge covers yet.
 

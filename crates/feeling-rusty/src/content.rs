@@ -69,6 +69,8 @@ struct ChallengeToml {
     prerequisites: Vec<String>,
     #[serde(default)]
     order: Option<u32>,
+    #[serde(default)]
+    learner_adds: Vec<String>,
     #[serde(default, rename = "stage")]
     stages: Vec<StageToml>,
 }
@@ -96,6 +98,9 @@ pub struct Challenge {
     pub topics: Vec<String>,
     pub prerequisites: Vec<String>,
     pub order: u32,
+    /// Crates the learner adds to `Cargo.toml` during the core stage, so the starter's
+    /// core tests can't build until they do.
+    pub learner_adds: Vec<String>,
     pub intro: String,
     pub stages: Vec<Stage>,
     pub dir: PathBuf,
@@ -301,6 +306,7 @@ fn load_challenge(dir: &Path) -> Result<Challenge> {
         topics: meta.topics,
         prerequisites: meta.prerequisites,
         order: meta.order.unwrap_or(100),
+        learner_adds: meta.learner_adds,
         intro: brief.intro,
         stages,
         dir: dir.to_path_buf(),
