@@ -127,7 +127,7 @@ impl Job {
 // parse_line ends with Job::new(product, copies), and basket.rs calls job.product() and job.copies()
 ```
 
-`format_pence` is the one item that was `pub` only so the crate could share it. Private would break the basket, and `pub` lists it in the crate's docs as something callers can rely on, which makes changing it later a breaking change. `pub(crate)` says exactly what's meant. `pub(super)` would compile too, since `pricing`'s parent is the root, but it says "my parent", which would mean less if `pricing` moved deeper.
+`format_pence` is the one item that the moves in core and stretch 1 made `pub` only so the crate could share it. Everything else that's public, `Basket`'s methods included, was public in the starter, so callers may already use it, and it stays. Private would break the basket, and `pub` lists it in the crate's docs as something callers can rely on, which makes changing it later a breaking change. `pub(crate)` says exactly what's meant. `pub(super)` would compile and pass the tests too, since `pricing`'s parent is the root, but the check turns it down: it says "my parent", which would stop reaching `orders::basket` if `pricing` moved deeper, while the helper is meant for the whole crate.
 
 There's another way to share a helper that the check doesn't accept: a private `fn format_pence` in `src/lib.rs`. The root is inside nothing and everything is inside the root, so the root's private items are visible to the whole crate. It works, and it puts a money helper among the crate's declarations.
 

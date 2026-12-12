@@ -7,7 +7,7 @@ Once the pricing code is in a file of its own, it's a module of its own, and bot
 
 ---
 
-Three places change. The top of `src/lib.rs` gains the module's declaration and a `use` line for the pricing items the basket code still calls. The top of `src/pricing.rs` gains a `use` line for each of the two names it used to get from `lib.rs`. And of the functions you moved, only the one the basket also calls needs `pub` in front of it.
+Three places change: the top of `src/lib.rs`, where the module is declared and the code left behind imports what it still calls; the top of `src/pricing.rs`, where the moved code imports what it used to find in `lib.rs`; and the visibility of whichever moved functions the code left in `lib.rs` still calls, which find all references shows you.
 
 <!-- stage: stretch1 -->
 Draw the tree before you move anything: which module is inside which, and which are siblings? Each piece of the order code has to find its neighbours from where it now sits.
@@ -29,7 +29,7 @@ Look down the list of items in `cargo doc --open`. Is anything there that the sh
 
 ---
 
-In `src/pricing.rs`, the item to narrow is the one you made `pub` in core so that the basket could call it. In `src/orders/line.rs`, `Job` loses its two `pub`s and gains an `impl` block with `new` and the two getters; the two checks on the number of copies move out of `parse_line` into `new`, and `parse_line` hands its product and copies to `new` at the end. Then `basket.rs` reads each job through the getters.
+Two places hold the decisions. In `src/pricing.rs`, look for something you made `pub` in core so the basket could call it. In `src/orders/line.rs`, `Job` is where the rule should live, so that `parse_line` relies on it rather than keeping a copy. The compiler then shows you which code outside `line.rs` still reaches into a `Job`.
 
 <!-- stage: stretch3 -->
 Callers want the short names back, and the code should stay where it is. Can a module offer a name for an item that lives in another module?
@@ -40,4 +40,4 @@ Callers want the short names back, and the code should stay where it is. Can a m
 
 ---
 
-It all happens at the top of `src/lib.rs`, and no other file changes. The `use` lines that `quote_order` relies on become public, and the rest of the starter's names join them, each imported from the module it lives in now.
+It all happens at the top of `src/lib.rs`, and no other file changes. Go through the starter's public names one at a time: for each, find the module it lives in now, and decide whether `lib.rs` brings it in for its own use, for callers, or both.

@@ -123,10 +123,10 @@ l7_print_shop::quote_order
 l7_print_shop::pricing::{quote, Quote}
 l7_print_shop::orders::OrderError
 l7_print_shop::orders::line::{parse_line, Job}
-l7_print_shop::orders::basket::Basket          // with the methods from stretch 1
+l7_print_shop::orders::basket::Basket          // with every method it had in the starter
 ```
 
-Anything else that is public now, only so that another module of the crate can use it, should be visible inside the crate and not outside it. Rust has a visibility for each of those:
+Every item and method that was public in the starter is the crate's API, which callers may already use, so it stays public, `Basket`'s methods included. What's in question is anything you made public during core and stretch 1, only so that another module of the crate could use it: that should be visible inside the crate and not outside it. Rust has a visibility for each of those:
 
 ```rust
 fn pressure() -> u32                 // private: this module and the modules inside it
@@ -155,7 +155,7 @@ Job::new(Product::Flyers, 0)                // Err(OrderError::NoCopies)
 parse_line("3 posters")                     // the same as Job::new(Product::Posters, 3)
 ```
 
-The tests can call `new` and the getters, but a test can't tell whether an item or a field is private, because code that uses a private item doesn't compile. So this stage has two checks on the source as well, comments aside: `src/pricing.rs` must use `pub(crate)`, since something in it is shared by the crate and not meant for callers, and `src/orders/line.rs` mustn't have `pub product` or `pub copies`.
+The tests can call `new` and the getters, but a test can't tell whether an item or a field is private, because code that uses a private item doesn't compile. So this stage has two checks on the source as well, comments aside: `src/pricing.rs` must use `pub(crate)`, since something in it is shared by the crate and not meant for callers. It asks for `pub(crate)` rather than `pub(super)`: here the two reach just as far, because `pricing`'s parent is the root, but what's meant is "this crate", and `pub(crate)` is what says so. And and `src/orders/line.rs` mustn't have `pub product` or `pub copies`.
 
 Until `new` exists the tests stop with **E0599** "no associated function or constant named `new` found for struct `Job` in the current scope". On the way you may meet:
 
