@@ -30,7 +30,7 @@
 - `starter/` is rustfmt-clean except deliberately broken code; the solution is clippy- and rustfmt-clean.
 - `order` and `prerequisites` as the spec says.
 - Leave no `Cargo.lock` or `target/` under `content/`.
-- Work on the branch `features/level-7`. Never push; the controller pushes.
+- Work on the branch `features/level-7`.
 
 ## Review Focus
 

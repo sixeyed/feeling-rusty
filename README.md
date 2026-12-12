@@ -38,7 +38,10 @@ docker run -d -p 7878:7878 -v feeling-rusty:/data ghcr.io/sixeyed/feeling-rusty:
 
 Then browse to http://localhost:7878. Your workspaces and progress are kept in the `feeling-rusty` volume, and you edit in the page's own editor.
 
-The image already holds the crates the challenges use, and runs cargo offline, so nothing is downloaded when you check a challenge. To let cargo in the container reach crates.io, say to try a crate no challenge uses, start it with `-e CARGO_NET_OFFLINE=false`; without that, `cargo add` of such a crate stops with "the crate ... could not be found in registry index".
+The image already holds the crates the challenges use, so nothing large is downloaded. But the first time you check a challenge that uses crates, cargo still asks crates.io which versions exist, so that first check needs the network. To run a container with no network, start it with `-e CARGO_NET_OFFLINE=true`, and cargo works out versions from the crates in the image. That has two limits:
+
+- You can't add a crate the challenges don't use.
+- A workspace built by an earlier image may have a `Cargo.lock` that pins versions the new image doesn't hold. The check then stops with an error such as "failed to download `log v0.4.20`" and "attempting to make an HTTP request, but --offline was specified". Delete that challenge's `Cargo.lock`, in `/data/workspaces/<challenge-id>/` in the volume, or use **Reset challenge**.
 
 For the tutor, the container needs a Claude Code token. Run `claude setup-token` on a machine where you're signed in, put the token in the `CLAUDE_CODE_OAUTH_TOKEN` environment variable, and pass it through:
 
@@ -69,6 +72,8 @@ helm install rusty ./chart -n feeling-rusty --set tutor.existingSecret=claude-to
 ```
 
 The app has no login of its own and runs learners' code through cargo, so put authentication in front of any ingress that others can reach.
+
+The chart has no setting for running cargo offline, so the pod needs to reach crates.io for the first check of a challenge that uses crates.
 
 ### Commands and options
 
@@ -105,6 +110,7 @@ helm upgrade rusty oci://ghcr.io/sixeyed/charts/feeling-rusty -n feeling-rusty -
 
 ### Troubleshooting
 
+- **A check fails with "failed to download" and "--offline was specified"** (in a container started with `CARGO_NET_OFFLINE=true`): the challenge's `Cargo.lock` pins a version the image doesn't hold. Delete `Cargo.lock` from the challenge's folder in `/data/workspaces/`, or reset the challenge. Without that variable and with no network, a first check stops with "failed to get `chrono` as a dependency" and "Could not resolve host: index.crates.io": give the container the network, or start it with `-e CARGO_NET_OFFLINE=true`.
 - **The port is in use:** run `rusty serve --port 9000`, or map another port with `docker run -p 9000:7878 ...`.
 - **"Cargo wasn't found":** install Rust from [rustup.rs](https://rustup.rs), then restart `rusty`.
 - **The tutor is off:** the page says why. Run `claude` once and sign in, or set `CLAUDE_CODE_OAUTH_TOKEN` to a token from `claude setup-token` (`ANTHROPIC_API_KEY` works too), then restart `rusty`.

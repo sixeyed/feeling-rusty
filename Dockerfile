@@ -56,12 +56,17 @@ RUN for d in /tmp/content/*/*/; do \
     done \
  && rm -rf /tmp/content
 
-# Challenges carry no Cargo.lock, so without this cargo asks the crates.io
-# index before every first build, even with the crates already here. With it,
-# cargo resolves from the crates the image holds. Set after the fetch above,
-# which needs the network. Start the container with -e CARGO_NET_OFFLINE=false
-# to reach crates.io.
-ENV CARGO_NET_OFFLINE=true
+# Also fetch two crates no solution uses but a learner is likely to add: chrono
+# with its default features, from rustc's `cargo add chrono` help in Rota, and
+# lazy_static, from its help in Rota's stretch 3. With them here, a container
+# started with CARGO_NET_OFFLINE=true still builds after either slip. Cargo
+# still asks the crates.io index once per challenge by default, because the
+# challenges carry no Cargo.lock.
+RUN mkdir -p /tmp/extra/src \
+ && touch /tmp/extra/src/lib.rs \
+ && printf '[package]\nname = "extra"\nversion = "0.1.0"\nedition = "2021"\n\n[dependencies]\nchrono = "0.4"\nlazy_static = "1"\n' > /tmp/extra/Cargo.toml \
+ && cargo fetch --quiet --manifest-path /tmp/extra/Cargo.toml \
+ && rm -rf /tmp/extra
 
 COPY --from=build /usr/local/bin/rusty /usr/local/bin/rusty
 
