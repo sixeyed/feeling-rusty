@@ -1,0 +1,31 @@
+id = "l7-rota"
+title = "Rota"
+level = 7
+order = 40
+kind = "write"
+summary = "Build the staff rota for a café: add chrono to Cargo.toml yourself and work with real dates, shuffle who works when with a seeded rand generator, then turn on only the crate features you need and swap an old lazy_static! for LazyLock."
+estimate_minutes = 45
+topics = ["external-crates", "chrono", "rand", "lazy-statics"]
+prerequisites = ["l7-bank-import"]
+learner_adds = ["chrono"]
+
+[[stage]]
+id = "core"
+title = "Add a crate, make a week"
+
+[[stage]]
+id = "stretch1"
+title = "Dates people type"
+
+[[stage]]
+id = "stretch2"
+title = "A fair shuffle"
+
+[[stage]]
+id = "stretch3"
+title = "Only the features you need"
+checks = [
+  { kind = "test" },
+  { kind = "source", file = "src/stretch3.rs", forbids = ["lazy_static"], message = "Replace lazy_static! with LazyLock" },
+  { kind = "source", file = "Cargo.toml", needs = ["default-features = false"], message = "Keep chrono's default features turned off" },
+]
