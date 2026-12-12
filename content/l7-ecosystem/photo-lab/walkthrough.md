@@ -25,7 +25,7 @@ Everything the pool did by hand, rayon does for you. It keeps a pool of threads 
 
 Order is the part to be sure of, because the pool took care over it. rayon's README promises that parallel iterators give the same results as their sequential versions, apart from side effects such as printing, and `collect`'s own example checks a parallel collect against a sequential one. Collecting into a `Vec` puts each result where its item was, whichever thread finished first, so the `Option` slots and the final `expect` have nothing left to do.
 
-The mistake to avoid is the one the old code's shape invites: `par_iter().for_each(...)` pushing prints into a `Mutex<Vec<Print>>`. It compiles and passes most of the time, but the prints arrive in the order threads finish, and every thread queues for the lock. The test with 120 photos, biggest first, is there to catch it.
+The mistake the old code's shape invites is `par_iter().for_each(...)` pushing prints into a `Mutex<Vec<Print>>`. The prints arrive in the order threads finish, and every thread queues for the lock. On several cores the test with 120 photos, biggest first, would usually catch the order; on one core it never would, so the stage's check refuses `Mutex` in `src/lib.rs` instead. The order comes from `collect`, and nothing else is needed.
 
 `photos.par_iter()` lends out `&Photo`s, as `iter()` does. `into_par_iter()` takes ownership, and `par_iter_mut()` lends `&mut` items, which rayon can share out safely because no two threads ever get the same item.
 
@@ -102,7 +102,7 @@ pub fn packing_list(prints: &mut [Print]) {
 }
 ```
 
-`for_each`, `map`, `fold` and `reduce` all ask for closures that are `Fn + Sync + Send`. `Fn` because rayon calls one closure from several threads at once, through a shared reference, so it can't change what it captures; that's E0596. `Sync` because sharing the closure shares everything it captures, so a captured `RefCell` or `Cell` is refused, as in Call centre, and so is an `Rc`. A `Mutex` passes all three, which is why the starter compiled: the lock is how it made shared changes safe, by making the threads take turns.
+`for_each`, `map`, `fold` and `reduce` all ask for closures that are `Fn + Sync + Send`. `Fn` because rayon calls one closure from several threads at once, through a shared reference, so it can't change what it captures; that's E0596. `Sync` because sharing the closure shares everything it captures, so a captured `RefCell` or `Cell` is refused, as in Call centre, and so is an `Rc`. The starter compiled for a different reason. Its closures went to `thread::scope`'s `spawn`, which asks for `FnOnce + Send`, and each captured a `&Mutex<HashMap<...>>`, which is `Send` because `Mutex` is `Sync`: the lock makes shared changes safe by making the threads take turns.
 
 `fold`'s accumulator belongs to one piece on one thread, and its closure *returns* the map, so changing it needs no lock. rayon's docs say to expect a number of accumulators roughly in proportion to the number of CPUs, not one per print, which is why `fold` suits a `HashMap`: `map` then `reduce` would build a map for every print. `merge` is associative, and an empty map is its identity, so `reduce` can join the maps in any grouping.
 

@@ -42,7 +42,7 @@ fn shout_all(words: &[String]) -> Vec<String> {
 
 Collecting a `par_iter().map(...)` into a `Vec` gives the results in the order of the slice, whichever thread finished first, as the pool's reports did in Log crunch. The closure you give `map` may run on several threads at once, so it has to be safe to share between them: in Call centre's words, it must be `Send` and `Sync`. A function name such as `develop` is fine on its own.
 
-The tests check what `develop_all` returns, and they passed on the pool too: they can't tell rayon's threads from yours, and they never ask which thread did what or how many there were. So this stage has a check on the source as well: comments aside, `src/lib.rs` must use `par_iter`, and mustn't have `thread::scope` or `thread::spawn` in it. That's the stage's red light until you're done.
+The tests check what `develop_all` returns, and they passed on the pool too: they can't tell rayon's threads from yours, and they never ask which thread did what or how many there were. So this stage has a check on the source as well: comments aside, `src/lib.rs` must use `par_iter`, and mustn't have `thread::scope`, `thread::spawn` or `Mutex` in it. That's the stage's red light until you're done. The check looks for the word `par_iter`, so `into_par_iter` doesn't count: `develop_all` borrows the photos, and `par_iter` is the method that borrows, as `iter` does. It refuses `Mutex` because pushing prints into a locked `Vec` from several threads puts them in the order the threads finish, which a test can only catch when there's more than one core.
 
 On the way you may meet:
 
@@ -108,12 +108,12 @@ let b = Summary { prints: 2, pixels: 300, darkest: 12, lightest: 90 };
 a.combine(b)            // Summary { prints: 5, pixels: 1500, darkest: 12, lightest: 200 }
 ```
 
-This stage checks the source too: comments aside, `src/lib.rs` must use `.sum` and `reduce`. It looks for the word `reduce`, so `reduce_with` doesn't count.
+This stage checks the source too: comments aside, `src/lib.rs` must use `.sum` and `reduce`, so that the loop doesn't stay as it was. It looks for the word `reduce`, so `reduce_with` doesn't count. It can't tell rayon's `reduce` and `sum` from `Iterator`'s, so it's up to you to start from `par_iter`.
 
 Until `total_ink` exists the tests stop with **E0432** "unresolved import `l7_photo_lab::total_ink`", "no `total_ink` in the root". On the way you may meet:
 
 - **E0277** "expected an `Fn()` closure, found `Summary`", if you give `reduce` a summary rather than a closure that makes one, with the note "wrap the `Summary` in a closure with no arguments: `|| { /* code */ }`". The same goes for `fold`'s first argument.
-- **E0593** "function is expected to take 0 arguments, but it takes 2 arguments", if you give `reduce` only the combining step, as `Iterator::reduce` takes it.
+- **E0061** "this method takes 2 arguments but 1 argument was supplied", with "argument #2 is missing", and **E0593** "function is expected to take 0 arguments, but it takes 2 arguments", if you give `reduce` only the combining step, as `Iterator::reduce` takes it. E0061 has a help line, "you might have meant to call the other method", which points at `Iterator::reduce`: don't take it.
 
 <!-- stage: stretch2 -->
 `src/orders.rs` has the lab's billing:
@@ -132,7 +132,7 @@ rayon calls the closure from several threads at the same time, through a shared 
 
 - **E0277** "`RefCell<HashMap<u32, u64>>` cannot be shared between threads safely", with the help "within `{closure@...}`, the trait `Sync` is not implemented for `RefCell<HashMap<u32, u64>>`", the notes "if you want to do aliasing and mutation between multiple threads, use `std::sync::RwLock` instead" and "required because `totals` is used within this closure", and "required by a bound in `rayon::iter::ParallelIterator::for_each`".
 
-`for_each`'s closure must be `Sync`, because every thread works with the same closure, and a closure is `Sync` only if everything it captures is. Don't take the `RwLock` note; a lock is what you're removing. This stage checks that `src/orders.rs` has no `Mutex` in it, and that it uses `fold` and `reduce`, comments aside.
+`for_each`'s closure must be `Sync`, because every thread works with the same closure, and a closure is `Sync` only if everything it captures is. Don't take the `RwLock` note; a lock is what you're removing. This stage checks that `src/orders.rs` uses `fold` and `reduce`, and has no `Mutex`, `thread::scope` or `thread::spawn` in it, comments aside: the pool goes, as it did in core.
 
 Then the packing list, also in `src/orders.rs`:
 
@@ -146,7 +146,7 @@ It puts the prints in order of order number, and an order's prints stay in the o
 temperatures.par_sort_unstable_by(|a, b| a.total_cmp(b));
 ```
 
-Use one of rayon's: the check on `src/orders.rs` also refuses the standard library's `.sort_by`, `.sort_by_key`, `.sort_unstable_by` and `.sort_unstable_by_key`. The tests check the order of every print, including a run of 400 prints for one order.
+Use one of rayon's: the check on `src/orders.rs` also refuses the standard library's `.sort_by`, `.sort_by_key`, `.sort_by_cached_key`, `.sort_unstable_by` and `.sort_unstable_by_key`. The tests check the order of every print, including a run of 400 prints for one order.
 
 Until `packing_list` exists the tests stop with **E0432** "unresolved import `l7_photo_lab::orders::packing_list`", "no `packing_list` in `orders`".
 
@@ -195,7 +195,7 @@ pub fn develop_batch(photos: &[Photo], parallel_from: usize) -> Vec<Print>
 ```
 
 - `sequential_or_parallel` calls `sequential` when `batch` is less than `parallel_from`, and `parallel` when it's that or more, and returns what it returns. Only one of them runs.
-- `develop_batch` develops the photos on the calling thread with `develop` when there are fewer than `parallel_from` of them, and with `develop_all` otherwise, choosing with `sequential_or_parallel`. The prints are the same either way, in the same order.
+- `develop_batch` develops the photos on the calling thread with `develop` when there are fewer than `parallel_from` of them, and with `develop_all` otherwise, choosing with `sequential_or_parallel`. The prints are the same either way, in the same order. No test can see which way `develop_batch` went, so a second check looks for a call to `sequential_or_parallel(` in `src/lib.rs`, comments aside.
 
 The tests never time anything, because a timing test passes or fails with whatever else the machine is doing. They count how many times `time_runs` calls its work, give `Timings` durations they made up, and give `sequential_or_parallel` two closures that note whether they ran.
 

@@ -18,7 +18,7 @@ A combining step that `reduce` can use treats both sides alike: each is a summar
 
 ---
 
-In `Summary::combine`, check each field against a right-hand side of several prints, and of none: the old loop only ever gave it one. In `summarise_all`, the loop becomes a `reduce`: what the loop starts from becomes the identity, and the line in its body the combining step. `total_ink` is new, and `Print::ink` already does each print's share.
+In `Summary::combine`, check each field against a right-hand side of several prints, and of none: the old loop only ever gave it one. In `summarise_all`, the loop's body does two jobs: turning one print into a summary, which becomes a `map`, and combining, which is `reduce`'s step, with what the loop starts from as the identity. `total_ink` is new, and `Print::ink` already does each print's share.
 
 <!-- stage: stretch2 -->
 Picture rayon's pieces of the batch, each on its own thread. If none of them may touch a map another one can see, where does each piece put the ink it counts, and when do the pieces' answers meet?
@@ -36,8 +36,8 @@ The tests can't time anything, so think about what they can see: how often the w
 
 ---
 
-`Instant::now()` before a run and `elapsed()` after it give one `Duration`; `black_box` round what the work returns keeps the optimiser from dropping it. For the median, sort a copy of the durations: `Duration` is `Ord`, and two of them can be added and divided by 2.
+`Instant` measures one run and `black_box` keeps the work from being optimised away. `Duration` is `Ord`, so durations can be sorted like numbers. `FnOnce` closures, as `sequential_or_parallel` takes, can each be called once, which is all it needs.
 
 ---
 
-In `time_runs`, each pass of a loop that runs `runs` times takes one measurement and pushes it. In `median`, the length decides between three answers: none, the middle one, or the two around the middle. `sequential_or_parallel` is a single comparison choosing which closure to call, and `develop_batch` hands it the two ways to develop the photos as closures.
+Four places: `time_runs` and `median` in `src/timing.rs`, `sequential_or_parallel` and `develop_batch` in `src/lib.rs`. The one to take care over is `median` with an even number of durations: work out on paper which two positions are the middle for 4 items and for 2, and remember `median` only has `&self`, so the durations it was given stay in the order they ran.

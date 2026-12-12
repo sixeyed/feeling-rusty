@@ -13,7 +13,7 @@ id = "core"
 title = "From a pool to par_iter"
 checks = [
   { kind = "test" },
-  { kind = "source", file = "src/lib.rs", needs = ["par_iter"], forbids = ["thread::scope", "thread::spawn"], message = "Develop the batch with rayon's par_iter, not a pool of threads" },
+  { kind = "source", file = "src/lib.rs", needs = ["par_iter"], forbids = ["thread::scope", "thread::spawn", "Mutex"], message = "Develop the batch with rayon's par_iter, not a pool of threads" },
 ]
 
 [[stage]]
@@ -29,7 +29,7 @@ id = "stretch2"
 title = "Nothing shared"
 checks = [
   { kind = "test" },
-  { kind = "source", file = "src/orders.rs", needs = ["fold", "reduce"], forbids = ["Mutex", ".sort_by", ".sort_by_key", ".sort_unstable_by", ".sort_unstable_by_key"], message = "Total the orders with fold and reduce, with no Mutex, and sort with rayon" },
+  { kind = "source", file = "src/orders.rs", needs = ["fold", "reduce"], forbids = ["Mutex", "thread::scope", "thread::spawn", ".sort_by", ".sort_by_key", ".sort_by_cached_key", ".sort_unstable_by", ".sort_unstable_by_key"], message = "Total the orders with fold and reduce, with no Mutex, and sort with rayon" },
 ]
 
 [[stage]]
@@ -38,4 +38,5 @@ title = "Was it worth it?"
 checks = [
   { kind = "test" },
   { kind = "source", file = "src/timing.rs", needs = ["Instant", "black_box"], message = "Time each run with Instant, and keep the work with black_box" },
+  { kind = "source", file = "src/lib.rs", needs = ["sequential_or_parallel("], message = "Choose the path in develop_batch with sequential_or_parallel" },
 ]
