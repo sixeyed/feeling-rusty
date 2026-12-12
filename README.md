@@ -38,6 +38,8 @@ docker run -d -p 7878:7878 -v feeling-rusty:/data ghcr.io/sixeyed/feeling-rusty:
 
 Then browse to http://localhost:7878. Your workspaces and progress are kept in the `feeling-rusty` volume, and you edit in the page's own editor.
 
+The image already holds the crates the challenges use, and runs cargo offline, so nothing is downloaded when you check a challenge. To let cargo in the container reach crates.io, say to try a crate no challenge uses, start it with `-e CARGO_NET_OFFLINE=false`; without that, `cargo add` of such a crate stops with "the crate ... could not be found in registry index".
+
 For the tutor, the container needs a Claude Code token. Run `claude setup-token` on a machine where you're signed in, put the token in the `CLAUDE_CODE_OAUTH_TOKEN` environment variable, and pass it through:
 
 ```

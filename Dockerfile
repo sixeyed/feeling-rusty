@@ -56,6 +56,13 @@ RUN for d in /tmp/content/*/*/; do \
     done \
  && rm -rf /tmp/content
 
+# Challenges carry no Cargo.lock, so without this cargo asks the crates.io
+# index before every first build, even with the crates already here. With it,
+# cargo resolves from the crates the image holds. Set after the fetch above,
+# which needs the network. Start the container with -e CARGO_NET_OFFLINE=false
+# to reach crates.io.
+ENV CARGO_NET_OFFLINE=true
+
 COPY --from=build /usr/local/bin/rusty /usr/local/bin/rusty
 
 ENV RUSTY_HOME=/data/workspaces \
