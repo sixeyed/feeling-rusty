@@ -1,0 +1,12 @@
+[package]
+name = "l7-bank-import"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "bank-import"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+thiserror = "2"
