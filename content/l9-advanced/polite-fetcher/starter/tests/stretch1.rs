@@ -1,7 +1,7 @@
 mod common;
 
 use common::{body, millis_since, ms, FakeServer};
-use l8_polite_fetcher::Fetcher;
+use l9_polite_fetcher::Fetcher;
 use tokio::time::{timeout, Instant};
 
 const SIX: [&str; 6] = [

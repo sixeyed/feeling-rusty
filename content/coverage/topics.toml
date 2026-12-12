@@ -1263,448 +1263,587 @@ links = [
 [[topic]]
 id = "modules"
 level = 7
+title = "Modules and files"
+links = [
+  { title = "Modules cheat sheet (The Rust Book)", url = "https://doc.rust-lang.org/book/ch07-02-defining-modules-to-control-scope-and-privacy.html#modules-cheat-sheet" },
+  { title = "Separating modules into different files (The Rust Book)", url = "https://doc.rust-lang.org/book/ch07-05-separating-modules-into-different-files.html" },
+  { title = "File hierarchy (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/mod/split.html" },
+]
 
 [[topic]]
 id = "serde"
 level = 7
+title = "serde"
+links = [
+  { title = "Using derive (serde.rs)", url = "https://serde.rs/derive.html" },
+  { title = "Attributes (serde.rs)", url = "https://serde.rs/attributes.html" },
+]
 
 [[topic]]
 id = "serde-json"
 level = 7
+title = "serde_json"
+links = [
+  { title = "Parsing JSON as strongly typed data structures (docs.rs)", url = "https://docs.rs/serde_json/latest/serde_json/#parsing-json-as-strongly-typed-data-structures" },
+  { title = "serde_json::to_string_pretty (docs.rs)", url = "https://docs.rs/serde_json/latest/serde_json/fn.to_string_pretty.html" },
+]
 
 [[topic]]
 id = "thiserror"
 level = 7
+title = "thiserror"
+links = [
+  { title = "thiserror (docs.rs)", url = "https://docs.rs/thiserror/latest/thiserror/#details" },
+  { title = "Wrapping errors (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/error/multiple_error_types/wrap_error.html" },
+]
 
 [[topic]]
 id = "cli-parsing"
 level = 7
+title = "Parsing arguments by hand"
+links = [
+  { title = "Extracting the argument parser (The Rust Book)", url = "https://doc.rust-lang.org/book/ch12-03-improving-error-handling-and-modularity.html#extracting-the-argument-parser" },
+  { title = "Argument parsing (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/std_misc/arg/matching.html" },
+  { title = "Parsing command-line arguments (Command Line Applications in Rust)", url = "https://rust-cli.github.io/book/tutorial/cli-args.html" },
+]
 
 [[topic]]
 id = "backward-compatibility"
 level = 7
+title = "Reading older files"
+links = [
+  { title = "The default field attribute (serde.rs)", url = "https://serde.rs/field-attrs.html#default" },
+  { title = "Default value for a field (serde.rs)", url = "https://serde.rs/attr-default.html" },
+]
 
 [[topic]]
 id = "configuration"
 level = 7
-
-[[topic]]
-id = "doc-tests"
-level = 7
+title = "Configuration"
+links = [
+  { title = "std::env::var_os (std docs)", url = "https://doc.rust-lang.org/std/env/fn.var_os.html" },
+  { title = "Using config files (Command Line Applications in Rust)", url = "https://rust-cli.github.io/book/in-depth/config-files.html" },
+]
 
 # not yet covered
 [[topic]]
-id = "builder-pattern"
+id = "paths"
 level = 7
-
-[[topic]]
-id = "cargo-workspaces"
-level = 7
-
-[[topic]]
-id = "test-driven-development"
-level = 7
-
-[[topic]]
-id = "property-testing"
-level = 7
-
-[[topic]]
-id = "snapshot-testing"
-level = 7
-
-[[topic]]
-id = "mocking-with-traits"
-level = 7
-
-[[topic]]
-id = "rustdoc"
-level = 7
-
-[[topic]]
-id = "external-crates"
-level = 7
-
-[[topic]]
-id = "rayon"
-level = 7
-
-[[topic]]
-id = "cargo-deny"
-level = 7
-
-[[topic]]
-id = "unsafe-in-dependencies"
-level = 7
-
-[[topic]]
-id = "chrono"
-level = 7
-
-[[topic]]
-id = "anyhow"
-level = 7
-
-[[topic]]
-id = "rand"
-level = 7
-
-[[topic]]
-id = "lazy-statics"
-level = 7
-
-[[topic]]
-id = "files-and-io"
-level = 7
-
-[[topic]]
-id = "stdin-and-args"
-level = 7
-
-[[topic]]
-id = "environment-variables"
-level = 7
-
-[[topic]]
-id = "std-tour"
-level = 7
-
-[[topic]]
-id = "logging-and-tracing"
-level = 7
-
-[[topic]]
-id = "benchmarking"
-level = 7
-
-[[topic]]
-id = "error-design"
-level = 7
-
-[[topic]]
-id = "api-design"
-level = 7
-
-[[topic]]
-id = "semver-and-msrv"
-level = 7
-
-[[topic]]
-id = "feature-flags"
-level = 7
+title = "Paths and use"
+links = [
+  { title = "Paths for referring to an item in the module tree (The Rust Book)", url = "https://doc.rust-lang.org/book/ch07-03-paths-for-referring-to-an-item-in-the-module-tree.html" },
+  { title = "The use declaration (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/mod/use.html" },
+  { title = "super and self (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/mod/super.html" },
+]
 
 [[topic]]
 id = "visibility-and-reexports"
 level = 7
-
-[[topic]]
-id = "non-exhaustive"
-level = 7
-
-[[topic]]
-id = "sealed-traits"
-level = 7
-
-[[topic]]
-id = "must-use"
-level = 7
-
-[[topic]]
-id = "lints-table"
-level = 7
-
-[[topic]]
-id = "clippy-lint-groups"
-level = 7
-
-[[topic]]
-id = "doc-conventions"
-level = 7
-
-[[topic]]
-id = "editions"
-level = 7
-
-[[topic]]
-id = "debugging-tools"
-level = 7
+title = "Visibility and re-exports"
+links = [
+  { title = "Re-exporting names with pub use (The Rust Book)", url = "https://doc.rust-lang.org/book/ch07-04-bringing-paths-into-scope-with-the-use-keyword.html#re-exporting-names-with-pub-use" },
+  { title = "pub(crate), pub(super) and pub(in path) (The Rust Reference)", url = "https://doc.rust-lang.org/reference/visibility-and-privacy.html#pubin-path-pubcrate-pubsuper-and-pubself" },
+  { title = "Struct visibility (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/mod/struct_visibility.html" },
+]
 
 [[topic]]
 id = "code-navigation-tools"
 level = 7
+title = "Finding your way round a crate"
+links = [
+  { title = "cargo doc --open (The Cargo Book)", url = "https://doc.rust-lang.org/cargo/commands/cargo-doc.html#option-cargo-doc---open" },
+  { title = "How to read rustdoc output (The rustdoc book)", url = "https://doc.rust-lang.org/rustdoc/how-to-read-rustdoc.html" },
+  { title = "Go to definition (rust-analyzer manual)", url = "https://rust-analyzer.github.io/book/features.html#go-to-definition" },
+]
 
 [[topic]]
-id = "paths"
+id = "files-and-io"
 level = 7
+title = "Files and I/O"
+links = [
+  { title = "Reading a file (The Rust Book)", url = "https://doc.rust-lang.org/book/ch12-02-reading-a-file.html" },
+  { title = "BufRead::lines (std docs)", url = "https://doc.rust-lang.org/std/io/trait.BufRead.html#method.lines" },
+  { title = "read_lines (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/std_misc/file/read_lines.html" },
+]
+
+[[topic]]
+id = "stdin-and-args"
+level = 7
+title = "Standard input and arguments"
+links = [
+  { title = "Reading the argument values (The Rust Book)", url = "https://doc.rust-lang.org/book/ch12-01-accepting-command-line-arguments.html#reading-the-argument-values" },
+  { title = "std::io::stdin (std docs)", url = "https://doc.rust-lang.org/std/io/fn.stdin.html" },
+  { title = "Program arguments (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/std_misc/arg.html" },
+]
+
+[[topic]]
+id = "environment-variables"
+level = 7
+title = "Environment variables"
+links = [
+  { title = "Working with environment variables (The Rust Book)", url = "https://doc.rust-lang.org/book/ch12-05-working-with-environment-variables.html" },
+  { title = "std::env::var (std docs)", url = "https://doc.rust-lang.org/std/env/fn.var.html" },
+]
+
+[[topic]]
+id = "std-tour"
+level = 7
+title = "A tour of the standard library"
+links = [
+  { title = "A tour of the Rust standard library (std docs)", url = "https://doc.rust-lang.org/std/index.html#a-tour-of-the-rust-standard-library" },
+  { title = "std::path (std docs)", url = "https://doc.rust-lang.org/std/path/index.html" },
+  { title = "Path (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/std_misc/path.html" },
+]
+
+[[topic]]
+id = "error-design"
+level = 7
+title = "Designing error types"
+links = [
+  { title = "Guidelines for error handling (The Rust Book)", url = "https://doc.rust-lang.org/book/ch09-03-to-panic-or-not-to-panic.html#guidelines-for-error-handling" },
+  { title = "Error::source (std docs)", url = "https://doc.rust-lang.org/std/error/trait.Error.html#method.source" },
+  { title = "Defining an error type (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/error/multiple_error_types/define_error_type.html" },
+]
+
+[[topic]]
+id = "anyhow"
+level = 7
+title = "anyhow"
+links = [
+  { title = "anyhow (docs.rs)", url = "https://docs.rs/anyhow/latest/anyhow/#details" },
+  { title = "Context (docs.rs)", url = "https://docs.rs/anyhow/latest/anyhow/trait.Context.html" },
+  { title = "How an anyhow::Error displays (docs.rs)", url = "https://docs.rs/anyhow/latest/anyhow/struct.Error.html#display-representations" },
+]
+
+[[topic]]
+id = "external-crates"
+level = 7
+title = "Adding a crate"
+links = [
+  { title = "Using a crate to get more functionality (The Rust Book)", url = "https://doc.rust-lang.org/book/ch02-00-guessing-game-tutorial.html#using-a-crate-to-get-more-functionality" },
+  { title = "cargo add (The Cargo Book)", url = "https://doc.rust-lang.org/cargo/commands/cargo-add.html" },
+  { title = "Dependency features (The Cargo Book)", url = "https://doc.rust-lang.org/cargo/reference/features.html#dependency-features" },
+]
+
+[[topic]]
+id = "chrono"
+level = 7
+title = "chrono"
+links = [
+  { title = "chrono (docs.rs)", url = "https://docs.rs/chrono/latest/chrono/#overview" },
+  { title = "NaiveDate (docs.rs)", url = "https://docs.rs/chrono/latest/chrono/naive/struct.NaiveDate.html" },
+  { title = "Format specifiers (docs.rs)", url = "https://docs.rs/chrono/latest/chrono/format/strftime/index.html" },
+]
+
+[[topic]]
+id = "rand"
+level = 7
+title = "rand"
+links = [
+  { title = "rand (docs.rs)", url = "https://docs.rs/rand/latest/rand/#quick-start" },
+  { title = "SliceRandom::shuffle (docs.rs)", url = "https://docs.rs/rand/latest/rand/seq/trait.SliceRandom.html#tymethod.shuffle" },
+  { title = "Seeding RNGs (The Rust Rand Book)", url = "https://rust-random.github.io/book/guide-seeding.html" },
+]
+
+[[topic]]
+id = "lazy-statics"
+level = 7
+title = "Lazy statics"
+links = [
+  { title = "LazyLock (std docs)", url = "https://doc.rust-lang.org/std/sync/struct.LazyLock.html" },
+  { title = "lazy_static (docs.rs)", url = "https://docs.rs/lazy_static/latest/lazy_static/#example" },
+]
+
+[[topic]]
+id = "rayon"
+level = 7
+title = "rayon"
+links = [
+  { title = "rayon (docs.rs)", url = "https://docs.rs/rayon/latest/rayon/#basic-usage-and-the-rayon-prelude" },
+  { title = "ParallelIterator::fold (docs.rs)", url = "https://docs.rs/rayon/latest/rayon/iter/trait.ParallelIterator.html#method.fold" },
+  { title = "ParallelIterator::reduce (docs.rs)", url = "https://docs.rs/rayon/latest/rayon/iter/trait.ParallelIterator.html#method.reduce" },
+]
+
+[[topic]]
+id = "benchmarking"
+level = 7
+title = "Benchmarking"
+links = [
+  { title = "Instant (std docs)", url = "https://doc.rust-lang.org/std/time/struct.Instant.html" },
+  { title = "black_box (std docs)", url = "https://doc.rust-lang.org/std/hint/fn.black_box.html" },
+  { title = "Getting started (Criterion.rs book)", url = "https://bheisler.github.io/criterion.rs/book/getting_started.html" },
+]
+
+[[topic]]
+id = "logging-and-tracing"
+level = 7
+title = "Logging and tracing"
+links = [
+  { title = "log (docs.rs)", url = "https://docs.rs/log/latest/log/#usage" },
+  { title = "Spans (tracing on docs.rs)", url = "https://docs.rs/tracing/latest/tracing/#spans" },
+  { title = "tracing::subscriber::with_default (docs.rs)", url = "https://docs.rs/tracing/latest/tracing/subscriber/fn.with_default.html" },
+]
+
+[[topic]]
+id = "debugging-tools"
+level = 7
+title = "Debugging tools"
+links = [
+  { title = "Using a panic backtrace (The Rust Book)", url = "https://doc.rust-lang.org/book/ch09-01-unrecoverable-errors-with-panic.html#using-a-panic-backtrace" },
+  { title = "dbg! (std docs)", url = "https://doc.rust-lang.org/std/macro.dbg.html" },
+  { title = "The track_caller attribute (The Rust Reference)", url = "https://doc.rust-lang.org/reference/attributes/codegen.html#the-track_caller-attribute" },
+]
+
+# ---- Level 8 ----
+# not yet covered
+[[topic]]
+id = "builder-pattern"
+level = 8
+
+[[topic]]
+id = "api-design"
+level = 8
+
+[[topic]]
+id = "must-use"
+level = 8
+
+[[topic]]
+id = "non-exhaustive"
+level = 8
+
+[[topic]]
+id = "sealed-traits"
+level = 8
+
+[[topic]]
+id = "semver-and-msrv"
+level = 8
+
+[[topic]]
+id = "test-driven-development"
+level = 8
 
 [[topic]]
 id = "test-attributes-and-fixtures"
-level = 7
-
-# ---- Level 8 ----
-[[topic]]
-id = "async-await"
 level = 8
 
 [[topic]]
-id = "tokio"
+id = "mocking-with-traits"
 level = 8
 
 [[topic]]
-id = "join-set"
+id = "property-testing"
 level = 8
 
 [[topic]]
-id = "semaphore"
+id = "snapshot-testing"
 level = 8
 
 [[topic]]
-id = "timeout"
+id = "rustdoc"
 level = 8
 
 [[topic]]
-id = "retry-backoff"
+id = "doc-conventions"
 level = 8
 
 [[topic]]
-id = "select"
+id = "doc-tests"
 level = 8
 
 [[topic]]
-id = "cancellation"
+id = "lints-table"
 level = 8
 
 [[topic]]
-id = "generic-futures"
-level = 8
-
-# not yet covered
-[[topic]]
-id = "futures-and-polling"
+id = "clippy-lint-groups"
 level = 8
 
 [[topic]]
-id = "async-runtimes"
+id = "editions"
 level = 8
 
 [[topic]]
-id = "streams"
+id = "cargo-workspaces"
 level = 8
 
 [[topic]]
-id = "reqwest-and-http"
-level = 8
-
-[[topic]]
-id = "const-generics"
-level = 8
-
-[[topic]]
-id = "const-fn"
-level = 8
-
-[[topic]]
-id = "unsafe-basics"
-level = 8
-
-[[topic]]
-id = "static-mut"
-level = 8
-
-[[topic]]
-id = "miri"
-level = 8
-
-[[topic]]
-id = "declarative-macros"
-level = 8
-
-[[topic]]
-id = "reading-macros"
-level = 8
-
-[[topic]]
-id = "attributes"
-level = 8
-
-[[topic]]
-id = "cfg"
-level = 8
-
-[[topic]]
-id = "ffi-strings"
-level = 8
-
-[[topic]]
-id = "panic-hooks-and-backtraces"
-level = 8
-
-[[topic]]
-id = "fuzzing"
-level = 8
-
-[[topic]]
-id = "profiling"
-level = 8
-
-[[topic]]
-id = "http-service"
-level = 8
-
-[[topic]]
-id = "graceful-shutdown"
-level = 8
-
-[[topic]]
-id = "higher-ranked-trait-bounds"
-level = 8
-
-[[topic]]
-id = "unsafe-invariants-and-safety-docs"
-level = 8
-
-[[topic]]
-id = "raw-pointers"
-level = 8
-
-[[topic]]
-id = "undefined-behaviour"
-level = 8
-
-[[topic]]
-id = "maybeuninit"
-level = 8
-
-[[topic]]
-id = "pin-and-unpin"
-level = 8
-
-[[topic]]
-id = "send-futures"
-level = 8
-
-[[topic]]
-id = "locks-across-await"
-level = 8
-
-[[topic]]
-id = "spawn-blocking"
-level = 8
-
-[[topic]]
-id = "async-fn-in-traits"
-level = 8
-
-[[topic]]
-id = "tokio-channels"
-level = 8
-
-[[topic]]
-id = "procedural-macros"
+id = "feature-flags"
 level = 8
 
 # ---- Level 9 ----
 [[topic]]
-id = "debugging"
+id = "async-await"
 level = 9
 
 [[topic]]
-id = "reading-code"
+id = "tokio"
 level = 9
 
 [[topic]]
-id = "bug-reports"
+id = "join-set"
 level = 9
 
 [[topic]]
-id = "regression-tests"
+id = "semaphore"
 level = 9
 
 [[topic]]
-id = "state-machines"
+id = "timeout"
 level = 9
 
 [[topic]]
-id = "buffered-io"
+id = "retry-backoff"
 level = 9
 
 [[topic]]
-id = "changelog"
+id = "select"
 level = 9
 
 [[topic]]
-id = "contributing-guides"
+id = "cancellation"
 level = 9
 
 [[topic]]
-id = "minimal-repro"
+id = "generic-futures"
 level = 9
 
 # not yet covered
 [[topic]]
-id = "ci-conventions"
+id = "futures-and-polling"
 level = 9
+
+[[topic]]
+id = "async-runtimes"
+level = 9
+
+[[topic]]
+id = "streams"
+level = 9
+
+[[topic]]
+id = "reqwest-and-http"
+level = 9
+
+[[topic]]
+id = "const-generics"
+level = 9
+
+[[topic]]
+id = "const-fn"
+level = 9
+
+[[topic]]
+id = "unsafe-basics"
+level = 9
+
+[[topic]]
+id = "static-mut"
+level = 9
+
+[[topic]]
+id = "miri"
+level = 9
+
+[[topic]]
+id = "declarative-macros"
+level = 9
+
+[[topic]]
+id = "reading-macros"
+level = 9
+
+[[topic]]
+id = "attributes"
+level = 9
+
+[[topic]]
+id = "cfg"
+level = 9
+
+[[topic]]
+id = "ffi-strings"
+level = 9
+
+[[topic]]
+id = "panic-hooks-and-backtraces"
+level = 9
+
+[[topic]]
+id = "fuzzing"
+level = 9
+
+[[topic]]
+id = "profiling"
+level = 9
+
+[[topic]]
+id = "http-service"
+level = 9
+
+[[topic]]
+id = "graceful-shutdown"
+level = 9
+
+[[topic]]
+id = "higher-ranked-trait-bounds"
+level = 9
+
+[[topic]]
+id = "unsafe-invariants-and-safety-docs"
+level = 9
+
+[[topic]]
+id = "raw-pointers"
+level = 9
+
+[[topic]]
+id = "undefined-behaviour"
+level = 9
+
+[[topic]]
+id = "maybeuninit"
+level = 9
+
+[[topic]]
+id = "pin-and-unpin"
+level = 9
+
+[[topic]]
+id = "send-futures"
+level = 9
+
+[[topic]]
+id = "locks-across-await"
+level = 9
+
+[[topic]]
+id = "spawn-blocking"
+level = 9
+
+[[topic]]
+id = "async-fn-in-traits"
+level = 9
+
+[[topic]]
+id = "tokio-channels"
+level = 9
+
+[[topic]]
+id = "procedural-macros"
+level = 9
+
+# ---- Level 10 ----
+[[topic]]
+id = "debugging"
+level = 10
+
+[[topic]]
+id = "reading-code"
+level = 10
+
+[[topic]]
+id = "bug-reports"
+level = 10
+
+[[topic]]
+id = "regression-tests"
+level = 10
+
+[[topic]]
+id = "state-machines"
+level = 10
+
+[[topic]]
+id = "buffered-io"
+level = 10
+
+[[topic]]
+id = "changelog"
+level = 10
+
+[[topic]]
+id = "contributing-guides"
+level = 10
+
+[[topic]]
+id = "minimal-repro"
+level = 10
+
+# not yet covered
+[[topic]]
+id = "ci-conventions"
+level = 10
 
 [[topic]]
 id = "bisecting"
-level = 9
+level = 10
 
 [[topic]]
 id = "api-compatible-changes"
-level = 9
+level = 10
 
 [[topic]]
 id = "pr-descriptions"
-level = 9
+level = 10
 
 [[topic]]
 id = "review-feedback"
-level = 9
+level = 10
 
 [[topic]]
 id = "choosing-an-issue"
-level = 9
+level = 10
 
 [[topic]]
 id = "large-codebase-navigation"
-level = 9
+level = 10
 
 [[topic]]
 id = "git-contribution-workflow"
-level = 9
+level = 10
 
 [[topic]]
 id = "rebasing-and-conflicts"
-level = 9
+level = 10
 
 [[topic]]
 id = "ci-lint-gates"
-level = 9
+level = 10
 
 [[topic]]
 id = "static-analysis-in-ci"
-level = 9
+level = 10
 
 [[topic]]
 id = "secret-scanning"
-level = 9
+level = 10
 
 [[topic]]
 id = "dependency-audit"
-level = 9
+level = 10
 
 [[topic]]
 id = "supply-chain-review"
-level = 9
+level = 10
+
+[[topic]]
+id = "cargo-deny"
+level = 10
+
+[[topic]]
+id = "unsafe-in-dependencies"
+level = 10
 
 [[topic]]
 id = "semver-checks"
-level = 9
+level = 10
 
 [[topic]]
 id = "feature-matrix-testing"
-level = 9
+level = 10
 
 [[topic]]
 id = "msrv-ci"
-level = 9
+level = 10

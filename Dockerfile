@@ -41,11 +41,18 @@ ENV CARGO_HOME=/home/rusty/.cargo \
 RUN curl -fsSL https://claude.ai/install.sh | bash -s ${CLAUDE_CODE_VERSION} \
  && claude --version
 
-# Download the crates the challenges use, so the first check of a level 7 or 8
-# challenge doesn't wait on serde and tokio.
+# Download the crates the challenges use, so the first check of a Level 7 or
+# later challenge doesn't wait on serde and tokio. A solution can change
+# Cargo.toml (the learner adds a crate the starter doesn't have), so fetch for
+# the starter, then again with the solution overlaid on it.
 COPY --chown=rusty:rusty content/ /tmp/content/
-RUN for m in /tmp/content/*/*/starter/Cargo.toml; do \
-      cargo fetch --quiet --manifest-path "$m" || exit 1; \
+RUN for d in /tmp/content/*/*/; do \
+      [ -f "$d/starter/Cargo.toml" ] || continue; \
+      cargo fetch --quiet --manifest-path "$d/starter/Cargo.toml" || exit 1; \
+      if [ -f "$d/solution/Cargo.toml" ]; then \
+        cp -R "$d/solution/." "$d/starter/" \
+         && cargo fetch --quiet --manifest-path "$d/starter/Cargo.toml" || exit 1; \
+      fi; \
     done \
  && rm -rf /tmp/content
 

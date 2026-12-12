@@ -1,6 +1,6 @@
 # Writing a challenge
 
-A challenge is a directory under `content/<level-dir>/<slug>/`. Level dirs: `l1-foundations`, `l2-ownership`, `l3-types`, `l4-traits-iterators`, `l5-lifetimes-pointers`, `l6-concurrency`, `l7-ecosystem`, `l8-advanced`, `l9-maintainer`.
+A challenge is a directory under `content/<level-dir>/<slug>/`. Level dirs: `l1-foundations`, `l2-ownership`, `l3-types`, `l4-traits-iterators`, `l5-lifetimes-pointers`, `l6-concurrency`, `l7-ecosystem`, `l8-libraries`, `l9-advanced`, `l10-maintainer`.
 
 ```
 content/l1-foundations/parking-meter/
@@ -175,6 +175,18 @@ pub fn within_two_seconds<T: Send + 'static>(
 - To reach a moment inside the learner's code, give the function a hook parameter (`between: impl Fn()`, `ready: fn()`), say in the brief where it must be called, and have the test's hook wait at a `Barrier` or probe with `try_lock`. Where the thing to prove is that something does not happen, a bounded wait is the only tool: make it one a correct solution always passes, and say so in the brief.
 - A stage's tests finish in a few seconds and use a handful of threads.
 - Before a challenge is done, run the starter's failing tests 20 times and the solution's tests 50 times; a flaky test shows up in repetition, not in one run.
+
+### Tests that involve crates
+
+From Level 7 up a starter can depend on crates from crates.io. There's no `Cargo.lock` in the starter, so the learner builds against whatever versions are current, not the ones you tested with.
+
+- Ask for a major version (`chrono = "0.4"`), never an exact pin, and turn off default features the challenge doesn't need where that shortens the first build.
+- Use only the crates the challenge's stages are about. Every stage works with cargo, rustc, clippy and rustfmt; anything else (`criterion`, `cargo-deny`, a debugger) is named in the walkthrough or the reading links, never required.
+- No test depends on a crate's exact output across versions. Assert properties: a seeded shuffle is a permutation of its input and the same seed gives the same answer, never a particular order. Don't assert the `Display` text or debug output of a crate's own types.
+- No network at test time. Crates download on the learner's first build, and the container image already has every starter's and every solution's crates.
+- Nothing is timed. A benchmarking stage tests that the harness reports what it should, never that one version is faster than another.
+- The environment is passed in. Tests in one file run on threads of one process, so no test sets an environment variable or changes the working directory. Files a test writes go in a directory of its own under `std::env::temp_dir()`, and the test removes them.
+- Loggers are per test. A test that reads log or trace output installs its own collector through a helper in `tests/common/mod.rs`, so tests running side by side don't see each other's lines.
 
 ### Conventions that come up often
 

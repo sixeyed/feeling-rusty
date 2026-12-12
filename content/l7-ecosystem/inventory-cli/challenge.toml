@@ -4,7 +4,7 @@ level = 7
 kind = "extend"
 summary = "Find your way round a small multi-module crate and add to it the way its authors would: a new command, a new serde field, a new error and a configurable file path."
 estimate_minutes = 50
-topics = ["modules", "serde", "serde-json", "thiserror", "cli-parsing", "backward-compatibility", "configuration", "doc-tests"]
+topics = ["modules", "serde", "serde-json", "thiserror", "cli-parsing", "backward-compatibility", "configuration"]
 prerequisites = []
 
 [[stage]]

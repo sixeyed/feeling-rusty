@@ -1,7 +1,7 @@
 mod common;
 
 use common::{body, broken, millis_since, ms, FakeServer};
-use l8_polite_fetcher::{FetchError, Fetcher};
+use l9_polite_fetcher::{FetchError, Fetcher};
 use tokio::time::Instant;
 
 #[tokio::test(start_paused = true)]

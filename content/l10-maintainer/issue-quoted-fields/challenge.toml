@@ -1,6 +1,6 @@
-id = "l9-issue-quoted-fields"
+id = "l10-issue-quoted-fields"
 title = "Issue #87: quoted fields"
-level = 9
+level = 10
 kind = "issue"
 summary = "Pick up a real-looking bug report against a small CSV library: track down a position-dependent parsing failure, pin it with a regression test, fix its neighbour and finish the pull request like a maintainer."
 estimate_minutes = 60

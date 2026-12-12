@@ -12,7 +12,7 @@
 //! Anything after a `#` is ignored by the server, so `ok/100#a` and `ok/100#b`
 //! are two different URLs that behave the same way.
 
-use l8_polite_fetcher::FetchError;
+use l9_polite_fetcher::FetchError;
 use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
