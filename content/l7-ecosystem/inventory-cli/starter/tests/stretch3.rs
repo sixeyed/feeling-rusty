@@ -65,6 +65,8 @@ fn file_flag_with_nothing_after_it_is_a_usage_error() {
     // With a path but no command, the usual "no command" help applies.
     let error = cli::parse_invocation(&args("--file stock.json")).unwrap_err();
     assert_eq!(error.to_string(), cli::USAGE);
+    assert!(cli::USAGE.contains("--file"));
+    assert!(cli::USAGE.contains(store::FILE_ENV_VAR));
 }
 
 #[test]

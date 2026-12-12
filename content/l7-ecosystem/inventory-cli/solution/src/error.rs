@@ -23,7 +23,7 @@ pub enum InventoryError {
     DuplicateSku(String),
 
     /// `ship` asked for more units than there are.
-    #[error("cannot ship {requested} x {sku}: only {available} in stock")]
+    #[error("cannot ship {requested} x {sku}: {}", in_stock(*.available))]
     InsufficientStock {
         sku: String,
         requested: u32,
@@ -45,6 +45,14 @@ pub enum InventoryError {
         #[source]
         source: serde_json::Error,
     },
+}
+
+/// How much is left, for a message: "only 40 in stock", or "none in stock".
+fn in_stock(available: u32) -> String {
+    match available {
+        0 => "none in stock".to_string(),
+        n => format!("only {n} in stock"),
+    }
 }
 
 /// Shorthand used throughout the crate.
