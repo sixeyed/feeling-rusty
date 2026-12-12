@@ -1,6 +1,6 @@
 # Plan: Level 7, "Programs and crates"
 
-Status: proposed 2026-12-12, waiting for approval.
+Status: approved 2026-12-12.
 
 ## Goal
 
