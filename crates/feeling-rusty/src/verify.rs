@@ -30,6 +30,9 @@ fn static_problems(c: &Challenge) -> Vec<String> {
     if !c.solution_dir().exists() {
         problems.push("solution/ is missing".into());
     }
+    if let Some(p) = learner_adds_kind_problem(c.kind, &c.learner_adds) {
+        problems.push(p);
+    }
     if c.kind != Kind::Capstone && c.stages.len() != 4 {
         problems.push(format!(
             "expected 4 stages (core + 3 stretches), found {}",
@@ -182,6 +185,18 @@ async fn dynamic_problems(c: &Challenge, env: &CheckEnv) -> Vec<String> {
     problems
 }
 
+/// `learner_adds` only means something for the kinds whose starter must compile: for any other
+/// kind verify would ignore it, so a challenge that sets it is told so.
+fn learner_adds_kind_problem(kind: Kind, learner_adds: &[String]) -> Option<String> {
+    (!learner_adds.is_empty() && !matches!(kind, Kind::Write | Kind::FixBug | Kind::Issue)).then(
+        || {
+            format!(
+                "learner_adds is only for write, fix-bug and issue challenges, and this one is {kind:?}"
+            )
+        },
+    )
+}
+
 /// What's wrong, if anything, with how the starter's core stage came out for its kind:
 /// `status` is the stage's outcome, `build_output` the compiler's output if it didn't build.
 fn starter_core_problem(
@@ -219,6 +234,10 @@ fn starter_core_problem(
     }
 }
 
+/// rustc's wording is all this reads, and the test fixtures below are rustc 1.100's output:
+/// re-capture them when the toolchain is bumped, or a reworded label fails Rota in verify
+/// while these tests still pass.
+///
 /// The crate a compiler error says is missing, if it is that kind of error: rustc names it
 /// as an "unresolved module or unlinked crate" for `use chrono::...` and `chrono::...`, as
 /// not "in the list of imported crates" for `::chrono::...`, and as "no external crate" for
@@ -472,7 +491,8 @@ mod tests {
     use super::*;
 
     // Real output from rustc 1.100 for `cargo test --test core --no-run`, as the runner tidies
-    // it, on a crate whose `Cargo.toml` has no dependencies.
+    // it, on a crate whose `Cargo.toml` has no dependencies. Re-capture these when the
+    // toolchain in rust-toolchain.toml is bumped: `missing_crate_named` reads rustc's wording.
 
     /// `use chrono::{...}` and two `chrono::...` paths in the body.
     const ONLY_CHRONO: &str = "\
@@ -713,6 +733,26 @@ error: could not compile `l7-rota` (test \"core\") due to 2 previous errors";
         let problem =
             starter_core_problem(Kind::Write, Outcome::BuildError, CHRONO_AND_RAND, &chrono());
         assert!(problem.is_some_and(|p| p.contains("`rand` is missing too")));
+    }
+
+    #[test]
+    fn learner_adds_on_a_kind_it_does_not_apply_to_is_rejected() {
+        for kind in [
+            Kind::Refactor,
+            Kind::Extend,
+            Kind::FixCompile,
+            Kind::Capstone,
+        ] {
+            let problem = learner_adds_kind_problem(kind, &chrono());
+            assert!(
+                problem.is_some_and(|p| p.contains("only for write")),
+                "{kind:?}"
+            );
+            assert_eq!(learner_adds_kind_problem(kind, &[]), None);
+        }
+        for kind in [Kind::Write, Kind::FixBug, Kind::Issue] {
+            assert_eq!(learner_adds_kind_problem(kind, &chrono()), None);
+        }
     }
 
     #[test]

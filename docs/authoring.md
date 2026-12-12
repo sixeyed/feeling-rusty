@@ -55,7 +55,7 @@ id = "stretch3"
 title = "..."
 ```
 
-`learner_adds` is for a challenge whose first lesson is adding a crate, so the starter's `Cargo.toml` leaves it out and the core tests can't build until the learner adds it. `rusty verify` then accepts a core build that fails, as long as every error is an unresolved import or path (E0432 or E0433) naming one of the listed crates (a hyphen in a package's name counts as the underscore rustc uses). It then adds the crates with the solution's `Cargo.toml` and checks that the core tests build and fail, as any other starter's must; and a starter whose core builds despite `learner_adds` fails, since the key would be wrong. Only the core stage is checked this way; crates a later stage asks for need no listing, since verify builds later stages only with the solution.
+`learner_adds` is for a `write`, `fix-bug` or `issue` challenge whose first lesson is adding a crate (verify fails it on any other kind, where it would mean nothing), so the starter's `Cargo.toml` leaves it out and the core tests can't build until the learner adds it. `rusty verify` then accepts a core build that fails, as long as every error is an unresolved import or path (E0432 or E0433) naming one of the listed crates (a hyphen in a package's name counts as the underscore rustc uses). It then adds the crates with the solution's `Cargo.toml` and checks that the core tests build and fail, as any other starter's must; and a starter whose core builds despite `learner_adds` fails, since the key would be wrong. Only the core stage is checked this way; crates a later stage asks for need no listing, since verify builds later stages only with the solution.
 
 A stage's checks default to `[{ kind = "test" }]`, which runs `cargo test --test <stage id>`. Override with a `checks` array on the stage when needed:
 
@@ -190,7 +190,7 @@ From Level 7 up a starter can depend on crates from crates.io. There's no `Cargo
 - No network at test time. Crates download on the learner's first build, and the container image already has every starter's and every solution's crates.
 - Nothing is timed. A benchmarking stage tests that the harness reports what it should, never that one version is faster than another.
 - The environment is passed in. Tests in one file run on threads of one process, so no test sets an environment variable or changes the working directory. Files a test writes go in a directory of its own under `std::env::temp_dir()`, and the test removes them.
-- Loggers are per test. A test that reads log or trace output installs its own collector through a helper in `tests/common/mod.rs`, so tests running side by side don't see each other's lines.
+- Loggers are per test. A test that reads log or trace output installs its own collector through a helper in `tests/common/mod.rs`, or in a module of its own under `tests/` (such as `tests/spans/mod.rs`) when the helper can't compile until the learner adds a crate, so tests running side by side don't see each other's lines.
 
 ### Conventions that come up often
 
