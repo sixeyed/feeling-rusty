@@ -1,0 +1,10 @@
+[package]
+name = "l7-tide-gauge"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "tide-gauge"
+path = "src/main.rs"
+
+[dependencies]
