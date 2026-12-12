@@ -106,9 +106,9 @@ Range: 13.39 ft
 
 With no readings, the report is the first line, `Readings: 0`, and nothing else. If two readings tie for highest or lowest, either one will do. Whatever `out` is, `write_report` leaves nothing of the report waiting in it: by the time it returns `Ok`, everything has been passed on, and if passing it on failed, that is the `Err`. One test checks this by giving it a `BufWriter` around a `Vec<u8>` and looking at the `Vec` with `get_ref()` as soon as `write_report` returns.
 
-`save_report` writes the same report to a new file at `path`, replacing any file that's already there, through a buffer. `File::create(path)`, in `std::fs`, opens a file for writing, making it if it isn't there and emptying it if it is. A `Path`, from `std::path`, is to a path what `&str` is to text, and `Path::new("monday.report")` makes one from a string; stretch 3 does more with paths.
+`save_report` writes the same report to a new file at `path`, replacing any file that's already there. `File::create(path)`, in `std::fs`, opens a file for writing, making it if it isn't there and emptying it if it is. Give the file a `BufWriter`: the tests can't tell whether it has one, but without it every `writeln!` is a request to the operating system. A `Path`, from `std::path`, is to a path what `&str` is to text. `Path::new` makes one from a string: from a literal, `Path::new("monday.report")`, or from a `String` you have, `Path::new(&name)`, borrowing it as `&str` would. Stretch 3 does more with paths.
 
-The tests for `save_report` need real files. Each makes a `Scratch`, a helper in `tests/common/mod.rs` that creates an empty folder of its own under the system's temporary folder and removes it, with everything in it, when the test ends.
+The tests for `save_report` need real files. Each makes a `Scratch`, a helper in `tests/common/mod.rs` that creates an empty folder of its own under the system's temporary folder and removes it, with everything in it, when the test ends. Its `folder()` is the folder's `&Path`, and its `write(name, contents)` writes a file there and returns the file's path as a `String`, the way a program's argument would arrive.
 
 Until the new items exist the tests stop with **E0432** "unresolved imports `l7_tide_gauge::save_report`, `l7_tide_gauge::write_report`, `l7_tide_gauge::Units`". On the way you may meet:
 
@@ -204,7 +204,7 @@ pub fn units(lookup: impl Fn(&str) -> Option<String>) -> io::Result<Units>
 
 `units` asks `lookup` for `GAUGE_UNITS`. If it isn't set, the units are metres; `metres` and `feet` choose those; anything else is an error of kind `InvalidInput` whose message names the value, such as `GAUGE_UNITS must be metres or feet, not "fathoms"`.
 
-The program also learns to save its report. A second argument, if there is one, is a folder that's there already, and the report goes into a file in it instead of to `stdout`, which gets one line saying where: `Saved reports/monday.report`. With no argument, or more than two, it's the usage error. The file's name comes from the input's:
+The program also learns to save its report. A second argument, if there is one, is a folder that's there already, and the report goes into a file in it instead of to `stdout`, which gets one line saying where: `Saved reports/monday.report`. With no argument, or more than two, it's the usage error, and nothing is written to `stdout`. Standard input can be saved too: `-` with a folder saves `stdin.report` in it. The file's name comes from the input's:
 
 ```rust
 pub fn report_path(input: &str, folder: &Path) -> PathBuf

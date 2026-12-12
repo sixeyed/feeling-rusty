@@ -34,12 +34,8 @@ fn args(after_the_name: &[&str]) -> impl Iterator<Item = String> {
 }
 
 #[test]
-fn units_are_metres_when_gauge_units_is_not_set() {
+fn units_come_from_gauge_units_and_are_metres_when_it_is_not_set() {
     assert_eq!(units(nothing_set).unwrap(), Units::Metres);
-}
-
-#[test]
-fn units_come_from_gauge_units() {
     assert_eq!(units(gauge_units("feet")).unwrap(), Units::Feet);
     assert_eq!(units(gauge_units("metres")).unwrap(), Units::Metres);
 }
@@ -109,4 +105,42 @@ fn a_second_argument_saves_the_report_in_that_folder_and_says_where() {
         String::from_utf8(stdout).unwrap(),
         format!("Saved {}\n", saved.display())
     );
+}
+
+#[test]
+fn standard_input_saved_in_a_folder_is_stdin_dot_report() {
+    let scratch = Scratch::new("run-with-stdin-folder");
+    let mut stdout = Vec::new();
+    run_with(
+        args(&["-", scratch.folder().to_str().unwrap()]),
+        Cursor::new(TUESDAY),
+        &mut stdout,
+        gauge_units("feet"),
+    )
+    .unwrap();
+    let saved = scratch.folder().join("stdin.report");
+    assert_eq!(fs::read_to_string(&saved).unwrap(), TUESDAY_IN_FEET);
+    assert_eq!(
+        String::from_utf8(stdout).unwrap(),
+        format!("Saved {}\n", saved.display())
+    );
+}
+
+#[test]
+fn more_than_two_arguments_is_a_usage_error_and_writes_nothing() {
+    let mut stdout = Vec::new();
+    let error = run_with(
+        args(&["-", "reports", "extra"]),
+        Cursor::new(TUESDAY),
+        &mut stdout,
+        nothing_set,
+    )
+    .unwrap_err();
+    assert_eq!(error.kind(), ErrorKind::InvalidInput);
+    assert!(
+        error.to_string().starts_with("usage: "),
+        "the error should start with \"usage: \", but it's {:?}",
+        error.to_string()
+    );
+    assert!(stdout.is_empty(), "nothing should be written to stdout");
 }

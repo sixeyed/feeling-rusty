@@ -29,7 +29,7 @@ Before `run` can write anything, it has to make sense of its arguments and find 
 
 ---
 
-In `run`, settle the arguments first, with the usage error for anything but one. The awkward part is that `stdin` and a `BufReader<File>` are different types, so one `let` can't hold either: call `read_readings` in each branch of the `if`, where each call has a type of its own, or put both in a `Box<dyn BufRead>`. `main` is the brief's word counter with this program's names.
+The awkward part of `run` is where the readings come from: `stdin` and a `BufReader<File>` are different types, so one `let` can't hold either. Let each branch of the `if` make its own call to `read_readings`, where each call has a type of its own, or put both readers in a `Box<dyn BufRead>`.
 
 <!-- stage: stretch3 -->
 There are three new pieces: choosing the units, naming the report's file, and the second argument. Two of them can be written and tested without touching `run` at all, so start there.
@@ -40,4 +40,4 @@ There are three new pieces: choosing the units, naming the report's file, and th
 
 ---
 
-`units` is a single `match` on what the lookup says for `GAUGE_UNITS`. In `report_path`, make the file name first and put it in the folder last: `with_extension` on the joined path cuts `pier.north` down to `pier`. `run_with` takes over `run`'s body and gains a second shape of arguments, whose branch saves the report and says where; `run` then calls `run_with` with a lookup that never finds anything.
+The trap is in `report_path`. `with_extension` replaces whatever follows the last dot of the path you hand it, and it can't tell an extension from a dot that belongs to the name, so what you give it matters: `pier.north` would come back as `pier.report`. Build the file name from the stem yourself, as an `OsString`, and join it to the folder once it's whole.

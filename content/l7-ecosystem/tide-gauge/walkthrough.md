@@ -36,7 +36,7 @@ fn parse_reading(text: &str) -> Option<Reading> {
 }
 ```
 
-`lines()` is the lesson. It reads one line from the buffer each time the loop asks, so the function holds one line at a time, and a bad line ends it before another byte is read. `read_to_string` followed by `str::lines` gives the same readings for a good file, but it reads everything first: a file bigger than memory, or a cable that never stops, and it never gets to the first line. The test with `LooseCable` tells them apart, because reading on past the bad line meets the failing reader first.
+`lines()` is the lesson. It reads one line from the buffer each time the loop asks, so the function holds one line at a time, and a bad line ends it before it asks the reader for anything more. (`BufReader` reads in blocks, so some bytes after the bad line may already be in its buffer, but nothing more is requested.) `read_to_string` followed by `str::lines` gives the same readings for a good file, but it reads everything first: a file bigger than memory, or a cable that never stops, and it never gets to the first line. The test with `LooseCable` tells them apart, because reading on past the bad line meets the failing reader first.
 
 `let line = line?;` matters as much. `lines().flatten()` or `map_while(Result::ok)` compiles and passes the happy tests, and silently drops whatever the reader said went wrong, along with every line after it: a short report and no error. `?` hands the reader's `io::Error` back unchanged, and the test for that checks its kind and its message.
 
