@@ -4,6 +4,8 @@ Most of its shape is familiar from this level: modules declared in `src/lib.rs`,
 
 Before writing anything, open `src/lib.rs`, or `cargo doc --open`, and follow one existing command (`receive` is a good one) from the arguments to the saved file. Try it too: `cargo run -- add bolt-m8 Bolt 40 12` then `cargo run -- list`.
 
+The last stage holds the whole crate, tests included, to `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings`, so it's worth running both as you go, as the crate's authors would.
+
 <!-- stage: core -->
 Stock can be booked in with `receive`, but there is no way to book it out. Add a `ship` command, end to end.
 
@@ -166,6 +168,6 @@ $ INVENTORY_FILE=van.json inventory list
 $ inventory --file shop.json ship bolt-m8 3
 ```
 
-This is the last stage, so it also asks what nobody reading the crate should be able to tell apart: your code formatted and linted as the authors' is. As in Weather station, in Level 1, `cargo fmt --check` must pass, and `cargo clippy --all-targets -- -D warnings` must be clean.
+This is the last stage, so it also asks that nobody can tell your code from the authors' by its formatting or its lints. As in Weather station, in Level 1, the whole crate, `src/` and `tests/` alike, must pass `cargo fmt --check` and be clean under `cargo clippy --all-targets -- -D warnings`.
 
 Until the new items exist the tests stop with **E0425** "cannot find function `resolve_path` in module `store`", "cannot find function `parse_invocation` in module `cli`" and "cannot find value `FILE_ENV_VAR` in module `store`".
