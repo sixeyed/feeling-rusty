@@ -220,11 +220,13 @@ fn starter_core_problem(
 }
 
 /// The crate a compiler error says is missing, if it is that kind of error: rustc names it
-/// as an "unresolved module or unlinked crate" for `use chrono::...` and `chrono::...`, and
-/// as not "in the list of imported crates" for `::chrono::...`.
+/// as an "unresolved module or unlinked crate" for `use chrono::...` and `chrono::...`, as
+/// not "in the list of imported crates" for `::chrono::...`, and as "no external crate" for
+/// `use chrono;`.
 fn missing_crate_named(line: &str) -> Option<&str> {
     [
         ("unresolved module or unlinked crate `", "`"),
+        ("no external crate `", "`"),
         ("could not find `", "` in the list of imported crates"),
     ]
     .into_iter()
@@ -513,6 +515,25 @@ error[E0433]: cannot find `chrono` in the list of imported crates
 For more information about this error, try `rustc --explain E0433`.
 error: could not compile `l7-rota` (test \"core\") due to 1 previous error";
 
+    /// `use chrono;` and `use ::chrono;`, which rustc labels "no external crate".
+    const USE_CHRONO_ALONE: &str = "\
+error[E0432]: unresolved import `chrono`
+ --> tests/core.rs:1:5
+  |
+1 | use chrono;
+  |     ^^^^^^ no external crate `chrono`
+
+error[E0432]: unresolved import `chrono`
+ --> tests/core.rs:2:5
+  |
+2 | use ::chrono;
+  |     ^^------
+  |       |
+  |       no external crate `chrono`
+
+For more information about this error, try `rustc --explain E0432`.
+error: could not compile `l7-rota` (test \"core\") due to 2 previous errors";
+
     /// `chrono` is missing, and so is a function the library should have.
     const CHRONO_AND_A_MISSING_ITEM: &str = "\
 error[E0432]: unresolved import `l7_rota::week_of_shifts`
@@ -660,6 +681,7 @@ error: could not compile `l7-rota` (test \"core\") due to 2 previous errors";
     fn a_build_missing_only_listed_crates_is_accepted() {
         assert_eq!(only_missing_crates(ONLY_CHRONO, &chrono()), Ok(()));
         assert_eq!(only_missing_crates(ROOTED_CHRONO, &chrono()), Ok(()));
+        assert_eq!(only_missing_crates(USE_CHRONO_ALONE, &chrono()), Ok(()));
         let both = vec!["chrono".to_string(), "rand".to_string()];
         assert_eq!(only_missing_crates(CHRONO_AND_RAND, &both), Ok(()));
         assert_eq!(
@@ -691,6 +713,13 @@ error: could not compile `l7-rota` (test \"core\") due to 2 previous errors";
         let problem =
             starter_core_problem(Kind::Write, Outcome::BuildError, CHRONO_AND_RAND, &chrono());
         assert!(problem.is_some_and(|p| p.contains("`rand` is missing too")));
+    }
+
+    #[test]
+    fn use_of_an_unlisted_crate_alone_names_that_crate() {
+        let rand = vec!["rand".to_string()];
+        let err = only_missing_crates(USE_CHRONO_ALONE, &rand).unwrap_err();
+        assert!(err.contains("`chrono` is missing too"), "{err}");
     }
 
     #[test]
