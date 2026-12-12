@@ -3,7 +3,7 @@ First `Cargo.toml`, then the body.
 
 ```toml
 [dependencies]
-chrono = { version = "0.4.46", default-features = false }
+chrono = { version = "0.4", default-features = false }
 ```
 
 ```rust
@@ -39,7 +39,7 @@ There the `if` is needed, because `% 0` panics. "attempt to calculate the remain
 
 The point of the stage is what you didn't write. `chrono` knows that December has 31 days, that 2028 is a leap year, and that 31 December is followed by 1 January. Hand-written date arithmetic tends to get one of those wrong. `from_ymd_opt` returns an `Option` because `2026-02-30` isn't a date, and once you have a `NaiveDate`, it's a real one.
 
-On the version: the solution's own `Cargo.toml` asks for `"0.4"`, and `cargo add` wrote `"0.4.46"`. Both are caret requirements. `"0.4"` accepts any 0.4 release, and `"0.4.46"` accepts 0.4.46 or later 0.4 releases, because 0.4.46 might have something you rely on. Neither will move you to 0.5, which can break things. The exact version you build with is the one in `Cargo.lock`.
+On the version: `cargo add chrono@0.4` wrote `"0.4"`, a caret requirement for any 0.4 release. A plain `cargo add chrono` would have written the newest version in full, such as `"0.4.46"`, which means 0.4.46 or a later 0.4: a floor as well, for code that relies on something added in 0.4.46. But run once `chrono` 0.5 is out, a plain `cargo add` would write 0.5, which is why the brief names the version. The exact version you build with is the one in `Cargo.lock`.
 
 `default-features = false` means `chrono` compiles without its defaults: `clock` (the current time, which brings in `iana-time-zone` to read the computer's time zone), `std`, `oldtime` and `wasmbind`. Nothing in a rota asks what time it is now. A function that did would be hard to test, for the same reason `run` in Tide gauge took its environment as a parameter.
 
@@ -76,7 +76,7 @@ pub fn rota_text(shifts: &[Shift]) -> String {
 
 `parse_from_str` checks the whole text against the pattern, and then checks that the date exists. That's why `2026-02-29` and `2026-12-14 Asha` are both errors. `"2026-12-14".parse::<NaiveDate>()`, through `NaiveDate`'s `FromStr`, reads that form too.
 
-`Weekday` numbers its days three ways. `num_days_from_monday` counts Monday as 0, `number_from_monday` counts it as 1 (the ISO 8601 number), and `num_days_from_sunday` starts the week on Sunday. The number of days back to Monday is the first of these. With either of the others, a Monday goes back to the Monday before.
+`Weekday` has four numbering methods. `num_days_from_monday` counts Monday as 0 and `number_from_monday` counts it as 1 (the ISO 8601 number); `num_days_from_sunday` counts Sunday as 0 and `number_from_sunday` counts it as 1. The number of days back to Monday is the first of these, and `days_since(Weekday::Mon)` gives the same. With `number_from_monday` or `num_days_from_sunday`, a Monday is 1, so it goes back one day to the Sunday before; with `number_from_sunday` it's 2, and goes back to the Saturday.
 
 `checked_sub_days` returns `None` where `-` would panic. A rota will never reach the year −262143, but the habit is the point. A date that comes from outside the program, as `parse_day`'s do, can be anything its parser accepts, and a library that panics on an odd input takes the whole program down with it.
 
@@ -86,7 +86,7 @@ pub fn rota_text(shifts: &[Shift]) -> String {
 Shuffle the people, then share out the week as before.
 
 ```toml
-rand = "0.10.5"
+rand = "0.10"
 ```
 
 ```rust
@@ -104,7 +104,7 @@ The rule that decides it is "nobody works two days running". Shuffling the days,
 
 `rng` is passed on as it is. It's already a `&mut`, and `shuffle` takes `&mut R` where `R: Rng + ?Sized`. Passing it on is what makes the seeded tests work. A `shuffled_week` that called `rand::rng()` would compile and give a fair rota, but a different one every time, and the same-seed test catches it. Taking the generator as a parameter is the same move as Tide gauge's `run` taking its input and output: whatever varies comes from the caller, so a test can fix it.
 
-Why do the tests check properties and not a rota? A seeded `StdRng` gives the same numbers every time *with the same build*. Its documentation says the algorithm may change in any release, and a `cargo update` could move you to one. Where a program really needs the same numbers for ever, from a saved game seed for instance, the docs point to a generator named after its algorithm, such as `rand::rngs::Xoshiro256PlusPlus`, or `ChaCha12Rng` behind `rand`'s `chacha` feature. Those come with a promise of reproducibility that `StdRng` doesn't make.
+Why do the tests check properties and not a rota? A seeded `StdRng` gives the same numbers every time *with the same build*. Its documentation says the algorithm may change in any release, which a `cargo update` could move you to, and that results may be platform-dependent. Where a program really needs the same numbers for ever, from a saved game seed for instance, the docs point to a generator named after its algorithm, such as `rand::rngs::Xoshiro256PlusPlus`, or `ChaCha12Rng` behind `rand`'s `chacha` feature. Those come with a promise of reproducibility that `StdRng` doesn't make.
 
 `rand`'s defaults are on here: `std`, `std_rng` for `StdRng`, `sys_rng` for seeds from the operating system, and `thread_rng` for `rand::rng()`. A library that only shuffles with a generator it's given could turn most of them off, much as the next stage does with `chrono`.
 

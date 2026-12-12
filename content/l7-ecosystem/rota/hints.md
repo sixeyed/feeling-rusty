@@ -3,7 +3,7 @@ Two things move together through the week: the day, which goes forward one at a 
 
 ---
 
-`first_day.iter_days()` (or `+ Days::new(n)`) gives the days, and `.take(7)` stops it at a week. For the staff, the remainder operator `%` turns a day's number into a place in the list. Or look at `Iterator::cycle`, which goes round a list for ever, and ask what it does with an empty one.
+`chrono` can hand you the days after a date one at a time, or add a number of `Days` to a date. For the staff, look at the remainder operator `%`, or at the iterator adapter that goes round a list again and again. Whichever you pick, find out what it does with an empty list.
 
 ---
 
@@ -14,22 +14,22 @@ Three of these functions ask `chrono` a question about a date, and one writes te
 
 ---
 
-`NaiveDate::parse_from_str` with a pattern of `%Y`, `%m` and `%d`. `Datelike::weekday` and `Weekday::num_days_from_monday`, which counts Monday as 0. `checked_sub_days`, which returns an `Option` where `-` would panic. `{}` on a `NaiveDate` already writes it the way `parse_day` reads it.
+`NaiveDate::parse_from_str` with a pattern of `%Y`, `%m` and `%d`. `Datelike::weekday` gives a `Weekday`, and its `num_...` and `number_...` methods each number the week differently: which of them makes a Monday 0? Taking `Days` away has a form that returns an `Option` where `-` would panic. `{}` on a `NaiveDate` already writes it the way `parse_day` reads it.
 
 ---
 
-`parse_day` is one call to `chrono`. In `monday_of`, the answer comes from one checked subtraction; the work is turning the weekday into how many days that is, and the `u32` from the numbering methods isn't the `u64` that `Days::new` takes. `is_weekend` compares the weekday with two of `Weekday`'s variants. `rota_text` builds its `String` in a loop over the shifts, and asks `is_weekend` about each.
+`parse_day` is one call to `chrono`. In `monday_of`, the answer comes from a checked subtraction, which is what turns a date too early for a Monday into `None` without your writing a test for it. `is_weekend` compares the weekday with two of `Weekday`'s variants. `rota_text` builds its `String` in a loop over the shifts, and asks `is_weekend` about each.
 
 <!-- stage: stretch2 -->
-Something has to be shuffled, and there are two candidates: the seven days, or the list of people. Which one keeps every rule, especially "nobody works two days running", and what have you already written that keeps that rule for you?
+Of the brief's three rules, which is the hardest to keep once the order is random? Think about what chance could do to two days next to each other.
 
 ---
 
-`rand::seq::SliceRandom::shuffle(&mut self, rng)` shuffles a slice in place, using the generator you pass. The slice you're given is `&[&str]`, which you can't shuffle in place: it's borrowed, not yours.
+`rand::seq::SliceRandom` has `shuffle`, which puts a slice in a random order in place, using the generator you pass it.
 
 ---
 
-All the work is in `shuffled_week`, and most of it is already done by `week_of_shifts`: the random part comes before it, not after, and works on something `shuffled_week` owns. Pass on the `rng` parameter rather than calling `rand::rng()`, or the same seed won't give the same rota.
+It all happens in `shuffled_week`. Whatever you make random, the randomness must come only from the `rng` parameter: a call to `rand::rng()` gives a fair rota, but a different one for the same seed, and the tests catch that.
 
 <!-- stage: stretch3 -->
 The module needs two statics that work out their values the first time they're used. What in the standard library does that, and what does it want in place of `static ref NAME: TYPE = EXPR;`?
@@ -40,4 +40,4 @@ The module needs two statics that work out their values the first time they're u
 
 ---
 
-In `src/stretch3.rs`, the macro block goes and its two statics come out as ordinary `static` items, keeping their names and the expressions that make their values. `closed_notice` asks `is_closed` first, and `bool::then` is one way to turn the answer into an `Option`. The feature goes on the `chrono` line in `Cargo.toml`.
+In `src/stretch3.rs`, the macro block goes and its two statics come out as ordinary `static` items, keeping their names and the expressions that make their values. `closed_notice` builds on `is_closed`. The feature goes on the `chrono` line in `Cargo.toml`.
