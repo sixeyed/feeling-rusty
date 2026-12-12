@@ -1,6 +1,6 @@
 Wharfedale parcel depot sorts every parcel that comes in from the hub into a bay: the bay for its postcode area, or the heavy bay if it takes two people to lift. A parcel the sorter can't place is set aside for someone to deal with by hand. Some parcels never reach a bay, and nobody knows which, because the sorter says nothing about what it decides. This challenge gives it a voice, with the `log` crate and then `tracing`, and ends with a panic that has to be traced back to where it started.
 
-`Cargo.toml` already has `log`: the sorter's authors added it, and use it for exactly one line. It also has a crate under `[dev-dependencies]`, `tracing-core`. A dev-dependency is built only for tests, examples and benchmarks, never for the library itself; stretch 2's test helper needs it, and nothing else does.
+`Cargo.toml` already has `log`: the sorter's authors added it, and use it for exactly one line. It also has `tracing-core` under `[dev-dependencies]`, which are built only for tests and examples: stretch 2's test helper needs it.
 
 <!-- stage: core -->
 `src/lib.rs` has the parcel and the sorter:
@@ -38,7 +38,7 @@ sorter.sort(&[
 
 That's what it should do. It loses parcels it shouldn't, and it doesn't say which or why.
 
-**The `log` crate** is how most Rust libraries say what they're doing. It's a *facade*: the library calls its macros, and the program that uses the library chooses a *logger*, from another crate, that decides where the lines go and which ones to keep. A library never chooses the logger. Until a program installs one, every line is thrown away. The most detailed level `log` lets through, `log::max_level()`, starts at `Off`, so until then the macros don't even work out their arguments. There's one macro for each *level*, from most to least serious: `error!`, `warn!`, `info!`, `debug!` and `trace!`. Each takes a format string, as `println!` does. Here it is in a library's lending desk:
+**The `log` crate** is how most Rust libraries say what they're doing. It's a *facade*: the library calls its macros, and the program that uses the library chooses a *logger*, from another crate, that decides where the lines go and which ones to keep. A library never chooses the logger. Until a program installs one, every line is thrown away. And the most detailed level `log` lets through, `log::max_level()`, starts at `Off`: until something sets it, usually the logger's setup, the macros don't even work out their arguments. There's one macro for each *level*, from most to least serious: `error!`, `warn!`, `info!`, `debug!` and `trace!`. Each takes a format string, as `println!` does. Here it is in a library's lending desk:
 
 ```rust
 use log::{debug, warn};
@@ -87,12 +87,7 @@ The depot manager runs the sorter all day with the log at `info`, and keeps it o
 
 The tests catch lines at different levels: `info` for the summary, `trace` to look for addresses in everything, and `debug` for the report. Run them on your core solution and four of the five fail, or all five if one of your lines already has an address in it.
 
-What the macros already do for you is exact. Before a `log` macro works out its arguments, it compares its level with two limits, and if either says no, the arguments are never evaluated:
-
-- `log::STATIC_MAX_LEVEL`, fixed when the program is compiled. It's `Trace` unless one of `log`'s `max_level_*` features is on, or, in a build without debug assertions, such as `--release`, one of its `release_max_level_*` features. Lines above it are compiled out of the program.
-- `log::max_level()`, which the program sets at run time with `log::set_max_level`; a logger's setup usually does it. It's `Off` until something sets it.
-
-So with the log at `info`, `debug!("{}", slow())` doesn't call `slow()`, as long as the program's maximum is `Info`. But a logger can be choosier than `max_level()`: it might keep `debug` lines from one module and only `info` from the rest, and then `max_level()` has to be `Debug` so that module's lines get through. Every other module's `debug!` then works out its arguments, hands the logger a line, and the logger throws it away. The tests' logger is like that: some tests in the program catch `trace`, so `max_level()` is `Trace` for all of them, and each test's catcher keeps only its own level. To ask the logger itself whether a line would be kept, before doing any work for it, there's `log_enabled!`:
+A `log` macro compares its level with `log::max_level()` before it works out its arguments, so above that level they're never evaluated. But a logger can be choosier than `max_level()`, per module say, and then a line it throws away has already been paid for. The tests' logger is like that: `max_level()` is `Trace` for the whole test program, and each test keeps only its own level. To ask the logger itself, before doing any work, there's `log_enabled!`:
 
 ```rust
 use log::{debug, log_enabled, Level};
@@ -103,14 +98,14 @@ if log_enabled!(Level::Debug) {
 }
 ```
 
-`log_enabled!` checks the same two limits and then asks the logger's `enabled`, for this module's target.
-
 <!-- stage: stretch2 -->
 At `debug` the log is busy, and two engineers chasing two parcels have to pick out each one's lines by its id. `tracing` gives each parcel a *span*: a stretch of the program's work with a name and fields of its own, which every line logged while it's open belongs to. Add the crate, with its `log` feature, which is explained below:
 
 ```text
-cargo add tracing --features log
+cargo add tracing@0.1 --features log
 ```
+
+It adds `tracing = { version = "0.1", features = ["log"] }`. Give the `@0.1`, as Rota did for its 0.x crates: without it, once `tracing` 0.2 is out you'd get that, and the test helper's `tracing-core` 0.1 would no longer be the one `tracing` uses, so the helper wouldn't compile.
 
 Until you do, the stage's tests stop with **E0432** "unresolved import `tracing`" and **E0433** "cannot find module or crate `tracing` in this scope", labelled "use of unresolved module or unlinked crate `tracing`", in `tests/stretch2.rs` and `tests/spans/mod.rs`.
 
@@ -140,16 +135,17 @@ fn renew(desk: &mut Desk, book: &Book) {      // a span called renew, with field
 What the tests look for:
 
 - One span for each parcel, called **`parcel`**, at **`debug`**, in the order the parcels came off the belt.
-- A field **`id`** on it, holding the parcel's id as text: record it with `%`, or as a `&str`. With `?` it would be the `Debug` of a `String`, quotes and all.
+- A field **`id`** on it, holding the parcel's id.
 - A field **`bay`**, recorded with the parcel's bay once the sorter knows it, and left empty for a parcel that's set aside.
+- Both hold plain text: record them with `%`, or as a `&str`. With `?` either would be the `Debug` of a `String`, quotes and all.
 - Every event about a parcel happens inside that parcel's span, and in no other parcel's. The batch summary, which is about all of them, is outside every parcel span.
 - No field of any span or event has a customer's address in it.
 
 `tests/spans/mod.rs` has the stage's helper, `capture_trace(work)`. It runs `work` with a collector made for that one call, made the default for the test's own thread with `tracing::subscriber::with_default`, and hands back a `Trace` with every span and event in the order they happened: their levels, their fields as text and which span each one was inside. Tests running side by side never see each other's spans.
 
-Core's and stretch 1's tests still read `log`, and must keep passing. That's what the `log` feature is for: as long as no `tracing` subscriber has ever been set in the program, every event is sent to `log` as well, at the same level and with the same target. Its message is the event's message, followed by any other fields as `name=value`. A span with fields sends a line too, at the span's own level, such as `parcel; id=P1`, which is one more reason for the span to be at `debug`, where stretch 1's count of `info` lines doesn't see it. Entering and leaving a span send lines of their own, at `trace` and with the target `tracing::span::active`. But a `log` line has only the event's own fields, never its span's, so **keep the parcel's id in each event's message**, as core asked: a program that reads the log through `log` can't see the span.
+Core's and stretch 1's tests still read `log`, and must keep passing. That's what the `log` feature is for: as long as no `tracing` subscriber has ever been set in the program, every event is sent to `log` as well, at the same level and with the same target. Its message is the event's message, followed by any other fields as `name=value`. A span sends a line too when it's made, at the span's own level, such as `parcel; id=P1` (a span with no fields sends one with the target `tracing::span`), which is one more reason for the span to be at `debug`, where stretch 1's count of `info` lines doesn't see it. But a `log` line has only the event's own fields, never its span's, so **keep the parcel's id in each event's message**, as core asked: a program that reads the log through `log` can't see the span.
 
-Leave stretch 1's `log_enabled!` as it is. `tracing` has an `enabled!` macro, but it asks the `tracing` subscriber, and with no subscriber set it says no, even when a `log` logger would keep the line; stretch 1's test for the load report would fail. With a subscriber set and no `log` logger, as in this stage's tests, `log_enabled!` says no, so the load report isn't in their trace, and they don't look for it.
+Leave stretch 1's `log_enabled!` as it is. `tracing` has an `enabled!` macro, but it asks the `tracing` subscriber, and with no subscriber set it says no, even when a `log` logger would keep the line; stretch 1's test for the load report would fail.
 
 <!-- stage: stretch3 -->
 The vans are loaded straight from the bays. The code is in `src/stretch3.rs`, which isn't part of the library yet. Add this line to `src/lib.rs`:
@@ -170,7 +166,7 @@ pub struct Van {
 pub fn load_vans(bays: &BTreeMap<String, Vec<String>>) -> Vec<Van>
 ```
 
-`load_vans` takes bays as `sort` returns them, and loads one van for each bay, in bay order. A van's round delivers the bay's parcels in the order they came off the belt, and a van has four shelves, A to D. The round is shared out over the shelves in delivery order, a quarter to each: with `n` stops, the stop at position `k`, counting from 0, goes on shelf `k × 4 / n`, rounded down, where shelf 0 is A. Eight stops go two to a shelf; six go A, A, B, C, C, D; one goes on A. The manifest has a line for each stop, numbered from 1, as drivers count: `stop 1: P1, shelf A`.
+`load_vans` takes bays as `sort` returns them, and loads one van for each bay, in bay order. A van's round delivers the bay's parcels in the order they came off the belt, and a van has four shelves, A to D. The round is shared out over the shelves in delivery order, as near a quarter to each as it divides, with the first stops on A: eight stops go two to a shelf; six go A, A, B, C, C, D; five go A, A, B, C, D; one goes on A. The manifest has a line for each stop, numbered from 1, as drivers count: `stop 1: P1, shelf A`.
 
 Every test fails with the same panic. For the shortest one it reads:
 
@@ -184,7 +180,7 @@ The number in brackets is the thread's id, and changes from run to run. The line
 
 Three tools, each of which you'll need:
 
-- **A backtrace.** Run one failing test with the environment variable set, for that one command: `RUST_BACKTRACE=1 cargo test --test stretch3 a_round_of_one_goes_on_shelf_a` (in PowerShell, set `$env:RUST_BACKTRACE=1` first). Below the panic, a `stack backtrace:` lists the calls that were under way when it happened, innermost first, each with the file and line it had reached. The first few frames are the panic's own machinery, such as `core::panicking::panic_bounds_check`; then come your crate's functions, named by their path, such as `l7_parcel_sorter::stretch3::...`; then the test function and the test harness's frames, which end at a `call_once`. With `1` you get a short form that stops there; `RUST_BACKTRACE=full` shows every frame, the test harness's threads included, with addresses. Which frames appear, and how they're written, differ from one platform and Rust version to another, but your own functions are always there in a debug build.
+- **A backtrace.** Run one failing test with the environment variable set, for that one command: `RUST_BACKTRACE=1 cargo test --test stretch3 a_round_of_one_goes_on_shelf_a` (in PowerShell, set `$env:RUST_BACKTRACE=1` first). Below the panic, a `stack backtrace:` lists the calls that were under way when it happened, innermost first, each with the file and line it had reached: after a few frames of the panic's own machinery come your crate's functions, such as `l7_parcel_sorter::stretch3::...`, then the test. `RUST_BACKTRACE=full` shows every frame, with addresses. The exact frames differ between platforms and Rust versions, but your own functions are always there in a debug build.
 - **`dbg!`**, from Weather station. Wrap any expression in it and the program goes on with the expression's value, while `dbg!` writes the file, line, expression and value, `Debug`-formatted, to standard error: `let round = dbg!(plan(stops));`. The test harness keeps a test's output to itself unless the test fails, and this one does, so it shows.
 - **`#[track_caller]`**. A backtrace tells you which function called the one that panicked; this attribute puts the caller in the panic message itself. When a function marked with it panics, the location in the message is the line that *called* the function, not the line inside it. It's how `unwrap` and `expect` report the line in your code rather than one in the standard library. On a lookup that isn't the exercise:
 

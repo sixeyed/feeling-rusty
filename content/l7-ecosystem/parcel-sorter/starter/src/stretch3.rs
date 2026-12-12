@@ -54,7 +54,7 @@ fn plan_round(parcels: &[String]) -> Vec<Stop> {
 /// `stops`, and its shelf: the round is shared out over the shelves in
 /// order, a quarter to each.
 fn stop_for(parcel: &str, index: usize, stops: usize) -> Stop {
-    let number = index + 1; // drivers count stops from 1
+    let number = index + 1;
     Stop {
         parcel: parcel.to_string(),
         number,

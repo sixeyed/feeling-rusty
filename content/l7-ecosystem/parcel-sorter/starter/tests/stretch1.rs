@@ -28,13 +28,12 @@ fn at_info_a_batch_logs_one_summary_line() {
         parcel("P2003", "YO8 9ZZ", 26_000),
     ];
     let (_, lines) = capture_log(LevelFilter::Info, || sorter.sort(&parcels));
-    let info: Vec<&str> = at(&lines, Level::Info)
-        .iter()
-        .map(|line| line.message.as_str())
-        .collect();
-    assert_eq!(
-        info,
-        ["sorted 3 parcels: 3 in bays, 0 set aside"],
+    let info = at(&lines, Level::Info);
+    assert!(
+        info.len() == 1
+            && info[0]
+                .message
+                .starts_with("sorted 3 parcels: 3 in bays, 0 set aside"),
         "at info, a batch should log its summary and nothing else; the sorter logged:\n{}",
         all_lines(&lines)
     );
@@ -55,14 +54,13 @@ fn at_info_set_aside_parcels_are_counted_and_still_warned_about() {
         parcel("P2014", "HG1 2BB", 12_000),
     ];
     let (_, lines) = capture_log(LevelFilter::Info, || sorter.sort(&parcels));
-    let info: Vec<&str> = at(&lines, Level::Info)
-        .iter()
-        .map(|line| line.message.as_str())
-        .collect();
-    assert_eq!(
-        info,
-        ["sorted 4 parcels: 2 in bays, 2 set aside"],
-        "the sorter logged:\n{}",
+    let info = at(&lines, Level::Info);
+    assert!(
+        info.len() == 1
+            && info[0]
+                .message
+                .starts_with("sorted 4 parcels: 2 in bays, 2 set aside"),
+        "at info, a batch should log its summary and nothing else; the sorter logged:\n{}",
         all_lines(&lines)
     );
     let warn = at(&lines, Level::Warn);

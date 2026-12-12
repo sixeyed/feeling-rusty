@@ -61,7 +61,7 @@ fn every_parcel_is_in_a_bay_or_reported_at_warn() {
     let mut sorter = depot();
     let parcels = [
         parcel("P1011", "LS1 4DY", 800),
-        parcel("P1012", "bd7 1dp", 20_000),
+        parcel("P1012", "bd7 1dp", 12_500),
         parcel("P1013", "YO1 7HH", 0),
         parcel("P1014", "  HG2 8QP", 30_000),
         parcel("P1015", "1234", 3_000),
