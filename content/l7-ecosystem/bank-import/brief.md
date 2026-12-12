@@ -1,6 +1,6 @@
 Fernhollow Bank sends its customers' statements as text files, and its importer reads them. The crate has two parts: a library, whose `import` reads one statement and is used by every program the bank has that deals with statements, and `bank-import`, a program that summarises the statements it's given. Both report every failure as a `String`. A person reading the message is well served; code that wants to know *what* went wrong has to pick it out of a sentence. This challenge gives the library an error type its callers can match on, and the program errors that say where things went wrong without losing why.
 
-These are the first crates in the course from outside the standard library. `Cargo.toml` already lists them, `thiserror` and `anyhow`, so the first build downloads and compiles them, which takes a few seconds once. Until your code uses each one, cargo warns **warning: unused dependency `anyhow`** (and the same for `thiserror`); that's cargo, not the compiler, telling you a dependency isn't pulling its weight yet. The `statements` folder has four statements to try the program on.
+These are the first crates in the course from outside the standard library. `Cargo.toml` already lists them, `thiserror` and `anyhow`, so the first build downloads and compiles them, which takes a few seconds once. Until your code uses each one, recent versions of cargo warn **warning: unused dependency `anyhow`** (and the same for `thiserror`); that's cargo, not the compiler, telling you a dependency isn't pulling its weight yet. The `statements` folder has four statements to try the program on.
 
 <!-- stage: core -->
 A statement looks like this:
@@ -57,7 +57,7 @@ pub enum ImportError {
 pub fn import(input: impl BufRead) -> Result<Statement, ImportError>
 ```
 
-The tests name it `l7_bank_import::ImportError`. Its messages are the starter's, without the cause's own text that the starter glues on the end with `: {e}`. A message says what this error is; stretch 1 deals with what caused it.
+The tests name it `l7_bank_import::ImportError`. Declare it in `src/lib.rs`, and derive it with `thiserror`: this stage also checks that `src/lib.rs` uses thiserror's `#[error(...)]` attribute, comments aside, so hand-written `Display` and `Error` impls don't pass. Its messages are the starter's, without the cause's own text that the starter glues on the end with `: {e}`. A message says what this error is; stretch 1 deals with what caused it.
 
 | Variant | Message |
 |---|---|
@@ -78,7 +78,7 @@ Until `ImportError` exists the tests stop with **E0432** "unresolved import `l7_
 - **E0277** "`?` couldn't convert the error to `ImportError`", with "the trait `From<std::io::Error>` is not implemented for `ImportError`", where a line from the reader is checked with `?`. Nothing says how an `io::Error` becomes an `ImportError` yet, so for now, put it in the `Io` variant yourself before the `?`.
 
 <!-- stage: stretch1 -->
-Core kept the `io::Error` in `Io`, and threw the `ParseIntError` away. Neither is any use to code that only sees an `Error`: `source()`, the method Settings loader wrote by hand, says what caused an error, and both variants answer `None`. Code that prints the whole chain prints one link, and the cause is gone.
+Core's errors are values a caller can match, but to code that only sees an `Error`, each one is a single link: `source()`, the method Settings loader wrote by hand to say what caused an error, answers `None` for every variant. Code that prints the whole chain prints one link, and whatever lay behind it is gone. Look back at the starter's sentences: some had another error's text glued on after the `: `.
 
 `thiserror` writes `source` from two attributes on a field:
 
@@ -101,25 +101,25 @@ pub enum LoanError {
 - `#[from]` does that too, and also writes `impl From<io::Error> for LoanError`, so `?` on an `io::Error` converts it into `LoanError::Catalogue` by itself. The `From` impl has only the `io::Error` to build the variant from, so `#[from]` is refused on a variant with other fields to fill in.
 - A field named `source` is the source with no attribute at all.
 
-Make the causes reachable:
+Make every cause reachable:
 
-- An `io::Error` converts into `ImportError::Io`, with `ImportError::from` and with `?`, and `Io`'s source is the `io::Error` itself.
-- `BadAmount` gains a third field that holds the `ParseIntError`, called whatever you like, and that is its source. `line` and `text` stay.
-- `MissingAccount` and `WrongFields` have nothing behind them, so no source.
+- Where a failure was caused by another error, its variant's `source()` is that error itself, as the type it was. Where nothing caused it, `source()` is `None`.
+- A variant can gain a field to hold its cause, called whatever you like. Every field core gave the variants stays.
+- An `io::Error` converts into `ImportError::Io`, with `ImportError::from` and with `?`.
 - Every message stays as it is.
 
 ```rust
 let err = import(Cursor::new("ACCOUNT 40-12-07 31415926\n2026-12-05,Bakery,3.20\n")).unwrap_err();
-err.to_string()       // "line 2: \"3.20\" is not an amount in pence"
-err.source()          // Some: the ParseIntError, whose kind() is IntErrorKind::InvalidDigit
+err.to_string()       // "line 2: \"3.20\" is not an amount in pence", as in core
+err.source()          // what caused it, if anything did
 ```
 
-The tests call `source()`, which needs `use std::error::Error;`, and check what they find with `downcast_ref`, as Settings loader did. They never read a standard error's text, which belongs to the standard library and can differ between systems. A `ParseIntError` says why in a way that doesn't change: `kind()` returns an `IntErrorKind`, such as `InvalidDigit` or `PosOverflow` for a number too big for its type.
+The tests call `source()`, which needs `use std::error::Error;`, and check what they find with `downcast_ref`, as Settings loader did. They never read a standard error's text, which belongs to the standard library and can differ between systems. Where they find a `ParseIntError`, they ask it why in a way that doesn't change: its `kind()` returns an `IntErrorKind`, such as `InvalidDigit` or `PosOverflow` for a number too big for its type.
 
 Until `From` exists the tests stop with **E0277** "`?` couldn't convert the error to `ImportError`", "the trait `From<std::io::Error>` is not implemented for `ImportError`", and **E0308** "mismatched types", "expected `ImportError`, found `Error`", at `ImportError::from(...)`: the only `From` an `ImportError` has so far is the one every type has, from itself. Its help, "try wrapping the expression in `l7_bank_import::ImportError::Io`", compiles but isn't the conversion the test is asking for. On the way you may meet:
 
 - "deriving From requires no fields other than source and backtrace", from `#[from]` on a field of a variant with other fields.
-- **E0559** "variant `ImportError::BadAmount` has no field named `cause`" (or whatever you called it), building the variant before the field exists.
+- **E0559** "variant `ImportError::...` has no field named `...`", with the variant and field names filled in, if you build a variant with a field before declaring it.
 
 <!-- stage: stretch2 -->
 Now the program. `src/program.rs` has `run`, and `src/main.rs` calls it with the real arguments and standard output:
@@ -137,7 +137,7 @@ statements/january.txt: account 40-12-07 31415926, 3 transactions, in £2150.00,
 
 It stops at the first failure, having written nothing, and the failure is a sentence: `importing statements/broken.txt: line 6: "12.50" is not an amount in pence: invalid digit found in string`. It reads well, and it's all there is: whether the file was missing or which line was wrong is now only words.
 
-A program like this one has a person reading its errors, and rarely any code that matches on them, so an enum of its own is more than it needs. `anyhow` gives it one error type for everything, `anyhow::Error`, which holds any error, as a `Box<dyn Error>` does, as long as the error is `Send`, `Sync` and `'static`. `anyhow::Result<T>` is `Result<T, anyhow::Error>`, and `?` converts any such error into one. What it adds is *context*: a message wrapped round an error, which becomes the error's new outermost link while the original stays in the chain behind it. Here's the shape in a recipe program:
+A program like this one has a person reading its errors, and rarely any code that matches on them, so an enum of its own is more than it needs. `anyhow` gives it one error type for everything, `anyhow::Error`, which holds any error, as a `Box<dyn Error>` does. `anyhow::Result<T>` is `Result<T, anyhow::Error>`, and `?` converts an error into one. What it adds is *context*: a message wrapped round an error, which becomes the error's new outermost link while the original stays in the chain behind it. Here's the shape in a recipe program:
 
 ```rust
 use anyhow::Context;
@@ -152,7 +152,7 @@ fn load_recipe(path: &str) -> anyhow::Result<Recipe> {
 
 `context` and `with_context` are methods of the trait `anyhow::Context`, which has to be in scope, on any `Result` whose error type can go in an `anyhow::Error`. `with_context` takes a closure, so the message is only made if there's an error to put it on.
 
-An `anyhow::Error` prints in three ways. `{}` prints the outermost message only. `{:#}` prints the whole chain on one line, outermost first, separated by `: `. `{:?}` prints the outermost message, then the rest under "Caused by:", one to a line, then a backtrace if the environment variable `RUST_BACKTRACE` or `RUST_LIB_BACKTRACE` asks for one; it's what you see when `main` returns an error. And `err.chain()` is an iterator over the chain: the error itself first, then each source in turn, each a `&(dyn Error + 'static)`.
+An `anyhow::Error` prints in three ways. `{}` prints the outermost message only. `{:#}` prints the whole chain on one line, outermost first, separated by `: `. `{:?}` prints the outermost message, then the rest under "Caused by:", one to a line; it's what you see when `main` returns an error. And `err.chain()` is an iterator over the chain: the error itself first, then each source in turn, each a `&(dyn Error + 'static)`.
 
 Change `run` to:
 
@@ -176,10 +176,7 @@ So `{:#}` prints the same sentence the starter did. The tests walk `chain()`: th
 cargo run -- statements/december.txt statements/broken.txt
 ```
 
-Until `run` returns an `anyhow::Result` the tests stop with **E0308** "mismatched types", "expected `Result<(), Error>`, found `Result<(), String>`", and **E0599** "`String` is not an iterator": the tests call `chain()` on the error, and on a `String` the compiler goes looking for `Iterator::chain`. On the way you may meet:
-
-- **E0277** "`?` couldn't convert the error: `String: std::error::Error` is not satisfied", with "required for `anyhow::Error` to implement `From<String>`", where a `map_err` still makes a sentence: a `String` isn't an error.
-- **E0599** "no method named `with_context` found for enum `Result<T, E>` in the current scope", with the help "trait `Context` which provides `with_context` is implemented but not in scope; perhaps you want to import it".
+Until `run` returns an `anyhow::Result` the tests stop with **E0308** "mismatched types", "expected `Result<(), Error>`, found `Result<(), String>`", and **E0599** "`String` is not an iterator": the tests call `chain()` on the error, and on a `String` the compiler goes looking for `Iterator::chain`. On the way you may meet **E0599** "no method named `with_context` found for enum `Result<T, E>` in the current scope", with the help "trait `Context` which provides `with_context` is implemented but not in scope; perhaps you want to import it".
 
 <!-- stage: stretch3 -->
 The program gets two rules, and an exit code that tells a script what kind of thing went wrong.

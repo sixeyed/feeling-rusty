@@ -11,6 +11,10 @@ prerequisites = ["l7-tide-gauge"]
 [[stage]]
 id = "core"
 title = "An error callers can match"
+checks = [
+  { kind = "test" },
+  { kind = "source", file = "src/lib.rs", needs = ["#[error("], message = "Derive the error with thiserror" },
+]
 
 [[stage]]
 id = "stretch1"

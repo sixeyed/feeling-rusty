@@ -18,7 +18,7 @@ Two of the variants were caused by another error. Where did core put each of tho
 
 ---
 
-The work is in the enum: `Io`'s field takes one attribute, and `BadAmount` gets a new field with the other. Then `parse_transaction`'s `map_err` keeps the error its closure is given, instead of dropping it, and what core wrote by hand to turn the reader's error into `Io` can go, since `?` does it now.
+The work is in the enum's declaration, on the field that holds each cause, or will: which of the two attributes a field can take depends on what else its variant holds. Then the place that builds the variant in `parse_transaction` has something to keep that core threw away.
 
 <!-- stage: stretch2 -->
 Each `map_err` in `run` makes a sentence from an error, and the error itself is dropped there. What would keep the starter's words and the original error, as two links in one chain?
@@ -29,7 +29,7 @@ Each `map_err` in `run` makes a sentence from an error, and the error itself is 
 
 ---
 
-In `run`, each `map_err` becomes context, with the starter's words up to the point where the cause was glued on; the two that name a path need the closure form. In `src/main.rs`, the `eprintln!` needs the format that prints the whole chain.
+Start with the `map_err` calls in `run`: the words each sentence has before its cause are the message to put on top of that error. When the tests pass, run the program by hand on `statements/broken.txt` and compare what `main` prints with what the starter printed.
 
 <!-- stage: stretch3 -->
 Look at every error `run` can return now. Which are about a statement the bank sent, which about reading or writing, and which about how the program was called? Which of those can be told apart by their type, and which only by being none of the others?
@@ -40,4 +40,4 @@ Look at every error `run` can return now. Which are about a statement the bank s
 
 ---
 
-In `run`, the usage rule belongs before any file is opened, and the account rule where each statement has just been imported. In `exit_code`, the hard case is a read that failed, which can arrive as an `io::Error` on its own or as one variant of `ImportError`: ask about the library's error first, and decide its code with a `match` on the variant.
+The two rules go in `run`, each at the first point where it can be known. In `exit_code`, the hard case is a read that failed, which arrives in two shapes: an `io::Error` with context on it, from opening a file or writing the summary, and an `ImportError::Io` with context on it, from `import`. Work out what `downcast_ref::<io::Error>()` gives for each before deciding what to ask.
