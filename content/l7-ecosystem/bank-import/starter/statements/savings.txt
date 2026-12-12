@@ -1,0 +1,5 @@
+# Fernhollow Bank, savings account, December 2026
+ACCOUNT 40-12-07 27182818
+
+2026-12-01,Interest,412
+2026-12-15,From current account,50000

@@ -41,13 +41,32 @@ ENV CARGO_HOME=/home/rusty/.cargo \
 RUN curl -fsSL https://claude.ai/install.sh | bash -s ${CLAUDE_CODE_VERSION} \
  && claude --version
 
-# Download the crates the challenges use, so the first check of a level 7 or 8
-# challenge doesn't wait on serde and tokio.
+# Download the crates the challenges use, so the first check of a Level 7 or
+# later challenge doesn't wait on serde and tokio. A solution can change
+# Cargo.toml (the learner adds a crate the starter doesn't have), so fetch for
+# the starter, then again with the solution overlaid on it.
 COPY --chown=rusty:rusty content/ /tmp/content/
-RUN for m in /tmp/content/*/*/starter/Cargo.toml; do \
-      cargo fetch --quiet --manifest-path "$m" || exit 1; \
+RUN for d in /tmp/content/*/*/; do \
+      [ -f "$d/starter/Cargo.toml" ] || continue; \
+      cargo fetch --quiet --manifest-path "$d/starter/Cargo.toml" || exit 1; \
+      if [ -f "$d/solution/Cargo.toml" ]; then \
+        cp -R "$d/solution/." "$d/starter/" \
+         && cargo fetch --quiet --manifest-path "$d/starter/Cargo.toml" || exit 1; \
+      fi; \
     done \
  && rm -rf /tmp/content
+
+# Also fetch two crates no solution uses but a learner is likely to add: chrono
+# with its default features, from rustc's `cargo add chrono` help in Rota, and
+# lazy_static, from its help in Rota's stretch 3. With them here, a container
+# started with CARGO_NET_OFFLINE=true still builds after either slip. Cargo
+# still asks the crates.io index once per challenge by default, because the
+# challenges carry no Cargo.lock.
+RUN mkdir -p /tmp/extra/src \
+ && touch /tmp/extra/src/lib.rs \
+ && printf '[package]\nname = "extra"\nversion = "0.1.0"\nedition = "2021"\n\n[dependencies]\nchrono = "0.4"\nlazy_static = "1"\n' > /tmp/extra/Cargo.toml \
+ && cargo fetch --quiet --manifest-path /tmp/extra/Cargo.toml \
+ && rm -rf /tmp/extra
 
 COPY --from=build /usr/local/bin/rusty /usr/local/bin/rusty
 

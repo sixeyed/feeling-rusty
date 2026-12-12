@@ -1,0 +1,29 @@
+id = "l7-bank-import"
+title = "Bank import"
+level = 7
+order = 30
+kind = "refactor"
+summary = "A bank's statement importer reports every failure as a string. Give the library an error enum its callers can match, with thiserror, and give the program errors that say where, with anyhow."
+estimate_minutes = 45
+topics = ["error-design", "anyhow", "thiserror"]
+prerequisites = ["l7-tide-gauge"]
+
+[[stage]]
+id = "core"
+title = "An error callers can match"
+checks = [
+  { kind = "test" },
+  { kind = "source", file = "src/lib.rs", needs = ["#[error("], message = "Derive the error with thiserror" },
+]
+
+[[stage]]
+id = "stretch1"
+title = "Keep the cause"
+
+[[stage]]
+id = "stretch2"
+title = "Context for the reader"
+
+[[stage]]
+id = "stretch3"
+title = "An exit code for each kind"

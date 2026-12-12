@@ -1,0 +1,6 @@
+# Fernhollow Bank, current account, January 2027
+ACCOUNT 40-12-07 31415926
+
+2027-01-02,Corner Shop,-875
+2027-01-05,Salary,215000
+2027-01-09,Window cleaner,-1250
