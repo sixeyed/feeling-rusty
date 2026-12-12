@@ -29,7 +29,7 @@ An error is only useful if the person reading it can act on it. What three facts
 
 ---
 
-In `error.rs`, the variant's message ends in a `{}` filled by a small private function beside the enum that turns the available count into its words; the `Io` variant shows how to reach a field there. In `Inventory::ship`, keep `get_mut` first, so an unknown SKU is still reported as one, and turn `checked_sub`'s `None` into the new variant before anything is assigned. `cli::run` needs no change: look at where its `?` sits relative to `store::save`.
+In `error.rs`, the variant's message needs the count in words, not as it is; the `Io` variant shows how a message reaches a field through an extra argument. In `Inventory::ship`, keep `get_mut` first, so an unknown SKU is still reported as one, and turn `checked_sub`'s `None` into the new variant before anything is assigned. `cli::run` needs no change: look at where its `?` sits relative to `store::save`.
 
 <!-- stage: stretch3 -->
 There are three sources for one setting. Separate deciding (a pure function of three inputs) from gathering (reading the arguments and the environment). Which module does each belong in?
@@ -40,4 +40,4 @@ There are three sources for one setting. Separate deciding (a pure function of t
 
 ---
 
-`resolve_path` in `store.rs` needs no `if`: the brief's precedence reads left to right as `Option` fallbacks, and its doc example makes one call for each rule. `parse_invocation` in `cli.rs` is one `match` on `args` that settles the file and the rest, with an early return for the lone flag, and then hands the rest to `parse`. In `main.rs`, the path is worked out inside the closure that runs the command, from the invocation and the variable.
+`resolve_path` in `store.rs` needs no `if`: the brief's precedence reads left to right as `Option` fallbacks, and its doc example makes one call for each rule. `parse_invocation` in `cli.rs` decides the file and what's left with one `match` on `args`, and leaves the command to `parse`. In `main.rs`, the path is worked out inside the closure that runs the command, from the invocation and the variable.

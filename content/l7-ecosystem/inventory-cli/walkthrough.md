@@ -110,7 +110,7 @@ Keeping `Item::new` at four arguments means none of the existing callers or test
 
 Compatibility runs the other way too. serde's docs say that without `#[serde(deny_unknown_fields)]`, "unknown fields are ignored for self-describing formats like JSON". So last month's `inventory`, given a file with levels in it, loads it happily, and its next save writes the file without them: the levels are lost without a word. `deny_unknown_fields` would make the old program refuse the file instead, at the cost of refusing every file a newer version writes. Which one you want depends on who runs old copies; the test that reads the saved file as a `serde_json::Value` is there to pin what's on disk, not what this version's `Item` makes of it.
 
-A unit test in `model.rs` can say the same about one item, the way the crate's tests do:
+The unit test says the same about one item, the way the crate's tests do, and it keeps a sample of the old format in the code, where the next person to add a field will find it:
 
 ```rust
 #[test]
@@ -160,7 +160,7 @@ pub fn ship(&mut self, sku: &str, quantity: u32) -> Result<u32> {
 
 The variant is Bank import's lesson applied: named fields, so a caller can match on the numbers rather than parse a sentence. What's new is the message's ending. thiserror's docs say the message can take "additional format args, which may be arbitrary expressions", and that in them a named field is written `.var`. It arrives as a reference, which is why `in_stock` is handed `*.available`: without the `*`, **E0308** "mismatched types", "expected `u32`, found `&u32`". `Io` was already doing the same with `.path.display()`, which is where a reader of this crate learns the form.
 
-`Io` and `Format` also put their `source`'s text in their message, which Bank import warned prints the cause twice when something walks the chain. In this crate nothing does: `main` prints `{error}` and stops. That's the house style, and adding to it means following it, not fixing it in passing.
+`Io` and `Format` also put their `source`'s text in their message, which Bank import warned prints the cause twice when something walks the chain. In this crate nothing does: `main` prints `{error}` and stops. That's the house style, like the doc comment at the top of `error.rs` (lower case, no trailing full stop), and adding to it means following it, not fixing it in passing.
 
 `get_mut(sku)?` stays first, so asking for a thousand of something that doesn't exist is still "no item with SKU", not "insufficient stock".
 

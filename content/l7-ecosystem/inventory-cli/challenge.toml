@@ -15,6 +15,11 @@ title = "Add the ship command"
 [[stage]]
 id = "stretch1"
 title = "Reorder levels, without breaking old files"
+checks = [
+  { kind = "test" },
+  { kind = "unit" },
+  { kind = "source", file = "src/model.rs", needs = ["serde_json::from_str"], message = "Test an old item with serde_json::from_str" },
+]
 
 [[stage]]
 id = "stretch2"
@@ -23,3 +28,9 @@ title = "Don't ship what you haven't got"
 [[stage]]
 id = "stretch3"
 title = "Choose the file"
+checks = [
+  { kind = "test" },
+  { kind = "doctest" },
+  { kind = "fmt" },
+  { kind = "clippy" },
+]

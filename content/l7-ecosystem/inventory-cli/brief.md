@@ -85,9 +85,17 @@ LowStock                              // inventory low-stock
 - `reorder bolt-m8 50` saves the level and returns `reorder level for bolt-m8 set to 50`.
 - `low-stock` changes nothing and returns one line per low item, `bolt-m8: 40 in stock (reorder at 50)`, joined with `\n`, or `nothing to reorder` when there are none.
 
+Then add a unit test to `src/model.rs`, beside the crate's own, that reads one item written the old way, with no `reorder_level` key, and checks that its level is `0`. `serde_json::from_str` reads JSON text into any type that derives `Deserialize`, and the type to make comes from the annotation:
+
+```rust
+let booking: Booking = serde_json::from_str(r#"{"guest": "Ada", "party": 4}"#)?;
+```
+
+A raw string, `r#"..."#`, saves escaping the quotes. This stage has two more checks: the library's unit tests (`cargo test --lib`) must pass, and `src/model.rs` must call `serde_json::from_str`, comments aside.
+
 One test reads the saved file back as plain JSON, the way another program would, into a `serde_json::Value`: any JSON at all, indexed by key or position, as in `saved["items"][0]["reorder_level"]`.
 
-Until the new items exist the tests stop with **E0609** "no field `reorder_level` on type `Item`", **E0599** "no method named `set_reorder_level` found for struct `Inventory` in the current scope" (and `low_stock`), and **E0599** for the two variants. On the way you will meet **E0063** "missing field `reorder_level` in initializer of `Item`", in `Item::new`, and then, until the old file loads, a panic in the tests that read it: `store::load` returns `InventoryError::Format`, and its `source` is serde_json's error, "missing field `reorder_level`", with the line and column where the first item ends.
+Until the new items exist the tests stop with **E0609** "no field `reorder_level` on type `Item`" (and "on type `&Item`" where they hold a reference), **E0599** "no method named `set_reorder_level` found for struct `Inventory` in the current scope" (and `low_stock`), **E0599** "no variant named `Reorder` found for enum `inventory::cli::Command`", and **E0599** "no variant, associated function, or constant named `LowStock` found for enum `inventory::cli::Command` in the current scope". On the way you will meet **E0063** "missing field `reorder_level` in initializer of `Item`", in `Item::new`, and then, until the old file loads, a panic in the tests that read it: `store::load` returns `InventoryError::Format`, and its `source` is serde_json's error, "missing field `reorder_level`", with the line and column where the first item ends.
 
 <!-- stage: stretch2 -->
 Someone shipped 50 bolts when there were 40 on the shelf. Make that an error which tells them exactly what went wrong.
@@ -132,7 +140,7 @@ pub fn resolve_path(flag: Option<PathBuf>, env_value: Option<OsString>) -> PathB
   pub fn round_ten(pence: u64) -> u64
   ```
 
-  One test reads `src/store.rs` to check that a `///` comment has a ```` ``` ```` line and a call to `resolve_path(`.
+  This stage has a doc test check: `cargo test --doc` must pass, with at least one doc test.
 
 In `cli`:
 
@@ -157,5 +165,7 @@ Finally, wire it into `src/main.rs`: call `parse_invocation`, read the variable 
 $ INVENTORY_FILE=van.json inventory list
 $ inventory --file shop.json ship bolt-m8 3
 ```
+
+This is the last stage, so it also asks what nobody reading the crate should be able to tell apart: your code formatted and linted as the authors' is. As in Weather station, in Level 1, `cargo fmt --check` must pass, and `cargo clippy --all-targets -- -D warnings` must be clean.
 
 Until the new items exist the tests stop with **E0425** "cannot find function `resolve_path` in module `store`", "cannot find function `parse_invocation` in module `cli`" and "cannot find value `FILE_ENV_VAR` in module `store`".
