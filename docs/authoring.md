@@ -195,6 +195,17 @@ From Level 7 up a starter can depend on crates from crates.io. There's no `Cargo
 - The environment is passed in. Tests in one file run on threads of one process, so no test sets an environment variable or changes the working directory. Files a test writes go in a directory of its own under `std::env::temp_dir()`, and the test removes them.
 - Loggers are per test. A test that reads log or trace output installs its own collector through a helper in `tests/common/mod.rs`, or in a module of its own under `tests/` (such as `tests/spans/mod.rs`) when the helper can't compile until the learner adds a crate, so tests running side by side don't see each other's lines.
 
+### Tests in a library challenge
+
+From Level 8 a challenge is a library, and some stages check tests the learner writes. The rules in *Tests that involve crates* still apply, and these come on top:
+
+- Property tests must be certain. Where a `regression` check needs the learner's properties to fail on the starter, the starter's bug shows for a large share of inputs, so proptest's default 256 cases find it every run. Before the challenge is done, run that check 50 times against the starter and 50 times against the solution.
+- The starter turns proptest's failure persistence off (`failure_persistence: None` in its `ProptestConfig`), and the brief says why: a failing property otherwise writes a `proptest-regressions/` directory beside the test, and a stale one replays an old failure against code that's since been fixed. Never commit one under `content/`.
+- A learner's tests are checked for red then green, not for quality. A `regression` check proves they fail before the code is written and pass after; it can't tell a thorough test from a thin one, so our own tests check the behaviour, and the brief says what the learner's tests are for.
+- `#[non_exhaustive]` and a sealed trait change nothing inside the crate. Files in `tests/` are a separate crate and see the effect, but a test can't assert that code fails to compile, so those stages use a `compile_fail` doc test and a `source` check.
+- The MSRV isn't run, because nothing installs an older Rust. Clippy's `incompatible_msrv` lint stands in for it, and the brief says so.
+- A snapshot is a file in the challenge that the learner edits. No test depends on a tool or an environment variable to accept one.
+
 ### Conventions that come up often
 
 - **Stretches of `fix-compile` and `fix-bug` challenges.** Later stages' broken code can't be live from the start, or it would break core. Ship each stretch's code as `src/stretch1.rs` (and so on) *without* declaring the module, and have that stage's brief say "add `pub mod stretch1;` to `lib.rs`". Until the learner adds the line the stage's tests fail with an unresolved import; once they add it, earlier stages stop compiling until the new module is fixed. Say so in the brief. `cargo fmt` doesn't reach undeclared modules, so format them by hand with `rustfmt`.
