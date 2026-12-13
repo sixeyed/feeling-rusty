@@ -1,0 +1,44 @@
+id = "l8-recipe-scaler"
+title = "Recipe scaler"
+level = 8
+order = 40
+kind = "refactor"
+summary = "A meal-kit company's recipe library works, but nobody outside the warehouse can use it: it has no documentation, and its three old examples no longer compile. Document it the way the standard library is documented, with examples that run as tests."
+estimate_minutes = 45
+topics = ["rustdoc", "doc-conventions", "doc-tests"]
+prerequisites = ["l8-energy-bill"]
+
+[[stage]]
+id = "core"
+title = "Docs on every public item"
+checks = [
+  { kind = "test" },
+  { kind = "clippy" },
+  { kind = "source", file = "src/lib.rs", forbids = ["allow(missing_docs"], message = "Document the impl block instead of allowing missing_docs" },
+]
+
+[[stage]]
+id = "stretch1"
+title = "Examples that run"
+checks = [
+  { kind = "test" },
+  { kind = "doctest" },
+]
+
+[[stage]]
+id = "stretch2"
+title = "Errors, panics and links"
+checks = [
+  { kind = "test" },
+  { kind = "doctest" },
+  { kind = "clippy" },
+]
+
+[[stage]]
+id = "stretch3"
+title = "The front page"
+checks = [
+  { kind = "test" },
+  { kind = "doctest" },
+  { kind = "source", file = "src/lib.rs", needs = ["include_str!"], message = "Make the README the crate's front page with include_str!" },
+]
