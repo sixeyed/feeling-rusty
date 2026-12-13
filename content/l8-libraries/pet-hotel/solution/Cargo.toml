@@ -1,0 +1,21 @@
+[package]
+name = "l8-pet-hotel"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
+
+[lints.clippy]
+missing_errors_doc = "warn"
+missing_panics_doc = "warn"
+manual_range_contains = "allow"
+pedantic = { level = "warn", priority = -1 }
+must_use_candidate = "allow"
+unwrap_used = "warn"
+dbg_macro = "warn"
+print_stdout = "warn"
+
