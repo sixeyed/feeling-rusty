@@ -151,7 +151,7 @@ Keep the promise by rewriting the two statics with `std::sync::OnceLock`, which 
 
 Some ways round the lint skip the lesson. Raising `rust-version` to 1.80 breaks the promise instead of keeping it (the Cargo Book calls that "Possibly-breaking: changing the minimum version of Rust required"). Allowing the lint, with `#[allow(clippy::incompatible_msrv)]` or in `[lints.clippy]`, or giving clippy a different MSRV, with `#[clippy::msrv]` or an `msrv` in a `clippy.toml`, only stops clippy telling you. None of them passes.
 
-The lint doesn't check test code: clippy has a setting, `check-incompatible-msrv-in-tests`, which is off unless you turn it on. That's as well, since the tests use `#[expect]`, which needs Rust 1.81. The promise is about the library the shops build.
+The lint doesn't check test code: clippy has a setting, `check-incompatible-msrv-in-tests`, which is off unless you turn it on. The tests couldn't build on 1.75 anyway, since they use `#[expect]`, which needs Rust 1.81, and that's a language feature, which the lint wouldn't report even there: it only knows when each standard library item became stable. The promise is about the library the shops build.
 
 Then finish as a release would: formatted, clippy-clean, and every example passing. Clippy now holds everything the earlier stages added to the crate's `[lints]` table, so you may meet:
 
@@ -162,7 +162,7 @@ Then finish as a release would: formatted, clippy-clean, and every example passi
 
 What this stage needs:
 
-- the tests: `rust-version` is still 1.75; no file under `src/` uses `LazyLock` or names `incompatible_msrv` or `msrv`, comments aside, and neither `Cargo.toml` nor a `clippy.toml` mentions them; each carrier's `bands` is the same slice every time; and the prices haven't changed;
+- the tests: `rust-version` is still 1.75; no file under `src/` uses `LazyLock` or names `incompatible_msrv` or `msrv`, comments aside; `Cargo.toml` doesn't contain `incompatible_msrv` or `incompatible-msrv` anywhere, and since that's read as text, a `#` comment naming the lint counts too; no `clippy.toml` or `.clippy.toml` sets an `msrv` key; each carrier's `bands` is the same slice every time; and the prices haven't changed;
 - `src/rates.rs` has no `LazyLock` left, comments aside. This is a check of its own, not a test, and the runner shows it as its own row, "Read the rate cards without LazyLock, which needs Rust 1.80". It reads only that file; the tests' rule covers the rest of `src/`;
 - `cargo test --doc`;
 - `cargo fmt --check`;
