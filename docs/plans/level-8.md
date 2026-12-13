@@ -1,6 +1,6 @@
 # Plan: Level 8, "Crates for other people"
 
-Status: proposed 2026-12-13, not yet approved.
+Status: approved 2026-12-13, with every proposal under "Open questions" accepted as written.
 
 ## Goal
 
