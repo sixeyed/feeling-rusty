@@ -1,33 +1,32 @@
-Forkful packs meal kits: a box of ingredients and a recipe card, for two, four or six people. The warehouse team wrote a small library that reads a card, scales it to the size of the box and writes it back out, and it works. Now the website team and a partner's app want to call it too, and they've asked the obvious question: where are the docs? There aren't any, apart from three old examples that no longer compile. Over four stages you'll document the library the way the standard library is documented: a summary on every item, examples that run as tests, the sections and links readers expect, and a front page.
+Greenrow is a garden centre that sells bed kits: the seed, compost and plants for a border, a herb bed or a strip of meadow. Each design comes with a planting plan written for a bed of a few square metres, and the shop's own small library reads a plan, scales it to the size of the customer's bed and writes it back out. It works. Now the online shop and a landscaper's app want to call it too, and they've asked the obvious question: where are the docs? There aren't any, apart from three old examples that no longer compile. Over four stages you'll document the library the way the standard library is documented: a summary on every item, examples that run as tests, the sections and links readers expect, and a front page.
 
 <!-- stage: core -->
 The library is all in `src/lib.rs`, and the tests in `tests/` already show it working. This is what a caller can use:
 
 ```rust
-pub enum Unit { Grams, Millilitres, Whole }
-pub struct Ingredient { pub name: String, pub amount: u32, pub unit: Unit }
-pub struct Recipe { /* private fields */ }
-pub enum ParseError { NoServes, BadLine(usize) }
+pub enum Unit { Grams, Litres, Whole }
+pub struct Material { pub name: String, pub amount: u32, pub unit: Unit }
+pub struct Plan { /* private fields */ }
+pub enum ParseError { NoArea, BadLine(usize) }
 
-impl Recipe {
-    pub fn new(serves: u32, ingredients: Vec<Ingredient>) -> Recipe
-    pub fn parse(card: &str) -> Result<Recipe, ParseError>
-    pub fn serves(&self) -> u32
-    pub fn ingredients(&self) -> &[Ingredient]
-    pub fn scale(&self, serves: u32) -> Recipe
+impl Plan {
+    pub fn new(area: u32, materials: Vec<Material>) -> Plan
+    pub fn parse(text: &str) -> Result<Plan, ParseError>
+    pub fn materials(&self) -> &[Material]
+    pub fn scale(&self, area: u32) -> Plan
     pub fn save(&self, path: impl AsRef<Path>) -> io::Result<()>
 }
 ```
 
-And this is what the warehouse team says it does, which is what your docs need to tell a caller:
+And this is what the shop says it does, which is what your docs need to tell a caller:
 
-- A card is text. The first line is `Serves` and a number of people, and each line after it is an amount, then `g` or `ml` if it's weighed or measured, then a name: `200 g plain flour`, `300 ml milk`, `2 eggs`. Blank lines are skipped.
-- `parse` reads a card. It returns `ParseError::NoServes` if the card doesn't start with a `Serves` line for at least one person, and `ParseError::BadLine(n)` for the first line, counting from 1, that has no amount or no name.
-- `save` writes a recipe to a file in the same format, so `parse` reads it back as the same recipe. It returns the `io::Error` if the file can't be written.
-- `new` panics if `serves` is zero, and so does `scale`.
-- `scale` returns a copy for a different number of people and leaves the original alone. Grams and millilitres round to the nearest whole number, whole items round up (nobody packs half an egg), and nothing that was on the card goes down to 0.
+- A plan is text. The first line is `Area` and the bed's size in square metres, and each line after it is an amount, then `g` or `l` if it's weighed or measured, then a name: `200 g grass seed`, `40 l compost`, `3 shrubs`. Blank lines are skipped.
+- `parse` reads a plan. It returns `ParseError::NoArea` if the text doesn't start with an `Area` line of at least one square metre, and `ParseError::BadLine(n)` for the first line, counting from 1, that has no amount or no name.
+- `save` writes a plan to a file in the same format, so `parse` reads it back as the same plan. It returns the `io::Error` if the file can't be written.
+- `new` panics if `area` is zero, and so does `scale`.
+- `scale` returns a copy for a bed of a different size and leaves the original alone. Every amount changes in proportion to the area. Grams and litres round to the nearest whole number, whole items round up (nobody plants half a shrub), and nothing that was on the plan goes down to 0.
 
-As in Weather station, back in Level 1, the lint `missing_docs` reports every public item without a doc comment, and the crate itself if it has no `//!` docs. `src/lib.rs` starts with `#![warn(missing_docs)]`, but somebody quietened it with `#[allow(missing_docs)]` on the `impl Recipe` block. Take that out. This stage's `clippy` check runs `cargo clippy --all-targets -- -D warnings`, which turns every warning into an error, so you'll see a list like this, one for each undocumented item:
+As in Weather station, back in Level 1, the lint `missing_docs` reports every public item without a doc comment, and the crate itself if it has no `//!` docs. `src/lib.rs` starts with `#![warn(missing_docs)]`, but somebody quietened it with `#[allow(missing_docs)]` on the `impl Plan` block. Take that out. This stage's `clippy` check runs `cargo clippy --all-targets -- -D warnings`, which turns every warning into an error, so you'll see a list like this, one for each undocumented item:
 
 ```text
 error: missing documentation for the crate
@@ -41,7 +40,7 @@ error: missing documentation for an associated function
 
 A *method* takes `self`; an *associated function*, like `parse`, doesn't. Write the docs the way the standard library writes them. Open the page for `Vec::with_capacity` or `str::split_once` and you'll see the same shape every time:
 
-1. **A one-line summary**: a sentence saying what the item is or does, ending with a full stop. It's the line rustdoc shows in lists and search results, so it has to make sense on its own. "Returns a copy of the recipe for a different number of people." is a summary; "Scale." isn't, and neither is the signature again in words.
+1. **A one-line summary**: a sentence saying what the item is or does, ending with a full stop. It's the line rustdoc shows in lists and search results, so it has to make sense on its own. "Returns a copy of the plan for a bed of a different size." is a summary; "Scale." isn't, and neither is the signature again in words.
 2. **Detail**, after a blank `///` line: what a caller can't tell from the signature. Units, rounding, what happens at the edges.
 3. **`# Examples`**: a heading, then a fenced code block a reader can copy and run, which checks its answer with `assert_eq!` so it shows what comes back.
 
@@ -64,26 +63,26 @@ Here's a finished item, on a library that isn't this one:
 pub fn platform(&self, train: &str) -> Option<u32>
 ```
 
-Not every item needs all three. A field or a variant needs only its summary: "Weighed in grams, written `g` on a card." The crate's `//!` lines go at the very top of `src/lib.rs`, above `#![warn(missing_docs)]`, and say what the crate is for in a line, then a little more.
+Not every item needs all three. A field or a variant needs only its summary: "Weighed in grams, written `g` on a plan." The crate's `//!` lines go at the very top of `src/lib.rs`, above `#![warn(missing_docs)]`, and say what the crate is for in a line, then a little more.
 
 What this stage needs:
 
 - `#![warn(missing_docs)]` stays on, and nothing turns it off: no `allow` or `expect` of `missing_docs`, and no `#[doc(hidden)]`, which hides an item from the docs and from the lint. You may make it `deny` instead of `warn`.
 - Every doc comment, `///` or `//!`, starts with a summary sentence of at least three words that ends with a full stop.
-- `Recipe::scale` has an `# Examples` section with an example that checks its answer with `assert_eq!` or `assert!`.
+- `Plan::scale` has an `# Examples` section with an example that checks its answer with `assert_eq!` or `assert!`.
 
 Some of the tests read `src/` as text, to look for what no compiler check can see, such as how a doc comment starts. They can't tell a good sentence from a bad one, so the quality of your prose is up to you.
 
-Three items, `Recipe`, `Recipe::new` and `Recipe::save`, already have doc comments: the old examples, with nothing above them. Give each one a summary and leave the examples as they are for now; they're stretch 1. Examples are compiled only by `cargo test --doc` (or plain `cargo test`), not by clippy, so they don't stop this stage passing. Your own example on `scale` isn't run until stretch 1 either, but write it to work: stretch 1 will run it.
+Three items, `Plan`, `Plan::new` and `Plan::save`, already have doc comments: the old examples, with nothing above them. Give each one a summary and leave the examples as they are for now; they're stretch 1. Examples are compiled only by `cargo test --doc` (or plain `cargo test`), not by clippy, so they don't stop this stage passing. Your own example on `scale` isn't run until stretch 1 either, but write it to work: stretch 1 will run it.
 
 `cargo doc --open` shows your docs as a web page, laid out like the standard library's.
 
 <!-- stage: stretch1 -->
-This stage runs your examples. `cargo test --doc` compiles each fenced code block in your doc comments as a small program that uses the crate from outside, runs it, and reports each one by item and line, such as `Recipe::scale (line 153)`. The `doctest` check needs every one to pass. Run it now and three fail, the old examples:
+This stage runs your examples. `cargo test --doc` compiles each fenced code block in your doc comments as a small program that uses the crate from outside, runs it, and reports each one by item and line, such as `Plan::scale (line 144)`. The `doctest` check needs every one to pass. Run it now and three fail, the old examples:
 
-- **`Recipe`**: **E0451** "fields `serves` and `ingredients` of struct `Recipe` are private". It was written when the fields were public. Now they're private, so that `new` can refuse a recipe for nobody.
-- **`Recipe::new`**: it compiles but panics with "a recipe must serve at least one person". `new` used to accept zero; now it doesn't, on purpose.
-- **`Recipe::save`**: **E0277** "the `?` operator can only be used in a function that returns `Result` or `Option` (or another type that implements `FromResidual`)". rustdoc wraps an example's code in `fn main() { ... }`, which returns nothing, so `?` has nowhere to send an error.
+- **`Plan`**: **E0451** "fields `area` and `materials` of struct `Plan` are private". It was written when the fields were public. Now they're private, so that `new` can refuse a plan for a bed with no area.
+- **`Plan::new`**: it compiles but panics with "a plan must cover at least one square metre". `new` used to accept zero; now it doesn't, on purpose.
+- **`Plan::save`**: **E0277** "the `?` operator can only be used in a function that returns `Result` or `Option` (or another type that implements `FromResidual`)". rustdoc wraps an example's code in `fn main() { ... }`, which returns nothing, so `?` has nowhere to send an error.
 
 Each of the three still has something worth showing, so fix them rather than delete them. rustdoc gives you four tools, and each fits somewhere:
 
@@ -116,7 +115,7 @@ What this stage needs:
 
 - Every example passes under `cargo test --doc`, your own on `scale` included.
 - One example is marked `should_panic`, and one `compile_fail`.
-- `Recipe::save`'s example is marked `no_run`, and passes its errors on with `?`. Run, it would fail: the folder it saves into, `cards/`, doesn't exist on your machine.
+- `Plan::save`'s example is marked `no_run`, and passes its errors on with `?`. Run, it would fail: the folder it saves into, `plans/`, doesn't exist on your machine.
 - No example is marked `ignore`, and none calls `unwrap` or `expect`. The Rust API Guidelines ask for `?` in examples, because a reader copies what they see, and unwrapping an error should be their choice.
 
 As in core, some tests read `src/` as text to find the attributes, since a doc test that passes can't say which attribute it had. While you work, an example under each item's prose reads best under an `# Examples` heading.
@@ -135,7 +134,7 @@ error: docs for function returning `Result` missing `# Errors` section
 error: docs for function which may panic missing `# Panics` section
 ```
 
-`missing_panics_doc` finds a panic by looking for `panic!`, `assert!`, `unwrap` and `expect` in the function's own body; it doesn't look inside the functions it calls. A section is a heading and then sentences that say *when*: "Returns `ParseError::NoServes` if the card doesn't start with a `Serves` line." A `should_panic` example can sit under `# Panics` and show it happening.
+`missing_panics_doc` finds a panic by looking for `panic!`, `assert!`, `unwrap` and `expect` in the function's own body; it doesn't look inside the functions it calls. A section is a heading and then sentences that say *when*: "Returns `ParseError::NoArea` if the text doesn't start with an `Area` line." A `should_panic` example can sit under `# Panics` and show it happening.
 
 The second half of the stage is links. In a doc comment, a name in square brackets is an *intra-doc link*: rustdoc finds the item and links to its page.
 
@@ -148,8 +147,8 @@ Backticks inside the brackets show the name as code. `[`Board::platform`]`, `[Bo
 What this stage needs:
 
 - Both lints are on, and nothing allows them. `#![warn(clippy::pedantic)]` also counts, though it switches on many more lints than these two.
-- `Recipe::parse` and `Recipe::save` have `# Errors` sections; `Recipe::new` and `Recipe::scale` have `# Panics` sections.
-- `Unit`'s docs link to `Recipe::scale`, which does the rounding the unit decides; `Recipe::parse`'s docs link to `ParseError` or its variants; and `Recipe::save`'s docs link to `Recipe::parse`, which reads the card back.
+- `Plan::parse` and `Plan::save` have `# Errors` sections; `Plan::new` and `Plan::scale` have `# Panics` sections.
+- `Unit`'s docs link to `Plan::scale`, which does the rounding the unit decides; `Plan::parse`'s docs link to `ParseError` or its variants; and `Plan::save`'s docs link to `Plan::parse`, which reads the plan back.
 
 The `clippy` check holds the sections. For the links, some tests read `src/` as text, and accept any of the spellings above. They check that a link is written, not that it leads anywhere. rustdoc's check for that runs when it builds the docs, so try `cargo doc` after you've added them. A link that leads nowhere is a warning, "unresolved link to `new`", with the label "no item named `new` in scope" under the link, and the note "`#[warn(rustdoc::broken_intra_doc_links)]` on by default".
 
@@ -164,7 +163,7 @@ The crate has a `README.md`, written for the code-hosting site, with a descripti
 
 From then on, each fenced block in the README is a doc test too, and two things are wrong:
 
-- The install block has no language after its fence. rustdoc treats a block with no language as Rust, so it tries to compile `cargo add l8-recipe-scaler` and stops with "expected one of `!` or `::`, found `add`". Give the block a language that isn't Rust; `sh` is usual for a command.
+- The install block has no language after its fence. rustdoc treats a block with no language as Rust, so it tries to compile `cargo add l8-planting-plan` and stops with "expected one of `!` or `::`, found `add`". Give the block a language that isn't Rust; `sh` is usual for a command.
 - The quick start prints its answer. As a test, an example that only prints can't fail, so make it check its answer with `assert_eq!` instead.
 
 The quick start writes out its own `fn main` rather than using hidden `#` lines, and should keep it: the code-hosting site doesn't know about rustdoc, and would show the `#` lines.

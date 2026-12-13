@@ -1,28 +1,28 @@
-# Recipe scaler
+# Planting plan
 
-Scale recipe cards to the number of people you're cooking for.
+Fit a planting plan to the bed you're planting.
 
-Read a card with `Recipe::parse`, scale it with `Recipe::scale`, and write it
-back with `Recipe::save`. Weights and volumes round to the nearest gram or
-millilitre; whole items, such as eggs, round up.
+Read a plan with `Plan::parse`, scale it to a bed of any size with
+`Plan::scale`, and write it back with `Plan::save`. Seed and compost round to
+the nearest gram or litre; whole items, such as plants, round up.
 
 ## Install
 
 ```
-cargo add l8-recipe-scaler
+cargo add l8-planting-plan
 ```
 
 ## Quick start
 
 ```rust
-use l8_recipe_scaler::Recipe;
+use l8_planting_plan::Plan;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let card = "Serves 2\n150 g rice\n400 ml stock\n2 shallots";
-    let risotto = Recipe::parse(card)?;
+    let text = "Area 2\n150 g wildflower seed\n40 l compost\n2 hazel stakes";
+    let meadow = Plan::parse(text)?;
 
-    let for_five = risotto.scale(5);
-    println!("{for_five}");
+    let bigger = meadow.scale(5);
+    println!("{bigger}");
     Ok(())
 }
 ```

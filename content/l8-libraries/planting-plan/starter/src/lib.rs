@@ -9,137 +9,129 @@ use std::path::Path;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Unit {
     Grams,
-    Millilitres,
+    Litres,
     Whole,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Ingredient {
+pub struct Material {
     pub name: String,
     pub amount: u32,
     pub unit: Unit,
 }
 
 /// ```
-/// use l8_recipe_scaler::Recipe;
+/// use l8_planting_plan::Plan;
 ///
-/// let recipe = Recipe { serves: 4, ingredients: Vec::new() };
+/// let plan = Plan { area: 4, materials: Vec::new() };
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Recipe {
-    serves: u32,
-    ingredients: Vec<Ingredient>,
+pub struct Plan {
+    area: u32,
+    materials: Vec<Material>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ParseError {
-    NoServes,
+    NoArea,
     BadLine(usize),
 }
 
 impl fmt::Display for ParseError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            ParseError::NoServes => write!(f, "the card must start with a Serves line"),
-            ParseError::BadLine(line) => write!(f, "line {line} isn't an ingredient"),
+            ParseError::NoArea => write!(f, "the plan must start with an Area line"),
+            ParseError::BadLine(line) => write!(f, "line {line} isn't a material"),
         }
     }
 }
 
 impl Error for ParseError {}
 
-// Docs to follow after the launch.
+// Docs to follow after the spring catalogue.
 #[allow(missing_docs)]
-impl Recipe {
+impl Plan {
     /// ```
-    /// use l8_recipe_scaler::Recipe;
+    /// use l8_planting_plan::Plan;
     ///
-    /// let nobody = Recipe::new(0, Vec::new());
+    /// let nowhere = Plan::new(0, Vec::new());
     /// ```
     #[must_use]
-    pub fn new(serves: u32, ingredients: Vec<Ingredient>) -> Recipe {
-        assert!(serves > 0, "a recipe must serve at least one person");
-        Recipe {
-            serves,
-            ingredients,
-        }
+    pub fn new(area: u32, materials: Vec<Material>) -> Plan {
+        assert!(area > 0, "a plan must cover at least one square metre");
+        Plan { area, materials }
     }
 
-    pub fn parse(card: &str) -> Result<Recipe, ParseError> {
-        let mut lines = card
+    pub fn parse(text: &str) -> Result<Plan, ParseError> {
+        let mut lines = text
             .lines()
             .enumerate()
             .filter(|(_, line)| !line.trim().is_empty());
-        let serves = lines
+        let area = lines
             .next()
-            .and_then(|(_, line)| line.trim().strip_prefix("Serves "))
-            .and_then(|count| count.trim().parse::<u32>().ok())
-            .filter(|&count| count > 0)
-            .ok_or(ParseError::NoServes)?;
-        let ingredients = lines
+            .and_then(|(_, line)| line.trim().strip_prefix("Area "))
+            .and_then(|size| size.trim().parse::<u32>().ok())
+            .filter(|&size| size > 0)
+            .ok_or(ParseError::NoArea)?;
+        let materials = lines
             .map(|(index, line)| parse_line(line).ok_or(ParseError::BadLine(index + 1)))
             .collect::<Result<Vec<_>, _>>()?;
-        Ok(Recipe::new(serves, ingredients))
+        Ok(Plan::new(area, materials))
     }
 
     #[must_use]
-    pub fn serves(&self) -> u32 {
-        self.serves
+    pub fn materials(&self) -> &[Material] {
+        &self.materials
     }
 
     #[must_use]
-    pub fn ingredients(&self) -> &[Ingredient] {
-        &self.ingredients
-    }
-
-    #[must_use]
-    pub fn scale(&self, serves: u32) -> Recipe {
-        assert!(serves > 0, "can't scale a recipe for nobody");
-        let ingredients = self
-            .ingredients
+    pub fn scale(&self, area: u32) -> Plan {
+        assert!(area > 0, "can't scale a plan to no area");
+        let materials = self
+            .materials
             .iter()
-            .map(|ingredient| Ingredient {
-                amount: scale_amount(ingredient, self.serves, serves),
-                ..ingredient.clone()
+            .map(|material| Material {
+                amount: scale_amount(material, self.area, area),
+                ..material.clone()
             })
             .collect();
-        Recipe::new(serves, ingredients)
+        Plan::new(area, materials)
     }
 
     /// ```
-    /// use l8_recipe_scaler::Recipe;
+    /// use l8_planting_plan::Plan;
     ///
-    /// let omelette = Recipe::parse("Serves 1\n3 eggs\n10 g butter").unwrap();
-    /// omelette.save("cards/omelette.txt")?;
+    /// let herbs = Plan::parse("Area 2\n6 lavender\n20 l compost").unwrap();
+    /// herbs.save("plans/herb-bed.txt")?;
     /// ```
     pub fn save(&self, path: impl AsRef<Path>) -> io::Result<()> {
         fs::write(path, self.to_string())
     }
 }
 
-impl fmt::Display for Recipe {
+impl fmt::Display for Plan {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        writeln!(f, "Serves {}", self.serves)?;
-        for ingredient in &self.ingredients {
-            match ingredient.unit {
-                Unit::Grams => writeln!(f, "{} g {}", ingredient.amount, ingredient.name)?,
-                Unit::Millilitres => writeln!(f, "{} ml {}", ingredient.amount, ingredient.name)?,
-                Unit::Whole => writeln!(f, "{} {}", ingredient.amount, ingredient.name)?,
+        writeln!(f, "Area {}", self.area)?;
+        for material in &self.materials {
+            match material.unit {
+                Unit::Grams => writeln!(f, "{} g {}", material.amount, material.name)?,
+                Unit::Litres => writeln!(f, "{} l {}", material.amount, material.name)?,
+                Unit::Whole => writeln!(f, "{} {}", material.amount, material.name)?,
             }
         }
         Ok(())
     }
 }
 
-// The card's ingredient lines: an amount, then g or ml if it's weighed or
+// A plan's material lines: an amount, then g or l if it's weighed or
 // measured, then the name.
-fn parse_line(line: &str) -> Option<Ingredient> {
+fn parse_line(line: &str) -> Option<Material> {
     let mut words = line.split_whitespace();
     let amount = words.next()?.parse().ok()?;
     let mut rest: Vec<&str> = words.collect();
     let unit = match rest.first() {
         Some(&"g") => Unit::Grams,
-        Some(&"ml") => Unit::Millilitres,
+        Some(&"l") => Unit::Litres,
         _ => Unit::Whole,
     };
     if unit != Unit::Whole {
@@ -148,23 +140,23 @@ fn parse_line(line: &str) -> Option<Ingredient> {
     if rest.is_empty() {
         return None;
     }
-    Some(Ingredient {
+    Some(Material {
         name: rest.join(" "),
         amount,
         unit,
     })
 }
 
-// Scales in u64 so a large amount for a large party can't overflow on the
-// way, and never takes anything that was on the card down to nothing.
-fn scale_amount(ingredient: &Ingredient, from: u32, to: u32) -> u32 {
-    if ingredient.amount == 0 {
+// Scales in u64 so a large amount for a large bed can't overflow on the
+// way, and never takes anything that was on the plan down to nothing.
+fn scale_amount(material: &Material, from: u32, to: u32) -> u32 {
+    if material.amount == 0 {
         return 0;
     }
-    let total = u64::from(ingredient.amount) * u64::from(to);
+    let total = u64::from(material.amount) * u64::from(to);
     let from = u64::from(from);
-    let scaled = match ingredient.unit {
-        Unit::Grams | Unit::Millilitres => (total + from / 2) / from,
+    let scaled = match material.unit {
+        Unit::Grams | Unit::Litres => (total + from / 2) / from,
         Unit::Whole => total.div_ceil(from),
     };
     u32::try_from(scaled.max(1)).unwrap_or(u32::MAX)

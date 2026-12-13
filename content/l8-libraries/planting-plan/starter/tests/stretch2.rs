@@ -22,8 +22,8 @@ fn the_errors_and_panics_lints_are_on() {
 fn unit_links_to_scale() {
     let docs = docs_of(&library_source(), "enum Unit");
     assert!(
-        links(&docs).iter().any(|target| target == "Recipe::scale"),
-        "Unit's docs should link to Recipe::scale, written as [`Recipe::scale`]"
+        links(&docs).iter().any(|target| target == "Plan::scale"),
+        "Unit's docs should link to Plan::scale, written as [`Plan::scale`]"
     );
 }
 
@@ -34,7 +34,7 @@ fn parse_links_to_its_error_type() {
         links(&docs)
             .iter()
             .any(|target| target.starts_with("ParseError")),
-        "Recipe::parse's # Errors section should link to ParseError or its variants"
+        "Plan::parse's # Errors section should link to ParseError or its variants"
     );
 }
 
@@ -42,7 +42,7 @@ fn parse_links_to_its_error_type() {
 fn save_links_to_parse() {
     let docs = docs_of(&library_source(), "fn save");
     assert!(
-        links(&docs).iter().any(|target| target == "Recipe::parse"),
-        "Recipe::save's docs should link to Recipe::parse, which reads the card back"
+        links(&docs).iter().any(|target| target == "Plan::parse"),
+        "Plan::save's docs should link to Plan::parse, which reads the plan back"
     );
 }

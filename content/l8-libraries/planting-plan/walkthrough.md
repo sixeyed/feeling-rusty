@@ -2,46 +2,46 @@
 Taking out `#[allow(missing_docs)]` turns one quiet block into a to-do list, and the list is the point of the lint: nobody has to remember which items were missed. The work is then the same shape each time. Here's `scale`, the item a caller most needs to understand:
 
 ```rust
-/// Returns a copy of the recipe for a different number of people.
+/// Returns a copy of the plan for a bed of a different size.
 ///
-/// Every amount changes in proportion. Grams and millilitres round to
-/// the nearest whole number, whole items round up, and anything that
-/// was on the card stays on it with an amount of at least 1. The
-/// recipe it's called on doesn't change.
+/// Every amount changes in proportion to the area. Grams and litres
+/// round to the nearest whole number, whole items round up, and
+/// anything that was on the plan stays on it with an amount of at
+/// least 1. The plan it's called on doesn't change.
 ///
 /// # Examples
 ///
 /// ```
-/// use l8_recipe_scaler::Recipe;
+/// use l8_planting_plan::Plan;
 ///
-/// let pancakes = Recipe::parse("Serves 4\n200 g plain flour\n3 eggs")?;
-/// let for_six = pancakes.scale(6);
+/// let lawn = Plan::parse("Area 4\n200 g grass seed\n3 shrubs")?;
+/// let bigger = lawn.scale(6);
 ///
-/// assert_eq!(for_six.ingredients()[0].amount, 300);
-/// assert_eq!(for_six.ingredients()[1].amount, 5);
-/// # Ok::<(), l8_recipe_scaler::ParseError>(())
+/// assert_eq!(bigger.materials()[0].amount, 300);
+/// assert_eq!(bigger.materials()[1].amount, 5);
+/// # Ok::<(), l8_planting_plan::ParseError>(())
 /// ```
 #[must_use]
-pub fn scale(&self, serves: u32) -> Recipe
+pub fn scale(&self, area: u32) -> Plan
 ```
 
-The summary says what comes back, in the words a caller would search for, and stands alone in a list of methods. The detail answers the questions the signature raises: which way does it round, and is `self` changed? The example asserts on the egg, 3 for four becoming 5 for six, because 4.5 eggs rounding *up* is the thing a reader wouldn't guess. An example that only prints shows how to call the function but not what it returns. (The hidden last line is stretch 1's; without it, a version built with `Recipe::new` works as well.)
+The summary says what comes back, in the words a caller would search for, and stands alone in a list of methods. The detail answers the questions the signature raises: which way does it round, and is `self` changed? The example asserts on the shrubs, 3 for four square metres becoming 5 for six, because 4.5 shrubs rounding *up* is the thing a reader wouldn't guess. An example that only prints shows how to call the function but not what it returns. (The hidden last line is stretch 1's; without it, a version built with `Plan::new` works as well.)
 
-Short items get short docs. A variant or a field needs one sentence, and the standard library's are often no longer than "The name of the ingredient, such as `"plain flour"`." The crate's `//!` lines are the front page: say in the first line who the crate is for, as the rustdoc book suggests, so a reader can tell from one line whether it's the crate they need.
+Short items get short docs. A variant or a field needs one sentence, and the standard library's are often no longer than "What the material is, such as `"wildflower seed"`." The crate's `//!` lines are the front page: say in the first line who the crate is for, as the rustdoc book suggests, so a reader can tell from one line whether it's the crate they need.
 
 The tests check the shape: a summary sentence first, an example that asserts. They can't check that the sentence is true, which is why it's worth reading the page `cargo doc --open` builds the way a stranger would.
 
 <!-- stage: stretch1 -->
-Three examples, three diagnoses. The `Recipe` example's code is right about what it shows, a struct literal, and wrong about the result: since the fields went private it can't compile, and that is worth telling a caller, because it's why `new` can be trusted. So it becomes a `compile_fail` example with a sentence saying so:
+Three examples, three diagnoses. The `Plan` example's code is right about what it shows, a struct literal, and wrong about the result: since the fields went private it can't compile, and that is worth telling a caller, because it's why `new` can be trusted. So it becomes a `compile_fail` example with a sentence saying so:
 
 ```rust
-/// The fields are private, so a recipe that serves nobody can't be written
-/// as a struct literal; [`Recipe::new`] is the only way in, and it checks.
+/// The fields are private, so a plan can't be written as a struct literal:
+/// [`Plan::new`] is the only way in, and it checks the area.
 ///
 /// ```compile_fail
-/// use l8_recipe_scaler::Recipe;
+/// use l8_planting_plan::Plan;
 ///
-/// let recipe = Recipe { serves: 0, ingredients: Vec::new() };
+/// let plan = Plan { area: 4, materials: Vec::new() };
 /// ```
 ```
 
@@ -49,10 +49,10 @@ The `new` example shows the new rule happening, so it keeps its code and gains `
 
 ```rust
 /// ```no_run
-/// use l8_recipe_scaler::Recipe;
+/// use l8_planting_plan::Plan;
 ///
-/// let omelette = Recipe::parse("Serves 1\n3 eggs\n10 g butter")?;
-/// omelette.save("cards/omelette.txt")?;
+/// let herbs = Plan::parse("Area 2\n6 lavender\n20 l compost")?;
+/// herbs.save("plans/herb-bed.txt")?;
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 ```
@@ -67,36 +67,36 @@ A `compile_fail` example has a weakness: it passes if the code fails to compile 
 With the two lints on, clippy names four functions. Each section answers one question, *when*, in terms the caller controls:
 
 ```rust
-/// Reads a recipe card written as text.
+/// Reads a planting plan written as text.
 ///
-/// The first line is `Serves` and a number. Each line after it is an
-/// amount, an optional unit (`g` or `ml`) and a name, such as
-/// `200 g plain flour` or `2 eggs`. Blank lines are skipped. A card
-/// written by [`Recipe::save`] reads back as the same recipe.
+/// The first line is `Area` and a number of square metres. Each line
+/// after it is an amount, an optional unit (`g` or `l`) and a name,
+/// such as `200 g grass seed` or `3 shrubs`. Blank lines are skipped. A
+/// plan written by [`Plan::save`] reads back as the same plan.
 ///
 /// # Errors
 ///
-/// Returns [`ParseError::NoServes`] if the card doesn't start with a
-/// `Serves` line for at least one person, and [`ParseError::BadLine`]
+/// Returns [`ParseError::NoArea`] if the text doesn't start with an
+/// `Area` line of at least one square metre, and [`ParseError::BadLine`]
 /// for the first line after it that has no amount or no name.
-pub fn parse(card: &str) -> Result<Recipe, ParseError>
+pub fn parse(text: &str) -> Result<Plan, ParseError>
 ```
 
 ```rust
-/// Creates a recipe for `serves` people from its ingredients.
+/// Creates a plan for a bed of `area` square metres from its materials.
 ///
 /// # Panics
 ///
-/// Panics if `serves` is zero: a recipe always feeds somebody.
+/// Panics if `area` is zero: a plan always covers some ground.
 ///
 /// ```should_panic
-/// use l8_recipe_scaler::Recipe;
+/// use l8_planting_plan::Plan;
 ///
-/// let nobody = Recipe::new(0, Vec::new());
+/// let nowhere = Plan::new(0, Vec::new());
 /// ```
 ```
 
-The links turn the docs into a web: `Unit` says how [`Recipe::scale`] rounds it, `save` says that [`Recipe::parse`] reads its card back, and `parse` links each variant it can return. Linking the variants, not only `ParseError`, takes the reader straight to the case they're handling.
+The links turn the docs into a web: `Unit` says how [`Plan::scale`] rounds it, `save` says that [`Plan::parse`] reads its file back, and `parse` links each variant it can return. Linking the variants, not only `ParseError`, takes the reader straight to the case they're handling.
 
 The lints only look for the heading. An `# Errors` section that says "Returns an error if something goes wrong" satisfies clippy and tells nobody anything; the convention is to name the conditions, and where there's an error type, the variants. `missing_panics_doc` also has blind spots: it sees `assert!`, `panic!`, `unwrap` and `expect` in the body, but not a panic in a function called from it, nor an index out of bounds. `scale` would panic through `new` even without its own `assert!`, and the docs should say so either way.
 
@@ -111,24 +111,24 @@ One line makes the README the front page:
 #![warn(clippy::missing_errors_doc, clippy::missing_panics_doc)]
 ```
 
-The path is relative to `src/lib.rs`, so `../` climbs to the crate's folder. Now there's one copy of the crate's description, and the README's example is a test: a change to `Recipe::scale` that breaks the quick start breaks `cargo test`, instead of being found by the first person who copies it.
+The path is relative to `src/lib.rs`, so `../` climbs to the crate's folder. Now there's one copy of the crate's description, and the README's example is a test: a change to `Plan::scale` that breaks the quick start breaks `cargo test`, instead of being found by the first person who copies it.
 
 That's also why two things in the README had to change. A fence with no language means Rust to rustdoc, though to a code-hosting site it only means "code", so the install block now says what it is:
 
 ````markdown
 ```sh
-cargo add l8-recipe-scaler
+cargo add l8-planting-plan
 ```
 ````
 
 And the quick start asserts instead of printing:
 
 ```rust
-let for_five = risotto.scale(5);
-assert_eq!(for_five.to_string(), "Serves 5\n375 g rice\n1000 ml stock\n5 shallots\n");
+let bigger = meadow.scale(5);
+assert_eq!(bigger.to_string(), "Area 5\n375 g wildflower seed\n100 l compost\n5 hazel stakes\n");
 ```
 
-Two servings to five is two and a half times: 150 g of rice becomes 375, and two shallots become five. The assertion is also documentation, since it shows the reader the exact card they'll get.
+Two square metres to five is two and a half times: 150 g of seed becomes 375, 40 l of compost becomes 100, and two stakes become five. The assertion is also documentation, since it shows the reader the exact plan they'll get.
 
 The README keeps its written-out `fn main`. Hidden `#` lines are a rustdoc feature; a code-hosting site shows them as they are, so in a file read in both places the plain form is the safe one.
 

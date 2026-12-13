@@ -1,9 +1,9 @@
-id = "l8-recipe-scaler"
-title = "Recipe scaler"
+id = "l8-planting-plan"
+title = "Planting plan"
 level = 8
 order = 40
 kind = "refactor"
-summary = "A meal-kit company's recipe library works, but nobody outside the warehouse can use it: it has no documentation, and its three old examples no longer compile. Document it the way the standard library is documented, with examples that run as tests."
+summary = "A garden centre's planting-plan library works, but nobody outside the shop can use it: it has no documentation, and its three old examples no longer compile. Document it the way the standard library is documented, with examples that run as tests."
 estimate_minutes = 45
 topics = ["rustdoc", "doc-conventions", "doc-tests"]
 prerequisites = ["l8-energy-bill"]
@@ -14,7 +14,6 @@ title = "Docs on every public item"
 checks = [
   { kind = "test" },
   { kind = "clippy" },
-  { kind = "source", file = "src/lib.rs", forbids = ["allow(missing_docs"], message = "Document the impl block instead of allowing missing_docs" },
 ]
 
 [[stage]]

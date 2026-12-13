@@ -31,11 +31,11 @@ fn the_example_that_saves_a_file_is_marked_no_run() {
     let save = examples(&docs);
     assert!(
         save.iter().any(|example| example.has("no_run")),
-        "Recipe::save's example should be marked no_run, so it is compiled but never writes a file"
+        "Plan::save's example should be marked no_run, so it is compiled but never writes a file"
     );
     assert!(
         save.iter().any(|example| example.code.contains(")?;")),
-        "Recipe::save's example should pass its errors on with ?, as the old one did"
+        "Plan::save's example should pass its errors on with ?, as the old one did"
     );
 }
 

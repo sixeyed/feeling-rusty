@@ -43,12 +43,12 @@ fn scale_has_an_example_that_checks_its_answer() {
     let docs = docs_of(&library_source(), "fn scale");
     assert!(
         docs.lines().any(|line| line.trim() == "# Examples"),
-        "give Recipe::scale's docs an # Examples section"
+        "give Plan::scale's docs an # Examples section"
     );
     assert!(
         examples(&docs)
             .iter()
             .any(|example| example.runs() && example.code.contains("assert")),
-        "Recipe::scale's example should run and check its answer with assert_eq! or assert!"
+        "Plan::scale's example should run and check its answer with assert_eq! or assert!"
     );
 }

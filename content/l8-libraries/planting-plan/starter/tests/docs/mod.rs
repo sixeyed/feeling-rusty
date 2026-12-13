@@ -190,10 +190,10 @@ pub fn examples(docs: &str) -> Vec<Example> {
 }
 
 /// Where every link in `docs` points, written the way rustdoc reads an
-/// intra-doc link: `[`Recipe::scale`]`, `[scale](Recipe::scale)`,
-/// `[scale][Recipe::scale]` or `[scale]: Recipe::scale`. Backticks, a
+/// intra-doc link: `[`Plan::scale`]`, `[scale](Plan::scale)`,
+/// `[scale][Plan::scale]` or `[scale]: Plan::scale`. Backticks, a
 /// leading `crate::`, a `fn@`-style prefix and a trailing `()` are dropped,
-/// and `Self::` reads as `Recipe::`.
+/// and `Self::` reads as `Plan::`.
 pub fn links(docs: &str) -> Vec<String> {
     let mut targets = Vec::new();
     let mut rest = docs;
@@ -223,7 +223,7 @@ fn normalise_link(target: &str) -> String {
     let target = target.strip_prefix("crate::").unwrap_or(target);
     let target = target.strip_suffix("()").unwrap_or(target);
     match target.strip_prefix("Self::") {
-        Some(item) => format!("Recipe::{item}"),
+        Some(item) => format!("Plan::{item}"),
         None => target.to_string(),
     }
 }
