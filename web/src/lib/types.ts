@@ -31,6 +31,7 @@ export interface AppState {
   tutor: { available: boolean; reason: string | null };
   cargo: { available: boolean; version: string | null };
   workspace_root: string;
+  version: string;
 }
 
 export type StageState = 'locked' | 'active' | 'passed' | 'revealed';

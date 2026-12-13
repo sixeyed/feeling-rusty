@@ -29,6 +29,7 @@ interface AppState {
   tutor: { available: boolean; reason: string | null };  // reason set when unavailable
   cargo: { available: boolean; version: string | null };
   workspace_root: string;                          // e.g. /Users/x/feeling-rusty
+  version: string;                                 // the app's version, e.g. 0.1.4
 }
 
 type StageState = "locked" | "active" | "passed" | "revealed";   // revealed = learner gave up on it

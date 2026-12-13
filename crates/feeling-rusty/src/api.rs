@@ -229,6 +229,7 @@ async fn get_state(State(app): State<Shared>) -> Json<Value> {
         "tutor": { "available": app.tutor.available, "reason": (!app.tutor.available).then_some(&app.tutor.detail) },
         "cargo": { "available": app.cargo.available, "version": app.cargo.detail },
         "workspace_root": app.cfg.workspace_root.display().to_string(),
+        "version": env!("CARGO_PKG_VERSION"),
     }))
 }
 
