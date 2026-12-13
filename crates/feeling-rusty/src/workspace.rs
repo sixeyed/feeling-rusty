@@ -73,14 +73,21 @@ pub fn create(challenge: &Challenge, ws: &Path, unlocked: &[String]) -> Result<(
     Ok(())
 }
 
-/// Copy a newly unlocked stage's test file into the workspace (never overwrites).
+/// Copy a newly unlocked stage's test files into the workspace (never overwrites): its own
+/// `tests/<stage>.rs` and any other file its `test` checks name as their target.
 pub fn unlock_stage(challenge: &Challenge, ws: &Path, stage: &str) -> Result<()> {
-    let rel = Path::new("tests").join(format!("{stage}.rs"));
-    let from = challenge.starter_dir().join(&rel);
-    let to = ws.join(&rel);
-    if from.exists() && !to.exists() {
-        std::fs::create_dir_all(to.parent().unwrap())?;
-        std::fs::copy(&from, &to)?;
+    let mut files = vec![stage];
+    if let Some(s) = challenge.stage(stage) {
+        files.extend(s.test_targets().filter(|t| *t != stage));
+    }
+    for file in files {
+        let rel = Path::new("tests").join(format!("{file}.rs"));
+        let from = challenge.starter_dir().join(&rel);
+        let to = ws.join(&rel);
+        if from.exists() && !to.exists() {
+            std::fs::create_dir_all(to.parent().unwrap())?;
+            std::fs::copy(&from, &to)?;
+        }
     }
     Ok(())
 }
@@ -136,6 +143,28 @@ pub fn list_files(ws: &Path) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_test_target_file_arrives_with_its_stage() {
+        let dir = tempfile::tempdir().unwrap();
+        let toml = "id = \"l8-x\"\ntitle = \"X\"\nlevel = 8\nkind = \"write\"\nsummary = \"s\"\nestimate_minutes = 5\n\n[[stage]]\nid = \"core\"\ntitle = \"Core\"\n\n[[stage]]\nid = \"stretch2\"\ntitle = \"Serde\"\nchecks = [{ kind = \"test\" }, { kind = \"test\", target = \"stretch2_serde\", features = [\"serde\"] }]\n";
+        std::fs::write(dir.path().join("challenge.toml"), toml).unwrap();
+        let tests = dir.path().join("starter/tests");
+        std::fs::create_dir_all(&tests).unwrap();
+        for f in ["core", "stretch2", "stretch2_serde"] {
+            std::fs::write(tests.join(format!("{f}.rs")), "#[test]\nfn t() {}\n").unwrap();
+        }
+        std::fs::write(dir.path().join("starter/Cargo.toml"), "").unwrap();
+        let content = crate::content::Content::load(dir.path()).unwrap();
+        let challenge = content.get("l8-x").unwrap();
+        let ws = dir.path().join("ws");
+        create(challenge, &ws, &["core".into()]).unwrap();
+        assert!(ws.join("tests/core.rs").exists());
+        assert!(!ws.join("tests/stretch2_serde.rs").exists());
+        unlock_stage(challenge, &ws, "stretch2").unwrap();
+        assert!(ws.join("tests/stretch2.rs").exists());
+        assert!(ws.join("tests/stretch2_serde.rs").exists());
+    }
 
     #[test]
     fn safe_join_rejects_escapes() {

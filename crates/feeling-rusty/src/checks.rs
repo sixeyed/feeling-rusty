@@ -190,7 +190,41 @@ pub fn parse_test_output(stdout: &str) -> (bool, Vec<TestResult>) {
     (ran, tests)
 }
 
-async fn run_tests(dir: &Path, env: &CheckEnv, target: &str, expected: &[String]) -> CheckItem {
+/// cargo's arguments to build a test target (`--no-run`) and then to run it, with the same
+/// features both times so the run doesn't rebuild.
+fn test_commands(target: &str, features: &[String]) -> [Vec<String>; 2] {
+    let mut base: Vec<String> = vec!["test".into(), "--test".into(), target.into()];
+    if !features.is_empty() {
+        base.push("--features".into());
+        base.push(features.join(","));
+    }
+    ["--no-run", "--no-fail-fast"].map(|last| {
+        let mut args = base.clone();
+        args.push(last.into());
+        args
+    })
+}
+
+/// The runner's title for a `test` check: "Tests", or "Tests with the serde feature".
+fn tests_title(features: &[String]) -> String {
+    match features {
+        [] => "Tests".into(),
+        [one] => format!("Tests with the {one} feature"),
+        [rest @ .., last] => format!("Tests with the {} and {last} features", rest.join(", ")),
+    }
+}
+
+async fn run_tests(
+    dir: &Path,
+    env: &CheckEnv,
+    target: &str,
+    features: &[String],
+    expected: &[String],
+) -> CheckItem {
+    let title = tests_title(features);
+    let [build_args, run_args] = test_commands(target, features);
+    let build_args: Vec<&str> = build_args.iter().map(String::as_str).collect();
+    let run_args: Vec<&str> = run_args.iter().map(String::as_str).collect();
     let not_run = || -> Vec<TestResult> {
         expected
             .iter()
@@ -202,17 +236,11 @@ async fn run_tests(dir: &Path, env: &CheckEnv, target: &str, expected: &[String]
             .collect()
     };
     // Build first with a generous limit, then run with a short one to catch infinite loops.
-    let built = cargo(
-        dir,
-        env,
-        &["test", "--test", target, "--no-run"],
-        BUILD_TIMEOUT,
-    )
-    .await;
+    let built = cargo(dir, env, &build_args, BUILD_TIMEOUT).await;
     if !built.success {
         return CheckItem {
             kind: "test",
-            title: "Tests".into(),
+            title: title.clone(),
             status: Outcome::BuildError,
             tests: not_run(),
             output: if built.timed_out {
@@ -222,17 +250,11 @@ async fn run_tests(dir: &Path, env: &CheckEnv, target: &str, expected: &[String]
             },
         };
     }
-    let ran = cargo(
-        dir,
-        env,
-        &["test", "--test", target, "--no-fail-fast"],
-        TEST_TIMEOUT,
-    )
-    .await;
+    let ran = cargo(dir, env, &run_args, TEST_TIMEOUT).await;
     if ran.timed_out {
         return CheckItem {
             kind: "test",
-            title: "Tests".into(),
+            title: title.clone(),
             status: Outcome::Failed,
             tests: not_run(),
             output: format!(
@@ -253,7 +275,7 @@ async fn run_tests(dir: &Path, env: &CheckEnv, target: &str, expected: &[String]
     if !tests_ran {
         return CheckItem {
             kind: "test",
-            title: "Tests".into(),
+            title: title.clone(),
             status: Outcome::BuildError,
             tests: not_run(),
             output: diagnostics,
@@ -274,7 +296,7 @@ async fn run_tests(dir: &Path, env: &CheckEnv, target: &str, expected: &[String]
     };
     CheckItem {
         kind: "test",
-        title: "Tests".into(),
+        title,
         status,
         tests,
         output: diagnostics,
@@ -509,7 +531,7 @@ async fn run_regression(
         target_dir: env.scratch_dir.join("baseline-target"),
         scratch_dir: env.scratch_dir.clone(),
     };
-    let mut on_baseline = run_tests(&baseline, &baseline_env, test, &names).await;
+    let mut on_baseline = run_tests(&baseline, &baseline_env, test, &[], &names).await;
     on_baseline.kind = "regression";
     on_baseline.title = fail_title;
     on_baseline.status = match on_baseline.status {
@@ -537,7 +559,7 @@ async fn run_regression(
         };
         t.name = format!("{} (fails on original)", t.name);
     }
-    let mut on_theirs = run_tests(dir, env, test, &names).await;
+    let mut on_theirs = run_tests(dir, env, test, &[], &names).await;
     on_theirs.kind = "regression";
     on_theirs.title = pass_title;
     vec![on_baseline, on_theirs]
@@ -755,7 +777,11 @@ pub async fn run_stage(
     let mut items = Vec::new();
     for spec in &stage.checks {
         match spec {
-            CheckSpec::Test => items.push(run_tests(dir, env, &stage.id, &stage.test_names).await),
+            CheckSpec::Test { target, features } => {
+                let target = target.as_deref().unwrap_or(&stage.id);
+                let expected = stage.test_names.get(target).map_or(&[][..], Vec::as_slice);
+                items.push(run_tests(dir, env, target, features, expected).await);
+            }
             CheckSpec::Clippy => {
                 // No point linting code that doesn't build or pass yet.
                 if items
@@ -1013,6 +1039,159 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
             output: None,
         }];
         assert_eq!(unit_verdict(true, true, &passed, "").0, Outcome::Passed);
+    }
+
+    fn strings_of(args: &[String]) -> Vec<&str> {
+        args.iter().map(String::as_str).collect()
+    }
+
+    #[test]
+    fn a_test_check_builds_and_runs_its_target_with_its_features() {
+        let [build, run] = test_commands("stretch2_serde", &strings(&["serde", "json"]));
+        assert_eq!(
+            strings_of(&build),
+            [
+                "test",
+                "--test",
+                "stretch2_serde",
+                "--features",
+                "serde,json",
+                "--no-run"
+            ]
+        );
+        assert_eq!(
+            strings_of(&run),
+            [
+                "test",
+                "--test",
+                "stretch2_serde",
+                "--features",
+                "serde,json",
+                "--no-fail-fast"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_test_check_with_no_features_passes_no_features_flag() {
+        let [build, run] = test_commands("core", &[]);
+        assert_eq!(strings_of(&build), ["test", "--test", "core", "--no-run"]);
+        assert_eq!(
+            strings_of(&run),
+            ["test", "--test", "core", "--no-fail-fast"]
+        );
+    }
+
+    #[test]
+    fn a_test_check_is_titled_with_its_features() {
+        assert_eq!(tests_title(&[]), "Tests");
+        assert_eq!(
+            tests_title(&strings(&["serde"])),
+            "Tests with the serde feature"
+        );
+        assert_eq!(
+            tests_title(&strings(&["serde", "json"])),
+            "Tests with the serde and json features"
+        );
+        assert_eq!(
+            tests_title(&strings(&["a", "b", "c"])),
+            "Tests with the a, b and c features"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_stage_with_two_test_checks_shows_two_rows() {
+        let work = tempfile::tempdir().unwrap();
+        let dir = work.path().join("crate");
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        std::fs::create_dir_all(dir.join("tests")).unwrap();
+        std::fs::write(
+            dir.join("Cargo.toml"),
+            "[package]\nname = \"two_checks\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[features]\nserde = []\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("src/lib.rs"),
+            "pub fn serde_on() -> bool {\n    cfg!(feature = \"serde\")\n}\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("tests/core.rs"),
+            "#[test]\nfn off_by_default() {\n    assert!(!two_checks::serde_on());\n}\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("tests/stretch2_serde.rs"),
+            "#[test]\nfn on_with_the_feature() {\n    assert!(two_checks::serde_on());\n}\n",
+        )
+        .unwrap();
+        let stage = Stage {
+            id: "core".into(),
+            title: "Core".into(),
+            checks: vec![
+                CheckSpec::Test {
+                    target: None,
+                    features: Vec::new(),
+                },
+                CheckSpec::Test {
+                    target: Some("stretch2_serde".into()),
+                    features: strings(&["serde"]),
+                },
+            ],
+            brief: String::new(),
+            hints: Vec::new(),
+            walkthrough: String::new(),
+            test_names: [
+                ("core".to_string(), strings(&["off_by_default"])),
+                (
+                    "stretch2_serde".to_string(),
+                    strings(&["on_with_the_feature"]),
+                ),
+            ]
+            .into(),
+        };
+        let challenge = Challenge {
+            id: "l8-two-checks".into(),
+            title: "Two checks".into(),
+            level: 8,
+            kind: crate::content::Kind::Write,
+            summary: String::new(),
+            estimate_minutes: 5,
+            topics: Vec::new(),
+            prerequisites: Vec::new(),
+            order: 1,
+            learner_adds: Vec::new(),
+            intro: String::new(),
+            stages: vec![stage.clone()],
+            dir: dir.clone(),
+        };
+        let env = CheckEnv {
+            target_dir: work.path().join("target"),
+            scratch_dir: work.path().join("scratch"),
+        };
+        let r = run_stage(&challenge, &stage, &dir, &dir, &env).await;
+        let rows: Vec<(&str, Outcome, Vec<&str>)> = r
+            .items
+            .iter()
+            .map(|i| {
+                (
+                    i.title.as_str(),
+                    i.status,
+                    i.tests.iter().map(|t| t.name.as_str()).collect(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                ("Tests", Outcome::Passed, vec!["off_by_default"]),
+                (
+                    "Tests with the serde feature",
+                    Outcome::Passed,
+                    vec!["on_with_the_feature"]
+                ),
+            ]
+        );
     }
 
     #[test]

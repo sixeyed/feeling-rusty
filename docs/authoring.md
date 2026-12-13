@@ -65,6 +65,7 @@ id = "stretch3"
 title = "Make it idiomatic"
 checks = [
   { kind = "test" },
+  { kind = "test", target = "stretch3_serde", features = ["serde"] },   # cargo test --test stretch3_serde --features serde
   { kind = "clippy" },                              # cargo clippy --all-targets -- -D warnings must be clean
   { kind = "fmt" },                                 # cargo fmt --check must pass
   { kind = "doctest" },                             # cargo test --doc must pass, with at least one doc test
@@ -74,6 +75,8 @@ checks = [
   { kind = "source", file = "src/lib.rs", needs = ["HashSet"], message = "Store the guests in a HashSet" },   # the file uses every `needs` and no `forbids`, comments aside
 ]
 ```
+
+A `test` check's `target` names another file in `tests/` to run in place of `tests/<stage id>.rs`, and its `features` are turned on for both the build and the run; each `test` check is its own row in the runner, titled with its features, and its file arrives in the workspace with its stage.
 
 Checks run in the order listed. A `clippy` check only runs once the checks before it pass, and shows "Runs once the checks above pass" until then, so list `clippy` after `test`. A `regression` check shows as two rows in the runner: the test failing on the original code, and passing on the learner's.
 
