@@ -1,6 +1,6 @@
 # Writing a challenge
 
-A challenge is a directory under `content/<level-dir>/<slug>/`. Level dirs: `l1-foundations`, `l2-ownership`, `l3-types`, `l4-traits-iterators`, `l5-lifetimes-pointers`, `l6-concurrency`, `l7-ecosystem`, `l8-advanced`, `l9-maintainer`.
+A challenge is a directory under `content/<level-dir>/<slug>/`. Level dirs: `l1-foundations`, `l2-ownership`, `l3-types`, `l4-traits-iterators`, `l5-lifetimes-pointers`, `l6-concurrency`, `l7-ecosystem`, `l8-libraries`, `l9-advanced`, `l10-maintainer`.
 
 ```
 content/l1-foundations/parking-meter/
@@ -36,6 +36,7 @@ estimate_minutes = 40
 topics = ["integers", "arithmetic", "checked-ops", "formatting"]   # kebab-case
 prerequisites = []               # challenge ids, advisory
 order = 1                        # position within the level; default 100, ties sorted by id
+learner_adds = []                # crates the learner adds to Cargo.toml in the core stage; default none
 
 [[stage]]
 id = "core"
@@ -53,6 +54,8 @@ title = "..."
 id = "stretch3"
 title = "..."
 ```
+
+`learner_adds` is for a `write`, `fix-bug` or `issue` challenge whose first lesson is adding a crate (verify fails it on any other kind, where it would mean nothing), so the starter's `Cargo.toml` leaves it out and the core tests can't build until the learner adds it. `rusty verify` then accepts a core build that fails, as long as every error is an unresolved import or path (E0432 or E0433) naming one of the listed crates (a hyphen in a package's name counts as the underscore rustc uses). It then adds the crates with the solution's `Cargo.toml` and checks that the core tests build and fail, as any other starter's must; and a starter whose core builds despite `learner_adds` fails, since the key would be wrong. Only the core stage is checked this way; crates a later stage asks for need no listing, since verify builds later stages only with the solution.
 
 A stage's checks default to `[{ kind = "test" }]`, which runs `cargo test --test <stage id>`. Override with a `checks` array on the stage when needed:
 
@@ -74,7 +77,7 @@ checks = [
 
 Checks run in the order listed. A `clippy` check only runs once the checks before it pass, and shows "Runs once the checks above pass" until then, so list `clippy` after `test`. A `regression` check shows as two rows in the runner: the test failing on the original code, and passing on the learner's.
 
-A `source` check reads one file in the learner's workspace: every string in `needs` must appear in it and none in `forbids` (give at least one of the two). Comments are removed and runs of whitespace count as one space before matching, and a pattern that starts or ends with a letter, digit or `_` only matches whole words there, so `match` doesn't match `matches!`. The `message` is the check's title in the runner: one short imperative sentence, no full stop. `rusty verify` fails a `source` check that already passes on the starter. Use it only where the exact construct is the stage's teaching point; say the requirement in the brief; stages with several good answers stay unchecked.
+A `source` check reads one file in the learner's workspace: every string in `needs` must appear in it and none in `forbids` (give at least one of the two). Comments are removed and runs of whitespace count as one space before matching, and a pattern that starts or ends with a letter, digit or `_` only matches whole words there, so `match` doesn't match `matches!`. The `message` is the check's title in the runner: one short imperative sentence, no full stop. `rusty verify` fails a `source` check that already passes on the starter. Use it only where the exact construct is the stage's teaching point; say the requirement in the brief; stages with several good answers stay unchecked. A `source` check on `Cargo.toml` matches text, not TOML (a `#` comment isn't removed, and `a=b` and `a = b` are different text), so it's only a nudge, and its patterns must allow for every spacing TOML allows.
 
 ## Markdown files
 
@@ -176,6 +179,19 @@ pub fn within_two_seconds<T: Send + 'static>(
 - A stage's tests finish in a few seconds and use a handful of threads.
 - Before a challenge is done, run the starter's failing tests 20 times and the solution's tests 50 times; a flaky test shows up in repetition, not in one run.
 
+### Tests that involve crates
+
+From Level 7 up a starter can depend on crates from crates.io. There's no `Cargo.lock` in the starter, so the learner builds against whatever versions are current, not the ones you tested with.
+
+- Ask for a major version (`chrono = "0.4"`), never an exact pin, and turn off default features the challenge doesn't need where that shortens the first build.
+- A brief that tells the learner to `cargo add` a `0.x` crate gives the version (`cargo add rand@0.10`): without it, `cargo add` takes the newest release, and for a `0.x` crate the next minor release is a breaking one.
+- Use only the crates the challenge's stages are about. Every stage works with cargo, rustc, clippy and rustfmt; anything else (`criterion`, `cargo-deny`, a debugger) is named in the walkthrough or the reading links, never required.
+- No test depends on a crate's exact output across versions. Assert properties: a seeded shuffle is a permutation of its input and the same seed gives the same answer, never a particular order. Don't assert the `Display` text or debug output of a crate's own types.
+- No network at test time. Crates download on the learner's first build, and the container image already has every starter's and every solution's crates.
+- Nothing is timed. A benchmarking stage tests that the harness reports what it should, never that one version is faster than another.
+- The environment is passed in. Tests in one file run on threads of one process, so no test sets an environment variable or changes the working directory. Files a test writes go in a directory of its own under `std::env::temp_dir()`, and the test removes them.
+- Loggers are per test. A test that reads log or trace output installs its own collector through a helper in `tests/common/mod.rs`, or in a module of its own under `tests/` (such as `tests/spans/mod.rs`) when the helper can't compile until the learner adds a crate, so tests running side by side don't see each other's lines.
+
 ### Conventions that come up often
 
 - **Stretches of `fix-compile` and `fix-bug` challenges.** Later stages' broken code can't be live from the start, or it would break core. Ship each stretch's code as `src/stretch1.rs` (and so on) *without* declaring the module, and have that stage's brief say "add `pub mod stretch1;` to `lib.rs`". Until the learner adds the line the stage's tests fail with an unresolved import; once they add it, earlier stages stop compiling until the new module is fixed. Say so in the brief. `cargo fmt` doesn't reach undeclared modules, so format them by hand with `rustfmt`.
@@ -209,7 +225,7 @@ Only the files that differ from the starter, at the same relative paths. With th
 cargo run -- --content content verify --only l1-parking-meter
 ```
 
-It checks: the id starts with `l<level>-`; metadata and files are complete (four stages, each with a brief, three hints and a walkthrough; an intro in `brief.md`; `starter/Cargo.toml` and `solution/`; at least one test for each stage with a `test` check); every prerequisite is a real challenge id; the starter's core stage does not pass, and fails in the way the kind says (a `fix-compile` starter must not compile; `write`, `fix-bug` and `issue` starters must); every `source` check fails on the starter; with the solution overlaid every stage's checks pass, including `regression` and `clippy` checks; the solution is clippy- and rustfmt-clean. A challenge isn't done until this prints `ok`.
+It checks: the id starts with `l<level>-`; metadata and files are complete (four stages, each with a brief, three hints and a walkthrough; an intro in `brief.md`; `starter/Cargo.toml` and `solution/`; at least one test for each stage with a `test` check); every prerequisite is a real challenge id; the starter's core stage does not pass, and fails in the way the kind says (a `fix-compile` starter must not compile; `write`, `fix-bug` and `issue` starters must, except that with `learner_adds` the core tests must fail to build for want of those crates and nothing else); every `source` check fails on the starter; with the solution overlaid every stage's checks pass, including `regression` and `clippy` checks; the solution is clippy- and rustfmt-clean. A challenge isn't done until this prints `ok`.
 
 Without `--only`, it also fails a challenge it couldn't load (a duplicate id, a `source` check with neither `needs` nor `forbids`, a `challenge.toml` that doesn't parse), a topic a challenge lists that isn't in `topics.toml`, and a ready level with gaps (see *Levels and the Library*). `--static` checks the structure only, without the cargo runs; `--strict` also fails on topics no challenge covers yet.
 

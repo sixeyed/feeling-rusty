@@ -1,11 +1,12 @@
 id = "l7-inventory-cli"
 title = "Inventory CLI"
 level = 7
+order = 70
 kind = "extend"
 summary = "Find your way round a small multi-module crate and add to it the way its authors would: a new command, a new serde field, a new error and a configurable file path."
 estimate_minutes = 50
-topics = ["modules", "serde", "serde-json", "thiserror", "cli-parsing", "backward-compatibility", "configuration", "doc-tests"]
-prerequisites = []
+topics = ["modules", "serde", "serde-json", "thiserror", "cli-parsing", "backward-compatibility", "configuration"]
+prerequisites = ["l7-parcel-sorter"]
 
 [[stage]]
 id = "core"
@@ -14,6 +15,11 @@ title = "Add the ship command"
 [[stage]]
 id = "stretch1"
 title = "Reorder levels, without breaking old files"
+checks = [
+  { kind = "test" },
+  { kind = "unit" },
+  { kind = "source", file = "src/model.rs", needs = ["serde_json::from_str"], message = "Test an old item with serde_json::from_str" },
+]
 
 [[stage]]
 id = "stretch2"
@@ -22,3 +28,9 @@ title = "Don't ship what you haven't got"
 [[stage]]
 id = "stretch3"
 title = "Choose the file"
+checks = [
+  { kind = "test" },
+  { kind = "doctest" },
+  { kind = "fmt" },
+  { kind = "clippy" },
+]

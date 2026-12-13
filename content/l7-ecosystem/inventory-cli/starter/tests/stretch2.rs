@@ -38,6 +38,18 @@ fn the_message_says_what_was_asked_for_and_what_there_is() {
 }
 
 #[test]
+fn with_nothing_left_the_message_says_none() {
+    let mut inventory = bolts();
+    inventory.ship("bolt-m8", 40).unwrap();
+    let error = inventory.ship("bolt-m8", 3).unwrap_err();
+    assert!(matches!(
+        error,
+        InventoryError::InsufficientStock { available: 0, .. }
+    ));
+    assert_eq!(error.to_string(), "cannot ship 3 x bolt-m8: none in stock");
+}
+
+#[test]
 fn a_refused_shipment_leaves_the_quantity_alone() {
     let mut inventory = bolts();
     let _ = inventory.ship("bolt-m8", 41);

@@ -1,0 +1,7 @@
+# Fernhollow Bank, current account, December 2026
+ACCOUNT 40-12-07 31415926
+
+2026-12-01,Corner Shop,-1250
+2026-12-03,Salary,215000
+2026-12-04,Allotment Society,-1500
+2026-12-11,Bus pass,-6400

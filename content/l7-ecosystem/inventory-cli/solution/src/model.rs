@@ -221,6 +221,14 @@ mod tests {
     }
 
     #[test]
+    fn an_item_written_before_reorder_levels_has_none() {
+        let old =
+            r#"{"sku": "bolt-m8", "name": "M8 bolt", "quantity": 40, "unit_price_pence": 12}"#;
+        let item: Item = serde_json::from_str(old).unwrap();
+        assert_eq!(item.reorder_level, 0);
+    }
+
+    #[test]
     fn total_value_sums_every_item() {
         assert_eq!(stocked().total_value_pence(), 40 * 12 + 200 * 5);
     }

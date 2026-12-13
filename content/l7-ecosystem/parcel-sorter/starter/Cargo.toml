@@ -1,0 +1,10 @@
+[package]
+name = "l7-parcel-sorter"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+log = "0.4"
+
+[dev-dependencies]
+tracing-core = "0.1"

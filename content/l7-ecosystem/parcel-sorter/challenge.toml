@@ -1,0 +1,30 @@
+id = "l7-parcel-sorter"
+title = "Parcel sorter"
+level = 7
+order = 60
+kind = "fix-bug"
+summary = "Parcels go missing at a depot and the sorter says nothing. Give it a log with the log crate and fix what the log shows, decide what belongs at each level, give every parcel a tracing span, then follow a panic's backtrace to where its bad value was made."
+estimate_minutes = 50
+topics = ["logging-and-tracing", "debugging-tools"]
+prerequisites = ["l7-photo-lab"]
+
+[[stage]]
+id = "core"
+title = "Say what you decide"
+
+[[stage]]
+id = "stretch1"
+title = "Who reads which level"
+
+[[stage]]
+id = "stretch2"
+title = "A span for each parcel"
+
+[[stage]]
+id = "stretch3"
+title = "A panic far from its cause"
+checks = [
+  { kind = "test" },
+  { kind = "answer", file = "ANSWER.txt", expect = "stop_for" },
+  { kind = "source", file = "src/stretch3.rs", needs = ["#[track_caller]"], message = "Mark the function that panicked with #[track_caller]" },
+]

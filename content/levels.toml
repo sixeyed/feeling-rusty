@@ -36,15 +36,21 @@ description = "Threads, shared state and channels, with the compiler checking yo
 
 [[level]]
 level = 7
-title = "Working in the ecosystem"
-description = "Modules, cargo, testing and the crates everyone uses. Finding your way around code you didn't write."
+ready = true
+title = "Programs and crates"
+description = "Writing a real program with the standard library and other people's crates. Modules and visibility, files, stdin, arguments and the environment, error types with thiserror and anyhow, dates and random numbers, rayon, logging and tracing, and serde."
 
 [[level]]
 level = 8
+title = "Crates for other people"
+description = "Writing a library someone else will depend on. API design, compatibility and semver, testing, documentation and doc tests, lints, workspaces and features."
+
+[[level]]
+level = 9
 title = "Advanced Rust"
 description = "Async, macros, unsafe and the sharper corners of the type system."
 
 [[level]]
-level = 9
+level = 10
 title = "Maintainer track"
 description = "Real issues in realistic repositories: reproduce, investigate, fix, test, and finish the way a maintainer would."

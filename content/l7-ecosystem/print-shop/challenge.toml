@@ -1,0 +1,42 @@
+id = "l7-print-shop"
+title = "Print shop"
+level = 7
+order = 10
+kind = "refactor"
+summary = "A print shop's quoting code is one long lib.rs. Split it into modules and files, reach across them with paths, decide what callers may see, and give them back their short paths with pub use."
+estimate_minutes = 40
+topics = ["modules", "paths", "visibility-and-reexports", "code-navigation-tools"]
+prerequisites = ["l6-log-crunch"]
+
+[[stage]]
+id = "core"
+title = "Pricing in a file of its own"
+checks = [
+  { kind = "test" },
+  { kind = "source", file = "src/lib.rs", needs = ["mod pricing;"], message = "Declare the pricing module, with its code in src/pricing.rs" },
+]
+
+[[stage]]
+id = "stretch1"
+title = "A module with children"
+checks = [
+  { kind = "test" },
+  { kind = "source", file = "src/orders.rs", needs = ["mod line;", "mod basket;"], message = "Declare line and basket in src/orders.rs, each in a file of its own" },
+]
+
+[[stage]]
+id = "stretch2"
+title = "Only what callers need"
+checks = [
+  { kind = "test" },
+  { kind = "source", file = "src/pricing.rs", needs = ["pub(crate)"], message = "Share what the crate needs from pricing with pub(crate)" },
+  { kind = "source", file = "src/orders/line.rs", forbids = ["pub product", "pub copies"], message = "Keep Job's fields private" },
+]
+
+[[stage]]
+id = "stretch3"
+title = "Short paths for callers"
+checks = [
+  { kind = "test" },
+  { kind = "source", file = "src/lib.rs", needs = ["pub use"], message = "Re-export from src/lib.rs with pub use" },
+]

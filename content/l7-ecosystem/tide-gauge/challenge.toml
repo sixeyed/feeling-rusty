@@ -1,0 +1,25 @@
+id = "l7-tide-gauge"
+title = "Tide gauge"
+level = 7
+order = 20
+kind = "write"
+summary = "A pier's tide gauge writes its readings to a file, one to a line. Read them line by line from anything that reads, write a report to anything that writes, take the file from the arguments or standard input, and the units from the environment, all without the library touching the process's own."
+estimate_minutes = 45
+topics = ["files-and-io", "stdin-and-args", "environment-variables", "std-tour"]
+prerequisites = ["l7-print-shop"]
+
+[[stage]]
+id = "core"
+title = "One line at a time"
+
+[[stage]]
+id = "stretch1"
+title = "A report for any writer"
+
+[[stage]]
+id = "stretch2"
+title = "A file or standard input"
+
+[[stage]]
+id = "stretch3"
+title = "Settings from the environment"

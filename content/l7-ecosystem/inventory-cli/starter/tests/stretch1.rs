@@ -29,9 +29,13 @@ fn reorder_levels_are_saved_and_loaded_back() {
     inventory.set_reorder_level("bolt-m8", 50).unwrap();
     store::save(&file, &inventory).unwrap();
 
-    assert!(fs::read_to_string(&file)
-        .unwrap()
-        .contains("\"reorder_level\": 50"));
+    // Read the saved file as plain JSON, as an older or other program would.
+    let saved: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
+    assert_eq!(saved["items"][0]["sku"], "bolt-m8");
+    assert_eq!(saved["items"][0]["reorder_level"], 50);
+    assert_eq!(saved["items"][1]["sku"], "nut-m8");
+    assert_eq!(saved["items"][1]["reorder_level"], 0);
     let reloaded = store::load(&file).unwrap();
     assert_eq!(reloaded.get("bolt-m8").unwrap().reorder_level, 50);
     assert_eq!(reloaded.get("nut-m8").unwrap().reorder_level, 0);

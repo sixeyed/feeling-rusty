@@ -83,22 +83,40 @@ mod tests {
     use super::*;
     use crate::model::Item;
 
-    /// A unique file path under the system temp directory.
-    fn temp_file(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("inventory-store-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
-        dir.join(name)
+    /// A directory of a test's own under the system temp directory,
+    /// removed with everything in it when the test ends.
+    struct Scratch(PathBuf);
+
+    impl Scratch {
+        fn new(test: &str) -> Scratch {
+            let dir =
+                std::env::temp_dir().join(format!("inventory-store-{}-{test}", std::process::id()));
+            fs::create_dir_all(&dir).unwrap();
+            Scratch(dir)
+        }
+
+        fn file(&self, name: &str) -> PathBuf {
+            self.0.join(name)
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
     }
 
     #[test]
     fn a_missing_file_is_an_empty_inventory() {
-        let path = temp_file("does-not-exist.json");
+        let scratch = Scratch::new("missing");
+        let path = scratch.file("does-not-exist.json");
         assert_eq!(load(&path).unwrap(), Inventory::new());
     }
 
     #[test]
     fn what_is_saved_can_be_loaded() {
-        let path = temp_file("round-trip.json");
+        let scratch = Scratch::new("round-trip");
+        let path = scratch.file("round-trip.json");
         let mut inventory = Inventory::new();
         inventory
             .add(Item::new("bolt-m8", "M8 bolt", 40, 12))
@@ -111,7 +129,8 @@ mod tests {
 
     #[test]
     fn a_broken_file_is_a_format_error_naming_the_file() {
-        let path = temp_file("broken.json");
+        let scratch = Scratch::new("broken");
+        let path = scratch.file("broken.json");
         fs::write(&path, "{ not json").unwrap();
 
         let error = load(&path).unwrap_err();

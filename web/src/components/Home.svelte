@@ -106,7 +106,7 @@
           <p class="eyebrow">Practice, one challenge at a time</p>
           <h1>From first <code>fn main</code> to fixing <em>real issues</em>.</h1>
           <p class="lede">
-            Nine levels of short, machine-checked challenges on the real toolchain. Write the code, read the compiler, ask the
+            Ten levels of short, machine-checked challenges on the real toolchain. Write the code, read the compiler, ask the
             tutor when you’re stuck.
           </p>
         </div>
