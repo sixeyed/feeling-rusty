@@ -63,7 +63,7 @@ interface TestResult { name: string; status: "passed" | "failed" | "ignored" | "
 
 interface CheckItem {
   kind: "test" | "clippy" | "fmt" | "doctest" | "unit" | "regression" | "answer" | "source";
-  title: string;            // human label, e.g. "Tests", "Clippy is clean", "tests/regression.rs fails on the original code"
+  title: string;            // human label, e.g. "Tests", "Tests with the serde feature", "Clippy is clean", "tests/regression.rs fails on the original code"
   status: "passed" | "failed" | "build-error";
   tests: TestResult[];      // empty for non-test checks
   output: string;           // raw compiler / tool output, plain text, may be long
@@ -94,7 +94,7 @@ interface TutorMessage { role: "user" | "assistant"; kind: "chat" | "explain" | 
 | POST | `/challenges/{id}/give-up` | `{ "stage": "core" }` | `ChallengeDetail` | Marks stage revealed, unlocks the next. |
 | POST | `/challenges/{id}/open` | | `204` | Opens the workspace in VS Code (`code <path>`). 409 if `code` isn't on the PATH. |
 | POST | `/challenges/{id}/heartbeat` | `{ "seconds": 15 }` | `204` | UI sends this while the challenge page is visible; adds to `elapsed_seconds`. |
-| GET | `/challenges/{id}/files` | | `{ "files": string[] }` | Relative paths in the workspace, sorted. Excludes `target/`, `.git/`, `Cargo.lock`. |
+| GET | `/challenges/{id}/files` | | `{ "files": string[] }` | Relative paths in the workspace, sorted. Excludes `target/`, `.git/`, `Cargo.lock` and `.DS_Store`, in any letter case. |
 | GET | `/challenges/{id}/file?path=src/lib.rs` | | `{ "path": string, "content": string }` | |
 | PUT | `/challenges/{id}/file?path=src/lib.rs` | `{ "content": string }` | `204` | Saving triggers a check, same as an external edit. |
 | POST | `/challenges/{id}/file?path=tests/stamps.rs` | `{ "content": string }` | `201` | Creates a new file, and any missing folders. Never overwrites: 409 if a file or folder is already at the path, 400 if part of the path is a file. Triggers a check. |
@@ -103,7 +103,7 @@ interface TutorMessage { role: "user" | "assistant"; kind: "chat" | "explain" | 
 | POST | `/challenges/{id}/tutor` | `{ "message": string, "kind": "chat" \| "explain" \| "review", "attachment": string \| null }` | SSE | See below. `attachment` is e.g. the failing test's output for `explain`. |
 | DELETE | `/challenges/{id}/tutor` | | `204` | Forget the conversation. |
 
-Every `/challenges/{id}` endpoint returns 404 for a challenge in a level that isn't open yet, unless the server runs with `--all-levels`. `files`, `file`, `open` and `POST tutor` return 409 until the challenge is started. `give-up` returns 409 unless the stage is the active one. `file` returns 400 for a path outside the workspace, one with a control character in it, or one under `target/` or `.git/` or named `Cargo.lock` (in any letter case). `POST tutor` returns 400 for an empty message; `kind` defaults to `chat`, and `attachment` may be left out. `heartbeat` counts at most 60 seconds per call. A `regression` check produces two `CheckItem`s: one for the test failing on the original code, one for it passing on the learner's.
+Every `/challenges/{id}` endpoint returns 404 for a challenge in a level that isn't open yet, unless the server runs with `--all-levels`. `files`, `file`, `open` and `POST tutor` return 409 until the challenge is started. `give-up` returns 409 unless the stage is the active one. `file` returns 400 for a path outside the workspace, one with a control character in it, or one under `target/` or `.git/` or named `Cargo.lock` or `.DS_Store` (in any letter case). `POST tutor` returns 400 for an empty message; `kind` defaults to `chat`, and `attachment` may be left out. `heartbeat` counts at most 60 seconds per call. A `regression` check produces two `CheckItem`s: one for the test failing on the original code, one for it passing on the learner's.
 
 ### Event stream: `GET /challenges/{id}/events`
 

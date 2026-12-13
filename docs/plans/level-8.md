@@ -127,3 +127,85 @@ Level 7's rules for crates still apply. Added here:
 - **Testing as one challenge.** Rejected: five topics, and writing tests first is a different habit from choosing a testing technique.
 - **Lints with documentation.** Rejected: both are "finish the crate" work, but together they make seven stages' worth. Editions sits with lints because both are settings in `Cargo.toml` that change what the compiler accepts.
 - **Compatibility first.** Rejected as the opening challenge: `#[non_exhaustive]` and sealing only make sense once the learner has designed an API and has callers, so it closes the level.
+
+## Checks as built
+
+Every check beyond a stage's own `tests/<stage id>.rs`, as built. The design named the `regression` checks in Loyalty card and Energy bill, Recipe scaler's `clippy` check, Route planner's two feature rows, and in Shipping rates an `answer` check, `source` checks beside the `compile_fail` doc tests, and `clippy`, `fmt` and `doctest` to finish; the rest are explained under "As built".
+
+| Challenge | Stage | Check | Rule | Message |
+|---|---|---|---|---|
+| Coffee cart | stretch2 | clippy | `cargo clippy --all-targets -- -D warnings` is clean, so the two `#[expect(unused_must_use)]` lines in `tests/stretch2.rs` fail it until `#[must_use]` is on the builder and on `larger` | the runner's own ("Clippy is clean") |
+| Loyalty card | core | regression | the learner's `tests/stamps.rs` fails on the starter and passes on their code | the runner's own (two rows) |
+| Loyalty card | stretch1 | test | `target = "card_text"`: the learner's `tests/card_text.rs` runs at least one test, and passes | the runner's own ("Tests in tests/card_text.rs") |
+| Loyalty card | stretch1 | source | needs `should_panic` in `tests/card_text.rs`; forbids `#[should_panic]` | Check a panic's message with #[should_panic(expected = ...)] |
+| Loyalty card | stretch1 | source | needs `Result<()`, `?` in `tests/card_text.rs` | Write a test that returns a Result and uses ? |
+| Loyalty card | stretch1 | source | needs `#[ignore` in `tests/card_text.rs`; forbids `#[ignore]` | Ignore a test with #[ignore = ...], giving the reason |
+| Loyalty card | stretch2 | test | `target = "card_text"` and `target = "saved_cards"`, two rows | the runner's own ("Tests in tests/card_text.rs", "Tests in tests/saved_cards.rs") |
+| Loyalty card | stretch2 | source | needs `mod common` in `tests/card_text.rs` | Use the shared helpers in tests/card_text.rs |
+| Loyalty card | stretch2 | source | needs `mod common` in `tests/saved_cards.rs` | Use the shared helpers in tests/saved_cards.rs |
+| Loyalty card | stretch3 | unit | `cargo test --lib` passes | the runner's own ("Unit tests pass") |
+| Loyalty card | stretch3 | source | needs `fn free_drinks_in` in `src/lib.rs`; forbids `pub fn free_drinks_in` | Keep free_drinks_in private |
+| Energy bill | stretch2 | regression | the learner's `tests/props.rs` fails on the starter and passes on the fixed code | the runner's own (two rows) |
+| Energy bill | stretch2 | source | needs `instalments(`, `format_pounds(`, `parse_pounds(` in `tests/props.rs` | Write a property for instalments and one for formatting then parsing |
+| Planting plan | core | clippy | clean, with `missing_docs` warned | the runner's own ("Clippy is clean") |
+| Planting plan | stretch1 | doctest | `cargo test --doc` passes | the runner's own ("Doc tests pass") |
+| Planting plan | stretch2 | doctest, clippy | as above, with `missing_errors_doc` and `missing_panics_doc` on | the runner's own |
+| Planting plan | stretch3 | doctest | as above | the runner's own ("Doc tests pass") |
+| Planting plan | stretch3 | source | needs `include_str!` in `src/lib.rs` | Make the README the crate's front page with include_str! |
+| Pet hotel | every stage | clippy | clean, under the crate's own `[lints]` table | the runner's own ("Clippy is clean") |
+| Pet hotel | core | source | needs `[lints`, `unsafe_code`, `deny`, `missing_docs`, `missing_errors_doc`, `missing_panics_doc`, `manual_range_contains` in `Cargo.toml` | Set every lint level from src/lib.rs in a [lints] table in Cargo.toml |
+| Pet hotel | core | source | forbids `#![deny(`, `#![warn(`, `#![allow(`, `#![forbid(`, `manual_range_contains` in `src/lib.rs` | Take the crate-wide lint attributes out of src/lib.rs |
+| Pet hotel | stretch1 | source | needs `pedantic`, `priority` in `Cargo.toml`; forbids `doc_markdown`, `cast_lossless`, `uninlined_format_args`, `struct_excessive_bools` | Turn on clippy's pedantic group, with a priority below the single lints |
+| Pet hotel | stretch1 | source | needs `expect(`, `reason`, `struct_excessive_bools` in `src/lib.rs`; forbids `allow(`, `doc_markdown`, `cast_lossless`, `uninlined_format_args` | Mark each exception with #[expect] and a reason, not #[allow] |
+| Pet hotel | stretch2 | source | needs `unwrap_used`, `dbg_macro`, `print_stdout` in `Cargo.toml` | Turn on unwrap_used, dbg_macro and print_stdout |
+| Pet hotel | stretch2 | source | forbids `.unwrap()`, `.expect(`, `dbg!`, `println!`, `print!`, `eprintln!`, `eprint!`, `unwrap_used`, `dbg_macro`, `print_stdout` in `src/lib.rs` | Change the library's code rather than mark what the lints find |
+| Pet hotel | stretch3 | source | needs `2024` in `Cargo.toml` | Move the crate to the 2024 edition |
+| Pet hotel | stretch3 | source | needs `unsafe extern` in `src/lib.rs`; forbids `allow(` | Keep calling C, from an unsafe extern block |
+| Route planner | stretch2 | test | `target = "stretch2_serde"`, `features = ["serde"]` | the runner's own ("Tests with the serde feature") |
+| Route planner | stretch3 | test | `target = "stretch3_eta"`, `features = ["eta"]` | the runner's own ("Tests with the eta feature") |
+| Shipping rates | core | doctest | `cargo test --doc` passes, the `compile_fail` example included | the runner's own ("Doc tests pass") |
+| Shipping rates | stretch1 | doctest | as above | the runner's own ("Doc tests pass") |
+| Shipping rates | stretch2 | answer | `RELEASE.txt` is `2.0.0` | the runner's own ("Answer in RELEASE.txt") |
+| Shipping rates | stretch3 | source | forbids `LazyLock` in `src/rates.rs` | Read the rate cards without LazyLock, which needs Rust 1.80 |
+| Shipping rates | stretch3 | doctest, fmt, clippy | `cargo test --doc`, `cargo fmt --check` and clippy pass | the runner's own |
+
+A stage not in the table runs its own test file and nothing else. Shipping rates has no `source` check on `#[non_exhaustive]`, `#[deprecated(` or the sealed trait: its tests pin each instead (see "As built").
+
+## As built
+
+Where the level differs from the design above. The one engine change became three, each needed by a stage.
+
+- **Planting plan, not Recipe scaler.** Level 3's Kitchen scales is already a bakery's recipe scaler, so the fourth challenge was re-themed as a garden centre's planting plan, `l8-planting-plan` in `content/l8-libraries/planting-plan/` (09998ab). Its links are written as `` [`Plan::scale`] ``. The stages are as designed.
+- **The engine changes.**
+  - The designed one: a `test` check takes `target` and `features`, each such check is its own row in the runner, titled with its features, and verify runs it against the solution (0f2f3fa, 4cbb681). A test file that needs a feature starts with `#![cfg(feature = "...")]`, so it still builds for clippy with the default features.
+  - A `target` can be a test file the learner writes, present in the solution only (f6c672d, ca94a85), so Loyalty card's `card_text` and `saved_cards` are built and run. With it, a `test` check whose run succeeds but runs no test fails, for every `test` check; a run that crashes keeps its output; and a `regression` baseline counts as failed only when a test failed there.
+  - The page's editor has a **New file** action, with a create-only route, `POST /challenges/{id}/file` (12d7382, 1f2cff4, 248da22). The page could edit files but not create them, and Loyalty card, Energy bill and Route planner ask for new files, as do earlier `regression` stages. With it, every file route refuses `.git`, `target`, `Cargo.lock` and `.DS_Store` in any letter case, and a path with a control character in it.
+- **Coffee cart:** `#[must_use]` on the builder and on `larger` is pinned by the `#[expect(unused_must_use)]` lines in `tests/stretch2.rs` under the `clippy` check. On `build` it can't be pinned, since a `Result` is already `#[must_use]`, so it's taught, not required. There's no `source` check. The brief says Pet hotel is where the learner writes `#[expect]` themselves, and it is: Pet hotel's stretch 1.
+- **Loyalty card:** the learner's test files run through `test` checks with `target` (`card_text`, `saved_cards`). Stretch 1's attributes are pinned by `source` checks on the learner's test file, not by a `regression` check, because the untouched starter lacks the functions those tests call.
+- **Energy bill:**
+  - The clock seam is already cut in the starter, since a `fix-bug` starter must compile and the core tests pass a clock of their own; the learner threads it through and finds the midnight bug.
+  - The tariff is passed in. There is no tariff service, though the design's table has one.
+  - Stretch 2's `source` check needs calls to `instalments(`, `format_pounds(` and `parse_pounds(` in `tests/props.rs`, so both properties are written. proptest's failure persistence is off in the file the starter gives, so no `tests/props.proptest-regressions` is left behind.
+- **Planting plan:** a `source` check removes comments, doc comments included, so what the docs say is pinned by stage tests that read `src/` and `README.md` as text, and by the doc tests. Links are checked as written, not as resolving; `cargo doc` reports the ones that don't. Two dodges in those tests were closed in review (6dac5b2, 79d53f5).
+- **Pet hotel:**
+  - `unsafe_code` is `deny`, not `forbid`: the crate calls `abs` from the C library, and `forbid` allows no exception, so it can't sit beside any `unsafe`. `forbid` is taught through the error it causes.
+  - `examples/front_desk.rs` holds the `std::env::set_var` call that stretch 3's edition change makes unsafe, and the `println!` calls that stretch 2's `print_stdout` finds in it.
+  - Every stage has a `clippy` check and two `source` checks, where the design named none (81206fc). Stretch 1's check on `src/lib.rs` also forbids `doc_markdown`, `cast_lossless` and `uninlined_format_args`, because one crate-level `#![expect(...)]` naming all four lints passed without fixing the first three.
+- **Route planner:**
+  - An `eta/` crate, the dispatch team's, ships in the starter for the feature-unification stage. The removing feature is `no-rounding`, and the learner replaces it with `precise`, which adds `exact_distance`.
+  - The manifests are read as text by a small TOML reader in `tests/common/mod.rs`, so `version.workspace = true` and its other spellings all count. Optional serde is pinned by a manifest test (b689460), and whether a type is serialisable in a build is read by a probe in `tests/probe/mod.rs` that compiles either way. What `precise` adds is taught, not checked.
+- **Shipping rates:**
+  - The answer is `2.0.0`, in `RELEASE.txt`.
+  - The design's `source` checks for `#[non_exhaustive]` and `#[deprecated(` were replaced by pins in the tests: `tests/core.rs` denies `unreachable_patterns`, so its `match` with a `_` arm only builds once `QuoteError` is `#[non_exhaustive]`; `tests/stretch2.rs` denies `unfulfilled_lint_expectations` and calls `quote_pence` under `#[expect(deprecated)]`, so it only builds once the function is deprecated; and helpers in `tests/source/mod.rs` read `src/` for what no build shows, such as `#[non_exhaustive]` on `QuoteOptions`, how `Carrier` is sealed and the `compile_fail` examples.
+  - The shops that depend on the crate are a callers' suite in `tests/callers/mod.rs`, which runs inside every stage's tests, so a change that breaks a caller fails every stage.
+  - Stretch 3's test also refuses a moved `rust-version` and any setting that quietens `incompatible_msrv`, in `src/`, `Cargo.toml` or a `clippy.toml` (41880f5).
+- **Crate versions.** The manifests ask for `proptest = "1"` (default features off, `std` on), `serde = "1"` with `derive`, and `serde_json = "1"`. On 2026-12-13 those resolved to proptest 1.12.0, serde 1.0.230 and serde_json 1.0.157.
+- **The open questions** were settled as proposed: hand-written fakes and a hand-written snapshot comparison, with `mockall` and `insta` shown in Energy bill's walkthrough; `proptest` as a dev-dependency of Energy bill; workspaces and features in one challenge; and a capstone that teaches three topics.
+- **What the tests can't see.** Each is named in the brief or the walkthrough.
+  - Coffee cart: `#[must_use]` on `build`, above.
+  - Loyalty card and Energy bill: a `regression` check proves red then green, not that the learner's tests are thorough.
+  - Pet hotel's `Cargo.toml` checks read text, so they can't tell which level goes with which lint, or `pedantic = "allow"` from `"warn"`, and `reason` is looked for once in `src/lib.rs`, not once per attribute. Nothing reads the example, so an `#[allow]` there slips past.
+  - Planting plan's links are checked as written, not as resolving.
+  - Route planner: what `precise` adds.
+  - Shipping rates: the MSRV isn't run. Clippy's `incompatible_msrv` stands in for Rust 1.75, and it knows about the standard library, not the language.
+- **The container.** The image needed no change for Level 8. Its pre-fetch runs `cargo fetch` for each starter and again with the solution overlaid, and `cargo fetch` takes every workspace member's dependencies, optional ones included, so Route planner's `crates/geo` and its optional serde are covered; Energy bill's `proptest` comes from its starter. The Dockerfile's comment now says so. With `CARGO_NET_OFFLINE=true` and no network, Energy bill's and Route planner's solutions build and pass their tests in the image, Route planner's with `--features serde` and `--features eta` too.

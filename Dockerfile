@@ -42,9 +42,12 @@ RUN curl -fsSL https://claude.ai/install.sh | bash -s ${CLAUDE_CODE_VERSION} \
  && claude --version
 
 # Download the crates the challenges use, so the first check of a Level 7 or
-# later challenge doesn't wait on serde and tokio. A solution can change
-# Cargo.toml (the learner adds a crate the starter doesn't have), so fetch for
-# the starter, then again with the solution overlaid on it.
+# later challenge doesn't wait on serde, proptest and tokio. A solution can
+# change Cargo.toml (the learner adds a crate the starter doesn't have, or
+# splits the crate into a workspace with members of its own), so fetch for the
+# starter, then again with the solution overlaid on it. cargo fetch takes the
+# dependencies of every workspace member, optional ones included, whichever
+# features are on.
 COPY --chown=rusty:rusty content/ /tmp/content/
 RUN for d in /tmp/content/*/*/; do \
       [ -f "$d/starter/Cargo.toml" ] || continue; \

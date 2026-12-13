@@ -1494,7 +1494,6 @@ links = [
 ]
 
 # ---- Level 8 ----
-# not yet covered
 [[topic]]
 id = "builder-pattern"
 level = 8

@@ -10,7 +10,7 @@ A challenge is one core exercise plus three stretches, 30–50 minutes in all. T
 
 ## Status
 
-Levels 1 to 7 are complete: 48 challenges covering every topic planned for them. Level 8 has no challenges yet, and Levels 9 and 10 have one each; all three are greyed out until they're finished. Developed on macOS. CI builds and tests everything on Linux, and the container image is Linux (amd64 and arm64). Windows hasn't been tried yet.
+Levels 1 to 8 are complete: 55 challenges covering every topic planned for them. Levels 9 and 10 have one challenge each so far; both are greyed out until they're finished. Developed on macOS. CI builds and tests everything on Linux, and the container image is Linux (amd64 and arm64). Windows hasn't been tried yet.
 
 ## Inspiration
 
