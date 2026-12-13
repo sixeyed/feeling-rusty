@@ -37,8 +37,12 @@ fn the_promise_of_rust_1_75_is_kept_not_moved_or_hidden() {
     );
     for config in ["clippy.toml", ".clippy.toml"] {
         let text = source::crate_file(config).unwrap_or_default();
+        let sets_msrv = text.lines().any(|line| {
+            line.split_once('=')
+                .is_some_and(|(key, _)| key.trim().trim_matches('"') == "msrv")
+        });
         assert!(
-            !text.contains("msrv"),
+            !sets_msrv,
             "{config} sets an msrv for clippy: rust-version in Cargo.toml is the one promise"
         );
     }

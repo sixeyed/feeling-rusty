@@ -61,16 +61,28 @@ fn quote_options_is_marked_non_exhaustive() {
 
 #[test]
 fn an_example_shows_the_struct_literal_callers_can_no_longer_write() {
-    let shown = source::examples().iter().any(|example| {
-        let code: String = example.code.split_whitespace().collect();
-        example.is("compile_fail")
-            && code.contains("QuoteOptions{")
-            && code.contains("speed:")
-            && code.contains("cover_pence:")
-            && example.imports_what_it_uses(&["QuoteOptions", "Speed"])
-    });
+    let examples = source::examples();
+    let literals: Vec<&source::Example> = examples
+        .iter()
+        .filter(|example| {
+            let code: String = example.code.split_whitespace().collect();
+            example.is("compile_fail")
+                && code.contains("QuoteOptions{")
+                && code.contains("speed:")
+                && code.contains("cover_pence:")
+        })
+        .collect();
     assert!(
-        shown,
-        "no example marked compile_fail builds QuoteOptions with a struct literal that names both fields, speed and cover_pence, and imports each type it uses"
+        !literals.is_empty(),
+        "no example marked compile_fail builds QuoteOptions with a struct literal that names both fields, speed and cover_pence"
+    );
+    let missing = literals
+        .iter()
+        .map(|example| example.missing_imports(&["QuoteOptions", "Speed"]))
+        .min_by_key(Vec::len)
+        .unwrap_or_default();
+    assert!(
+        missing.is_empty(),
+        "the compile_fail example uses {missing:?} without importing it, so it fails for that reason: bring it in with a `use`, or write its path, as in `l8_shipping_rates::Speed`"
     );
 }

@@ -184,8 +184,8 @@ pub struct Example {
     /// What follows the opening fence, such as `compile_fail` or
     /// `rust,no_run`, split at the commas.
     pub attributes: Vec<String>,
-    /// The code, hidden `#` lines included, with every run of whitespace
-    /// made one space.
+    /// The code, hidden `#` lines included, with its comments taken out
+    /// and every run of whitespace made one space.
     pub code: String,
 }
 
@@ -194,32 +194,40 @@ impl Example {
         self.attributes.iter().any(|a| a == attribute)
     }
 
-    /// Whether each of `names` that the example uses is brought in by a
-    /// `use` (a glob counts), or written with its path, as in
-    /// `l8_shipping_rates::Speed`. An example that uses a type it never
-    /// imports fails to compile for that reason, not the one it's showing.
-    pub fn imports_what_it_uses(&self, names: &[&str]) -> bool {
-        let uses: Vec<&str> = self
-            .code
-            .split(';')
-            .map(str::trim)
-            .filter(|statement| statement.starts_with("use "))
-            .collect();
-        names.iter().all(|name| {
-            find_word(&self.code, name).is_none()
-                || uses
-                    .iter()
-                    .any(|u| find_word(u, name).is_some() || u.ends_with("::*"))
-                || self
-                    .code
-                    .match_indices(&format!("::{name}"))
-                    .any(|(at, path)| {
-                        self.code[at + path.len()..]
-                            .chars()
-                            .next()
-                            .is_none_or(|c| !(c.is_alphanumeric() || c == '_'))
-                    })
-        })
+    /// Which of `names` the example uses without importing. A name counts
+    /// as imported if a `use` anywhere in the example names it, or is a
+    /// glob (`use l8_shipping_rates::*;`), or if the example writes it with
+    /// a path, as in `l8_shipping_rates::Speed`. An example that uses a type
+    /// it never imports fails to compile for that reason, not the one it's
+    /// there to show.
+    pub fn missing_imports<'a>(&self, names: &[&'a str]) -> Vec<&'a str> {
+        let code = &self.code;
+        let mut uses = Vec::new();
+        let mut from = 0;
+        while let Some(at) = find_word(&code[from..], "use").map(|i| i + from) {
+            let end = code[at..].find(';').map_or(code.len(), |i| at + i);
+            uses.push(&code[at..end]);
+            from = end.max(at + 3);
+        }
+        let with_path = |name: &str| {
+            code.match_indices(&format!("::{name}")).any(|(at, path)| {
+                code[at + path.len()..]
+                    .chars()
+                    .next()
+                    .map_or(true, |c| !(c.is_alphanumeric() || c == '_'))
+            })
+        };
+        names
+            .iter()
+            .copied()
+            .filter(|name| {
+                find_word(code, name).is_some()
+                    && !uses
+                        .iter()
+                        .any(|u| find_word(u, name).is_some() || u.trim_end().ends_with('*'))
+                    && !with_path(name)
+            })
+            .collect()
     }
 }
 
@@ -241,11 +249,7 @@ pub fn examples() -> Vec<Example> {
                 if let Some((attributes, lines)) = open.take() {
                     examples.push(Example {
                         attributes,
-                        code: lines
-                            .join(" ")
-                            .split_whitespace()
-                            .collect::<Vec<_>>()
-                            .join(" "),
+                        code: code(&lines.join("\n")),
                     });
                 } else {
                     let attributes = fence
@@ -256,7 +260,12 @@ pub fn examples() -> Vec<Example> {
                     open = Some((attributes, Vec::new()));
                 }
             } else if let Some((_, lines)) = open.as_mut() {
-                let shown = doc.strip_prefix('#').map_or(doc, str::trim_start);
+                // rustdoc hides a line that is `#` alone or starts `# `.
+                let shown = if doc == "#" {
+                    ""
+                } else {
+                    doc.strip_prefix("# ").unwrap_or(doc)
+                };
                 lines.push(shown.to_string());
             }
         }

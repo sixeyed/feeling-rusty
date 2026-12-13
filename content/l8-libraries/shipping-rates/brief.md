@@ -163,7 +163,7 @@ Then finish as a release would: formatted, clippy-clean, and every example passi
 What this stage needs:
 
 - the tests: `rust-version` is still 1.75; no file under `src/` uses `LazyLock` or names `incompatible_msrv` or `msrv`, comments aside, and neither `Cargo.toml` nor a `clippy.toml` mentions them; each carrier's `bands` is the same slice every time; and the prices haven't changed;
-- `src/rates.rs` has no `LazyLock` left, comments aside: the same rule, shown as a row of its own for the file the statics are in;
+- `src/rates.rs` has no `LazyLock` left, comments aside. This is a check of its own, not a test, and the runner shows it as its own row, "Read the rate cards without LazyLock, which needs Rust 1.80". It reads only that file; the tests' rule covers the rest of `src/`;
 - `cargo test --doc`;
 - `cargo fmt --check`;
 - `cargo clippy --all-targets -- -D warnings`, last.
