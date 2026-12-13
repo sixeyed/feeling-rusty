@@ -120,6 +120,20 @@ pub fn safe_join(ws: &Path, rel: &str) -> Result<PathBuf> {
     Ok(ws.join(rel_path))
 }
 
+/// Create a file that mustn't exist yet, making any missing folders. Fails with
+/// `AlreadyExists` rather than overwrite, even a file that appeared a moment ago.
+pub fn create_new_file(path: &Path, content: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)?;
+    file.write_all(content.as_bytes())
+}
+
 /// Relative paths of the text files in the workspace, sorted, sources first.
 pub fn list_files(ws: &Path) -> Vec<String> {
     let mut files: Vec<String> = crate::content::read_text_tree(ws)
@@ -197,6 +211,21 @@ mod tests {
             std::fs::read_to_string(ws.join("tests/card_text.rs")).unwrap(),
             mine
         );
+    }
+
+    #[test]
+    fn create_new_file_makes_folders_and_never_overwrites() {
+        let dir = tempfile::tempdir().unwrap();
+        let nested = dir.path().join("crates/geo/src/lib.rs");
+        create_new_file(&nested, "").unwrap();
+        assert_eq!(std::fs::read_to_string(&nested).unwrap(), "");
+
+        let existing = dir.path().join("tests/stamps.rs");
+        std::fs::create_dir_all(existing.parent().unwrap()).unwrap();
+        std::fs::write(&existing, "mine").unwrap();
+        let err = create_new_file(&existing, "").unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(std::fs::read_to_string(&existing).unwrap(), "mine");
     }
 
     #[test]

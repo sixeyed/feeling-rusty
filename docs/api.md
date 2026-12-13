@@ -97,12 +97,13 @@ interface TutorMessage { role: "user" | "assistant"; kind: "chat" | "explain" | 
 | GET | `/challenges/{id}/files` | | `{ "files": string[] }` | Relative paths in the workspace, sorted. Excludes `target/`, `.git/`, `Cargo.lock`. |
 | GET | `/challenges/{id}/file?path=src/lib.rs` | | `{ "path": string, "content": string }` | |
 | PUT | `/challenges/{id}/file?path=src/lib.rs` | `{ "content": string }` | `204` | Saving triggers a check, same as an external edit. |
+| POST | `/challenges/{id}/file?path=tests/stamps.rs` | `{ "content": string }` | `201` | Creates a new file, and any missing folders. Never overwrites: 409 if the path already exists. Triggers a check. |
 | GET | `/challenges/{id}/events` | | SSE | See below. |
 | GET | `/challenges/{id}/tutor` | | `{ "messages": TutorMessage[] }` | Conversation so far. |
 | POST | `/challenges/{id}/tutor` | `{ "message": string, "kind": "chat" \| "explain" \| "review", "attachment": string \| null }` | SSE | See below. `attachment` is e.g. the failing test's output for `explain`. |
 | DELETE | `/challenges/{id}/tutor` | | `204` | Forget the conversation. |
 
-Every `/challenges/{id}` endpoint returns 404 for a challenge in a level that isn't open yet, unless the server runs with `--all-levels`. `files`, `file`, `open` and `POST tutor` return 409 until the challenge is started. `give-up` returns 409 unless the stage is the active one. `file` returns 400 for a path outside the workspace. `POST tutor` returns 400 for an empty message; `kind` defaults to `chat`, and `attachment` may be left out. `heartbeat` counts at most 60 seconds per call. A `regression` check produces two `CheckItem`s: one for the test failing on the original code, one for it passing on the learner's.
+Every `/challenges/{id}` endpoint returns 404 for a challenge in a level that isn't open yet, unless the server runs with `--all-levels`. `files`, `file`, `open` and `POST tutor` return 409 until the challenge is started. `give-up` returns 409 unless the stage is the active one. `file` returns 400 for a path outside the workspace or under `target/` or `.git/` or named `Cargo.lock`. `POST tutor` returns 400 for an empty message; `kind` defaults to `chat`, and `attachment` may be left out. `heartbeat` counts at most 60 seconds per call. A `regression` check produces two `CheckItem`s: one for the test failing on the original code, one for it passing on the learner's.
 
 ### Event stream: `GET /challenges/{id}/events`
 

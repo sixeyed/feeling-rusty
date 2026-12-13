@@ -65,7 +65,10 @@ pub fn router(app: Shared) -> Router {
         .route("/challenges/{id}/open", post(open_editor))
         .route("/challenges/{id}/heartbeat", post(heartbeat))
         .route("/challenges/{id}/files", get(files))
-        .route("/challenges/{id}/file", get(read_file).put(write_file))
+        .route(
+            "/challenges/{id}/file",
+            get(read_file).put(write_file).post(create_file),
+        )
         .route("/challenges/{id}/events", get(events))
         .route(
             "/challenges/{id}/tutor",
@@ -393,6 +396,26 @@ async fn write_file(
         request_check(&app, &id);
     }
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Like `write_file`, but only for a file that doesn't exist yet: never overwrites.
+async fn create_file(
+    State(app): State<Shared>,
+    AxPath(id): AxPath<String>,
+    Query(q): Query<FileQuery>,
+    Json(body): Json<FileBody>,
+) -> ApiResult<StatusCode> {
+    let ws = started_workspace(&app, &id)?;
+    let path = workspace::safe_join(&ws, &q.path).map_err(|_| bad("invalid path"))?;
+    match workspace::create_new_file(&path, &body.content) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            return Err(conflict("file already exists"));
+        }
+        Err(e) => return Err(e.into()),
+    }
+    request_check(&app, &id);
+    Ok(StatusCode::CREATED)
 }
 
 fn sse_json(name: &str, data: &impl serde::Serialize) -> SseEvent {

@@ -36,7 +36,7 @@ No Rust install needed; the image has the toolchain, clippy, rustfmt and Claude 
 docker run -d -p 7878:7878 -v feeling-rusty:/data ghcr.io/sixeyed/feeling-rusty:0.1
 ```
 
-Then browse to http://localhost:7878. Your workspaces and progress are kept in the `feeling-rusty` volume, and you edit in the page's own editor.
+Then browse to http://localhost:7878. Your workspaces and progress are kept in the `feeling-rusty` volume, and you edit in the page's own editor. Its **New file** button creates files too, such as a new test file or a crate in a new folder.
 
 The image already holds the crates the challenges use, so nothing large is downloaded. But the first time you check a challenge that uses crates, cargo still asks crates.io which versions exist, so that first check needs the network. To run a container with no network, start it with `-e CARGO_NET_OFFLINE=true`, and cargo works out versions from the crates in the image. That has two limits:
 

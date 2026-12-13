@@ -68,6 +68,7 @@ export const httpApi: Api = {
     json<{ path: string; content: string }>('GET', challengeUrl(id, `/file?path=${encodeURIComponent(path)}`)),
   writeFile: (id, path, content, keepalive) =>
     empty('PUT', challengeUrl(id, `/file?path=${encodeURIComponent(path)}`), { content }, keepalive ? { keepalive: true } : undefined),
+  createFile: (id, path, content) => empty('POST', challengeUrl(id, `/file?path=${encodeURIComponent(path)}`), { content }),
 
   events(id: string, handlers: EventHandlers): () => void {
     let source: EventSource | null = null;
