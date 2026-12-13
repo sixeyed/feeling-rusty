@@ -84,9 +84,9 @@ The stage is held by four checks:
 - the tests;
 - clippy;
 - `Cargo.toml` mentions `pedantic` and `priority`, and doesn't name `doc_markdown`, `cast_lossless`, `uninlined_format_args` or `struct_excessive_bools`, so the findings are dealt with in the code rather than switched off in the table. The check reads the file as text and a `#` comment counts, so don't name those four in a comment there either;
-- `src/lib.rs` names `struct_excessive_bools`, has an `expect(` and a `reason`, and has no `allow(` at all.
+- `src/lib.rs` names `struct_excessive_bools`, has an `expect(` and a `reason`, has no `allow(` at all, and doesn't name `doc_markdown`, `cast_lossless` or `uninlined_format_args`, so one `#![expect(...)]` at the top of the crate naming all four lints doesn't stand in for fixing the first three.
 
-These are text checks, so they can't do everything. An `#[expect]` is met whenever the code beneath it would trip the lint, whatever level the table sets, so it can't show that `pedantic` is on: the `Cargo.toml` check stands in for that, and getting the priority right is what keeps clippy happy. And `reason` is looked for once in the file, so it can't tell whether *each* `#[expect]` has one: give both a reason.
+These are text checks, so they can't do everything. An `#[expect]` is met whenever the code beneath it would trip the lint, whatever level the table sets, so it can't show that `pedantic` is on: the `Cargo.toml` check stands in for that, and getting the priority right is what keeps clippy happy. That check reads text too, so it can't tell `pedantic = "allow"` from `"warn"`: the group only does its job at `warn`. And `reason` is looked for once in the file, so it can't tell whether *each* `#[expect]` has one: give both a reason.
 
 <!-- stage: stretch2 -->
 The `restriction` group is different. Its lints forbid things that are fine in most code and wrong in some: `as` casts, indexing with `[]`, arithmetic that could overflow. Some of them contradict other lints: `implicit_return` wants a `return` at the end of every function, which the `style` group's `needless_return` asks you to leave out. It's a shelf to choose from one lint at a time, and clippy says so if you turn the group on: "`clippy::restriction` is not meant to be enabled as a group", from `clippy::blanket_clippy_restriction_lints`, along with a few dozen findings.

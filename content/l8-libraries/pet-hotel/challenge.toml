@@ -25,7 +25,7 @@ checks = [
   { kind = "test" },
   { kind = "clippy" },
   { kind = "source", file = "Cargo.toml", needs = ["pedantic", "priority"], forbids = ["doc_markdown", "cast_lossless", "uninlined_format_args", "struct_excessive_bools"], message = "Turn on clippy's pedantic group, with a priority below the single lints" },
-  { kind = "source", file = "src/lib.rs", needs = ["expect(", "reason", "struct_excessive_bools"], forbids = ["allow("], message = "Mark each exception with #[expect] and a reason, not #[allow]" },
+  { kind = "source", file = "src/lib.rs", needs = ["expect(", "reason", "struct_excessive_bools"], forbids = ["allow(", "doc_markdown", "cast_lossless", "uninlined_format_args"], message = "Mark each exception with #[expect] and a reason, not #[allow]" },
 ]
 
 [[stage]]

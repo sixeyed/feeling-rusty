@@ -35,7 +35,7 @@ Move the geometry into a member crate called `geo`, in `crates/geo`:
 - Copy everything in `src/geo.rs` to `crates/geo/src/lib.rs`, including its unit tests.
 - In `crates/geo/Cargo.toml`, name the package `geo`, at version `0.1.0` and edition `2021`. It needs serde, as the planner does, since `Point` derives `Serialize` and `Deserialize`. The `no-rounding` feature belongs to the geometry too, so move it from the planner's `[features]` to geo's (no test checks this, but stretch 3 needs it).
 - In the planner's `Cargo.toml`, add a `[workspace]` table with `crates/geo` as a member, and a path dependency on it.
-- In `src/lib.rs`, take out `pub mod geo;`. The line `use geo::{distance, Point};` stays as it is: with no module called `geo` any more, the name means the crate. Then delete `src/geo.rs`. The page can't delete a file, but once `pub mod geo;` has gone nothing reads it, so you can leave it to your own editor or a terminal.
+- In `src/lib.rs`, take out `pub mod geo;`. The line `use geo::{distance, Point};` stays as it is: with no module called `geo` any more, the name means the crate. Then delete `src/geo.rs`. The page can't delete a file, but once `pub mod geo;` has gone nothing reads it, so the file can stay, or be deleted in your own editor or a terminal.
 
 The planner's `[lints]` table stays where it is for now; stretch 1 comes back to it.
 

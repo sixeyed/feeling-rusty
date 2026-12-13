@@ -510,7 +510,6 @@ async fn run_unit(dir: &Path, env: &CheckEnv) -> CheckItem {
     }
 }
 
-/// The learner's own test must fail on the untouched starter and pass on their code.
 /// Did the regression test fail on the original code? Only if one of its tests failed there,
 /// or the run was stopped for taking too long (every test is then listed as not run). A run
 /// that crashed before reporting, or ran no tests, caught nothing.
@@ -520,6 +519,7 @@ fn failed_on_baseline(tests: &[TestResult]) -> bool {
         .any(|t| matches!(t.status, "failed" | "not-run"))
 }
 
+/// The learner's own test must fail on the untouched starter and pass on their code.
 async fn run_regression(
     challenge: &Challenge,
     baseline_src: &Path,
