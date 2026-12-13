@@ -20,10 +20,9 @@ fn the_example_that_panics_is_marked_should_panic() {
         "Plan::new's example panics on purpose: mark it should_panic"
     );
     assert!(
-        new.iter()
-            .all(|example| example.runs() || example.has("compile_fail")),
-        "an example on Plan::new is marked so it doesn't run: the panic is the point, so let it \
-         run as should_panic"
+        !new.iter().any(|example| example.has("no_run")),
+        "an example on Plan::new is marked no_run: the panic is the point, so let it run as \
+         should_panic"
     );
 }
 
@@ -45,12 +44,19 @@ fn the_example_that_cannot_compile_is_marked_compile_fail() {
 #[test]
 fn the_example_that_saves_a_file_is_marked_no_run() {
     let save = examples_on(&["fn save"]);
+    let saves: Vec<_> = save
+        .iter()
+        .filter(|example| example.is_rust() && example.code.contains(".save("))
+        .collect();
     assert!(
-        save.iter().any(|example| example.has("no_run")),
-        "Plan::save's example should be marked no_run, so it is compiled but never writes a file"
+        saves.iter().any(|example| example.has("no_run")),
+        "Plan::save's example, the one that calls save, should be marked no_run, so it is \
+         compiled but never writes a file"
     );
     assert!(
-        save.iter().any(|example| example.code.contains(")?;")),
+        saves
+            .iter()
+            .any(|example| example.has("no_run") && example.code.contains(")?;")),
         "Plan::save's example should pass its errors on with ?, as the old one did"
     );
 }

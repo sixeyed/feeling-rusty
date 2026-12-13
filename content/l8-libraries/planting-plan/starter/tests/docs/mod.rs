@@ -165,12 +165,33 @@ impl Example {
         self.attributes.iter().any(|a| a == attribute)
     }
 
-    /// Whether rustdoc compiles and runs it as Rust: no language other
-    /// than `rust`, and nothing that stops it running.
+    /// Whether rustdoc reads it as Rust: every word after the fence is
+    /// `rust` or one of rustdoc's own attributes, such as `should_panic` or
+    /// `edition2021`, and none of them is another language, such as `text`.
+    pub fn is_rust(&self) -> bool {
+        self.attributes.iter().all(|a| {
+            [
+                "rust",
+                "should_panic",
+                "no_run",
+                "compile_fail",
+                "ignore",
+                "test_harness",
+                "standalone_crate",
+            ]
+            .contains(&a.as_str())
+                || a.starts_with("edition")
+                || a.starts_with("ignore-")
+        })
+    }
+
+    /// Whether rustdoc compiles and runs it: Rust, and not marked
+    /// `no_run`, `compile_fail` or `ignore`.
     pub fn runs(&self) -> bool {
-        self.attributes
-            .iter()
-            .all(|a| a == "rust" || a == "should_panic")
+        self.is_rust()
+            && !["no_run", "compile_fail", "ignore"]
+                .iter()
+                .any(|a| self.has(a))
     }
 }
 
