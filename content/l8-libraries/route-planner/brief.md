@@ -31,11 +31,11 @@ edition = "2021"
 
 Move the geometry into a member crate called `geo`, in `crates/geo`:
 
-- Create `crates/geo/Cargo.toml` and `crates/geo/src/lib.rs`, with "New file" in the page or in your own editor.
-- Move everything in `src/geo.rs` to `crates/geo/src/lib.rs`, including its unit tests, and delete `src/geo.rs`.
+- Create `crates/geo/Cargo.toml` and `crates/geo/src/lib.rs`, with "New file" in the page's file list (it takes a path from the challenge folder and makes the folders for you) or in your own editor.
+- Copy everything in `src/geo.rs` to `crates/geo/src/lib.rs`, including its unit tests.
 - In `crates/geo/Cargo.toml`, name the package `geo`, at version `0.1.0` and edition `2021`. It needs serde, as the planner does, since `Point` derives `Serialize` and `Deserialize`. The `no-rounding` feature belongs to the geometry too, so move it from the planner's `[features]` to geo's (no test checks this, but stretch 3 needs it).
 - In the planner's `Cargo.toml`, add a `[workspace]` table with `crates/geo` as a member, and a path dependency on it.
-- In `src/lib.rs`, take out `pub mod geo;`. The line `use geo::{distance, Point};` stays as it is: with no module called `geo` any more, the name means the crate.
+- In `src/lib.rs`, take out `pub mod geo;`. The line `use geo::{distance, Point};` stays as it is: with no module called `geo` any more, the name means the crate. Then delete `src/geo.rs`. The page can't delete a file, but once `pub mod geo;` has gone nothing reads it, so you can leave it to your own editor or a terminal.
 
 The planner's `[lints]` table stays where it is for now; stretch 1 comes back to it.
 
@@ -46,6 +46,9 @@ On the way you may meet:
 - error[E0432]: unresolved import `geo`, in the tests, with "help: a similar path exists" offering `l8_route_planner::geo::{distance, Point}`. That's the starter: there's no `geo` crate yet. Leave the tests as they are.
 - "manifest is missing either a `[package]` or a `[workspace]`", under "failed to load manifest for workspace member", when `crates/geo/Cargo.toml` is still empty.
 - error[E0432]: unresolved import `serde`, "use of unresolved module or unlinked crate `serde`", in `crates/geo/src/lib.rs`: geo's own manifest has to list serde. Each package lists its own dependencies.
+- error[E0308]: mismatched types, in the tests: "expected `geo::Point`, found `l8_route_planner::geo::Point`", with the note "`l8_route_planner::geo::Point` and `geo::Point` have similar names, but are actually distinct types". The dependency is in, but the planner still has its own `geo` module, so there are two `Point`s, and the planner's `DEPOT`, `Stop` and `Route` use the old one. Taking out `pub mod geo;` ends it.
+- error[E0583]: file not found for module `geo`, at `pub mod geo;`, if `src/geo.rs` goes before that line does.
+- warning: unexpected `cfg` condition value: `no-rounding`, at the `cfg!` in geo's `distance`, with "note: no expected values for `feature`" and "help: consider adding `no-rounding` as a feature in `Cargo.toml`": the feature hasn't moved to geo's manifest yet. Left like that, it comes back in stretch 3 as the error "package `eta` depends on `geo` with feature `no-rounding` but `geo` does not have that feature".
 
 <!-- stage: stretch1 -->
 The two manifests now say some of the same things: the version, the edition, serde, and (once geo has them) the house rules. Two copies drift apart. A workspace can hold the shared values in the root manifest, in three tables, and a member takes each value by saying `workspace = true` for it. The bakery again:
@@ -123,9 +126,9 @@ Make serde optional in both packages:
 - In geo: serde becomes `optional = true` in `[dependencies]` (still `workspace = true`), a feature `serde = ["dep:serde"]` turns it on, and `Point` derives `serde::Serialize` and `serde::Deserialize` only with that feature.
 - In the planner: the same for `Stop` and `Route`, with a feature `serde` of its own. A `Stop` holds a `Point`, so the planner's feature has to turn on geo's too. A feature can do that: `"geo/serde"` in its list turns on geo's `serde` feature.
 
-`[workspace.dependencies]` can't say `optional`; each member says it where it uses the dependency. The brief asks for `serde = ["dep:serde"]`, but the tests can't tell it from the feature cargo makes by itself for an optional dependency, so that part isn't checked; the walkthrough says why `dep:` is worth having.
+`[workspace.dependencies]` can't say `optional`; each member says it where it uses the dependency. Write each feature with `dep:serde` in its list. The tests can't tell that from the feature cargo makes by itself for an optional dependency, so the `dep:` part isn't checked; the walkthrough says why it's worth having.
 
-This stage's tests run twice, as two rows in the runner. `tests/stretch2.rs` runs with the default features and checks that serde is off: `serialisable!(Point)`, from `tests/probe/mod.rs`, is `true` when the type implements `Serialize` in this build and `false` when it doesn't, without failing to compile either way. `tests/stretch2_serde.rs` runs with `--features serde` and sends points and routes through JSON with serde_json. It starts with `#![cfg(feature = "serde")]`, so without the feature it builds to an empty test binary rather than failing to compile. To run it yourself: `cargo test --test stretch2_serde --features serde`. (`--all-features` turns serde on, so `tests/stretch2.rs` fails under it, as it should.)
+This stage's tests run twice, as two rows in the runner. `tests/stretch2.rs` runs with the default features and checks that serde is off. It reads both manifests for `optional = true` on serde (inline, dotted or in a `[dependencies.serde]` table), and `serialisable!(Point)`, from `tests/probe/mod.rs`, is `true` when the type implements `Serialize` in this build and `false` when it doesn't, without failing to compile either way. `tests/stretch2_serde.rs` runs with `--features serde` and sends points and routes through JSON with serde_json. It starts with `#![cfg(feature = "serde")]`, so without the feature it builds to an empty test binary rather than failing to compile. To run it yourself: `cargo test --test stretch2_serde --features serde`. (`--all-features` turns serde on, so `tests/stretch2.rs` fails under it, as it should.)
 
 On the way you may meet:
 
@@ -154,3 +157,7 @@ Fix it with a feature that adds:
 Change both manifests before you build. Once eta is a member, cargo works out the lock file as if every feature of every member were on, so if geo drops `no-rounding` while eta still asks for it, every build stops, the default one too: "package `eta` depends on `geo` with feature `no-rounding` but `geo` does not have that feature", with "help: available features: precise, serde".
 
 `tests/stretch3.rs` runs with the default features: it checks that the planner rounds and that the `eta` feature is off, and it reads the manifests: eta is an optional dependency of the planner, geo has a `precise` feature and no `no-rounding`, and eta's dependency on geo lists `precise` (eta's manifest can be in `eta/` or, if you'd rather move it, `crates/eta/`). `tests/stretch3_eta.rs` runs with `--features eta` and checks that `minutes` uses the exact distance while the planner and `geo::distance` still round.
+
+What `precise` adds isn't checked: no test can call `exact_distance`, since the default build doesn't turn `precise` on, and a test that called it with eta on would stop the eta row building before it showed you the rounding go. So an empty `precise`, with eta working out the distance itself, would pass; the feature is meant to carry `exact_distance`.
+
+`cargo test --features eta` runs every test file with eta on, so `tests/stretch3.rs` fails under it, as it should; `--all-features` fails `tests/stretch2.rs` as well. The runner runs each file with its own features.

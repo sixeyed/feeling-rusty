@@ -29,7 +29,7 @@ serde has to become something a caller turns on. Ask what has to change in a cra
 
 ---
 
-In each manifest, serde's dependency gains one key and `[features]` gains one entry. In each `lib.rs`, the derive attribute splits in two: the std traits stay in a plain `derive`, and serde's two move under `cfg_attr`, written as full paths since there's no `use serde` any more. The planner's feature lists two things, because a `Route` can't be serialised unless its points can.
+In each manifest, serde's dependency gains one key and `[features]` gains one entry; the planner's entry is also where the brief's forwarding goes. In each `lib.rs`, the derive attribute splits in two: the std traits stay in a plain `derive`, and serde's move under `cfg_attr`, written as full paths since there's no `use serde` any more.
 
 <!-- stage: stretch3 -->
 Bring eta in first and watch what happens to the planner's rounding when it's in the build. Which crate asked for that, and who got it?

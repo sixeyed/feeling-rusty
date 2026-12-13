@@ -1,7 +1,9 @@
 //! Stretch 2, default features: serde is turned off.
 
+mod common;
 mod probe;
 
+use common::manifest;
 use geo::Point;
 use l8_route_planner::Route;
 use probe::serialisable;
@@ -9,6 +11,17 @@ use probe::serialisable;
 #[test]
 fn the_serde_feature_is_off_by_default() {
     assert!(!serde_is_on());
+}
+
+#[test]
+fn serde_is_an_optional_dependency_of_both_packages() {
+    for file in ["Cargo.toml", "crates/geo/Cargo.toml"] {
+        let m = manifest(file);
+        assert!(
+            m.says("dependencies.serde.optional", "true"),
+            "{file} should make serde an optional dependency"
+        );
+    }
 }
 
 #[test]
