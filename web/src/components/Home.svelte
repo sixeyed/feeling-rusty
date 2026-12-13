@@ -193,6 +193,7 @@
 
       <footer class="foot">
         <span>Workspaces live in <span class="mono">{state.workspace_root}</span></span>
+        <span>Feeling Rusty? <span class="mono">{state.version}</span></span>
       </footer>
     {/if}
   </main>
@@ -505,6 +506,10 @@
   }
 
   .foot {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px 24px;
     margin-top: 56px;
     padding-top: 16px;
     border-top: 1px solid var(--border);
