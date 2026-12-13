@@ -22,7 +22,7 @@ title = "Properties, not examples"
 checks = [
   { kind = "regression", test = "props" },
   { kind = "test" },
-  { kind = "source", file = "tests/props.rs", needs = ["instalments", "format_pounds", "parse_pounds"], message = "Write a property for instalments and one for formatting then parsing" },
+  { kind = "source", file = "tests/props.rs", needs = ["instalments(", "format_pounds(", "parse_pounds("], message = "Write a property for instalments and one for formatting then parsing" },
 ]
 
 [[stage]]

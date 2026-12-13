@@ -14,22 +14,22 @@ Three pieces: the trait and `EmailNotifier` in the library, the fake in `tests/f
 
 ---
 
-The fake keeps its notices in a `RefCell<Vec<String>>`, changed through `borrow_mut` in `send` and read through `borrow` in `sent`, which hands back a copy. `#[derive(Default)]` makes an empty one for `new`. To leave a loop early there's `break`, and `Iterator::any` stops at the first `true`.
+`Notifier::send` takes `&self`, yet the fake has to change every time it's called: that's the job `RefCell` did in Band practice. For the retries, a loop can end early with `break`, and `Iterator::any` stops at the first `true`.
 
 ---
 
-`send_bill`'s starter loop is the customers' complaint: it keeps sending after a notice has got through. In the new `send_bill`, each notifier gets tries of its own that end at its first success, and the count goes up once for each notifier that got through, however many tries it took.
+In `send_bill`, the starter's inner loop is where the customers' complaint comes from: look at what it does after a try succeeds. That loop needs a way out, and the number `send_bill` returns counts notifiers, not successful tries.
 
 <!-- stage: stretch2 -->
 Write the two properties before you change any code, and run them on the starter. Each prints a minimal failing input: work that input through the function by hand. Both bugs are in how the money is held on its way through.
 
 ---
 
-A property with two inputs has two `name in strategy` arguments, separated by a comma. `instalments` rounds a share held as an `f64`, and `parse_pounds` multiplies an `f64` by 100 and truncates with `as`. Integer `/` and `%` share pence out exactly, and `strip_prefix`, `split_once` and `parse::<u64>()` take text apart.
+A property with two inputs has two `name in strategy` arguments, separated by a comma. `instalments` rounds a share held as an `f64`, and `parse_pounds` multiplies an `f64` by 100 and truncates with `as`. Both fixes keep the money in integers the whole way through: `u64` has `%` as well as `/`.
 
 ---
 
-In `instalments`, integer division gives what every month can pay, what it leaves over is a number of pennies, and the brief says which months take them. In `parse_pounds`, the pounds and the pence are two whole numbers either side of the point: check the brief's rules on the text of each before reading either as a number.
+The fixes are in `instalments` and `parse_pounds`, and they share nothing. In `parse_pounds`, don't turn the whole amount into one number: the text holds two whole numbers either side of the point, and the brief's rules are about the text, so they're checked, each one able to end the function with `None`, before either number is read.
 
 <!-- stage: stretch3 -->
 Change the code first and the snapshot second. The stage is about reading the difference the test prints before you accept it, so let the snapshot test fail once.

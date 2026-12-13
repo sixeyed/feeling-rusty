@@ -24,13 +24,15 @@ fn day_number(time: SystemTime) -> u64 {
 }
 ```
 
-Reading it once matters even with the real clock. The starter called `SystemTime::now()` three times, so the bill's `issued` and the account's `last_billed` could differ by a few nanoseconds, and the next bill's days were counted from a time no bill carries.
+Reading it once matters even with the real clock: the starter called `SystemTime::now()` three times, so the bill's `issued` and the account's `last_billed` could differ by a few nanoseconds.
 
-The bug was the starter dividing the *gap* by 86,400. That counts whole 24-hour periods, and a bill run at midnight is fifteen hours short of the 30th one, so it got 29. The doc comment asks for something else: the days after the last bill's day, up to this one's. That's a subtraction of two day numbers, and a day number is integer division of each time by 86,400, which is exact because Unix time gives every day exactly that many seconds. Both are integer division by the same number; what you divide is the whole difference.
+The bug was dividing the *gap* by 86,400, which counts whole 24-hour periods. From 09:00 on 1 March to 00:00 on 31 March is 29 days and 15 hours; the 30th whole period would end at 09:00 on 31 March, nine hours after the bill run, so it got 29. The doc comment asks for calendar days: the days after the last bill's day, up to this one's. Divide each time by 86,400 to get its day number, then subtract. That's exact because Unix time gives every day exactly 86,400 seconds.
 
-None of the tests could catch it while `bill` read the real clock, and the clock seam is the fix for that, not for the bug. The co-op's bill run happened at 09:00, so the real clock never hit the case. A fixed clock lets a test stand on the boundary on purpose: just after midnight, just before it, twice in one day.
+No test could catch it while `bill` read the real clock, and the bill run happened at 09:00, so the real clock never hit the case. A fixed clock lets a test stand on the boundary on purpose: just after midnight, just before it, twice in one day.
 
-`&impl Clock` makes `bill` generic, so the compiler builds a copy for `SystemClock` and another for the tests' `FixedClock`, and each call to `now()` is direct. `&dyn Clock` would work too, at the cost of a call through a table, and would be the choice if `bill` stored the clock alongside clocks of other types. The trait is the seam either way: production code passes `&SystemClock`, and only the tests know there's any other.
+Here the seam came already cut, because the tests had to compile against the starter. Cutting one from nothing takes three steps: declare a trait with just the method the code needs (`trait Clock { fn now(&self) -> SystemTime; }`); write the real implementation, `SystemClock`, whose body is the call the code made before; then add the parameter and send each direct call through it. Callers change once, to pass `&SystemClock`, and nothing behaves differently until a test passes another clock. Keep the trait as small as the code needs, since every fake has to implement all of it.
+
+`&impl Clock` makes `bill` generic: the compiler builds one copy for `SystemClock` and another for the tests' `FixedClock`. `&dyn Clock` would work too, with each call going through a table, and would be the choice if `bill` kept clocks of different types together.
 
 <!-- stage: stretch1 -->
 The library side:
@@ -146,7 +148,7 @@ pub fn parse_pounds(text: &str) -> Option<u64> {
 }
 ```
 
-The starter's `instalments` rounded `total / months` to the nearest penny and paid that every month. Twelve equal payments add up to a multiple of 12, so unless the total is one, they can't add up to it: £100.00 gave 833p twelve times, 9,996p, four pence short. A total and a number of months picked at random miss like this about three times in four, so 256 cases can't all pass.
+The starter's `instalments` rounded `total / months` to the nearest penny and paid that every month. Twelve equal payments add up to a multiple of 12, so unless the total is itself a multiple of 12, they can't add up to it: £100.00 gave 833p twelve times, 9,996p, four pence short. A total and a number of months picked at random miss like this about three times in four, so the chance that all 256 cases pass is too small to matter: about 1 in 10 to the power 150.
 
 `parse_pounds` read `£0.29` as the `f64` nearest 0.29, which is a shade under it, since 0.29 has no exact binary fraction. Times 100 that's 28.999999999999996, and `as u64` truncates it to 28. About one amount in seventeen between £0 and £100,000 comes back a penny short like this, so 256 cases miss it about once in five million runs. Rounding before the cast would have hidden it; reading pounds and pence as integers removes it.
 

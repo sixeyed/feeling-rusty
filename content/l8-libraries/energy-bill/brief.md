@@ -64,7 +64,7 @@ take_turn(&mut board, &LoadedDice(6));
 
 `&impl Dice` is the generic parameter from Level 5: the compiler makes one copy of `take_turn` for the real dice and another for `LoadedDice`.
 
-Someone started this for the clock. The starter already has the trait, a clock that reads the computer's, and the parameter:
+For the clock, the seam is already cut. The core tests name the trait and pass a clock of their own to `bill`, and they have to compile against the code you start with, so the starter already has the trait, a clock that reads the computer's, and the parameter:
 
 ```rust
 pub trait Clock {
@@ -74,7 +74,7 @@ pub trait Clock {
 pub struct SystemClock;           // its now() is SystemTime::now()
 ```
 
-But nothing reads `clock`. The compiler says so as it builds the starter: "unused variable: `clock`". Finish the seam: everything `bill` and the functions it calls do with the time, they do with the time `clock` gives, read once. When you're done, nothing in the library calls `SystemTime::now()` except `SystemClock`.
+But nothing reads `clock`. The compiler says so as it builds the starter: "unused variable: `clock`". A seam only helps if the code goes through it, so your job is to use it everywhere: everything `bill` and the functions it calls do with the time, they do with the time `clock` gives, read once. When you're done, nothing in the library calls `SystemTime::now()` except `SystemClock`.
 
 The core tests have a clock of their own, `FixedClock`, which always says the time it was made with, like `LoadedDice`. On the starter all six fail, since the bill's time and its days come from today's date. Once `clock` is used, five pass, and the sixth is a test nobody could write before, because it needs the bill run to happen at exactly midnight:
 
@@ -172,7 +172,7 @@ Add two properties to `tests/props.rs`, in the same `proptest!` block:
 - **Instalments add up to the total**: for any total from 0 to 10,000,000 pence (£100,000) and any number of months from 1 to 12, the instalments add up to exactly the total.
 - **Formatting then parsing gives the amount back**: for any amount from 0 to 10,000,000 pence, `parse_pounds(&format_pounds(pence))` is `Some(pence)`.
 
-Run them with `cargo test --test props`, before you change anything else. The stage checks them with a regression check, as Loyalty card did: your `tests/props.rs` is run against the original starter code, where it must fail, and against yours, where it must pass. It's copied onto the original by itself, so it can use only the three functions above, as they are now. A check also reads `tests/props.rs` for `instalments`, `format_pounds` and `parse_pounds`, so both properties are there. Neither check can tell a property from an example: the properties are how you find the bugs, and the stage's own tests check the fixes.
+Run them with `cargo test --test props`, before you change anything else. The stage checks them with a regression check, as Loyalty card did: your `tests/props.rs` is run against the original starter code, where it must fail, and against yours, where it must pass. It's copied onto the original by itself, so it can use only the three functions above, as they are now. A check also reads `tests/props.rs` for a call to each of `instalments(`, `format_pounds(` and `parse_pounds(`, so both properties are there: call the functions with their arguments, as the properties above describe, not only name them in a `use`. Neither check can tell a property from an example: the properties are how you find the bugs, and the stage's own tests check the fixes.
 
 Then fix the two functions, in whole pence with no floating point anywhere:
 
@@ -202,7 +202,7 @@ Standing, 30 days at 51p          £15.30
 Total                            £118.30
 ```
 
-After the two heading lines comes a blank line. Each line with an amount on it is 40 characters: what it's for, left-aligned in 30, then the amount, right-aligned in 10. Above the total, a rule of ten `-` ends at the same column. Every line ends with a newline, the last one too. Receipt printer's `{:<30}` and `{:>10}` do the aligning.
+After the two heading lines comes a blank line. Each line with an amount on it is 40 characters: what it's for, left-aligned in 30, then the amount, right-aligned in 10. Above the total, a rule of ten `-` ends at the same column. Ending every line with a newline, the last one too, is the convention for text files, though no check looks for it. Receipt printer's `{:<30}` and `{:>10}` do the aligning.
 
 **A snapshot test.** A test that compares the whole of a long output with a string in the test is hard to read and painful to change. A *snapshot test* keeps the expected output in a file of its own, compares the output with it, and when they differ prints the difference. If the change was a mistake, you fix the code; if it's what you meant, you update the file, and the change to the file goes into version control with the change to the code, where a reviewer sees exactly what the customer will see.
 
