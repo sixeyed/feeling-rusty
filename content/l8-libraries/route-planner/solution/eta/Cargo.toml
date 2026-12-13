@@ -1,0 +1,11 @@
+[package]
+name = "eta"
+version = "0.3.1"
+edition = "2021"
+
+[dependencies]
+# Journey times need exact distances, not the rounded ones on the riders' sheets.
+geo = { path = "../crates/geo", features = ["precise"] }
+
+[lints]
+workspace = true

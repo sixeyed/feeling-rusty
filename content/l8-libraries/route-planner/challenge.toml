@@ -1,0 +1,33 @@
+id = "l8-route-planner"
+title = "Route planner"
+level = 8
+order = 60
+kind = "refactor"
+summary = "A cycle courier's route planner is one crate with its geometry inside it. Split the geometry into a crate of its own in a workspace, share settings between the two, put serde support behind a feature, and turn a feature that takes something away into one that adds."
+estimate_minutes = 45
+topics = ["cargo-workspaces", "feature-flags"]
+prerequisites = ["l8-pet-hotel"]
+
+[[stage]]
+id = "core"
+title = "A crate of its own"
+
+[[stage]]
+id = "stretch1"
+title = "Set it once for the workspace"
+
+[[stage]]
+id = "stretch2"
+title = "serde when you ask for it"
+checks = [
+  { kind = "test" },
+  { kind = "test", target = "stretch2_serde", features = ["serde"] },
+]
+
+[[stage]]
+id = "stretch3"
+title = "Features only add"
+checks = [
+  { kind = "test" },
+  { kind = "test", target = "stretch3_eta", features = ["eta"] },
+]
