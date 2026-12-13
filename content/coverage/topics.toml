@@ -1531,7 +1531,8 @@ level = 8
 title = "#[non_exhaustive]"
 links = [
   { title = "The non_exhaustive attribute (The Rust Reference)", url = "https://doc.rust-lang.org/reference/attributes/type_system.html#the-non_exhaustive-attribute" },
-  { title = "Adding new enum variants is a major change (The Cargo Book)", url = "https://doc.rust-lang.org/cargo/reference/semver.html#enum-variant-new" },
+  { title = "std::io::ErrorKind, a non-exhaustive enum (std docs)", url = "https://doc.rust-lang.org/std/io/enum.ErrorKind.html" },
+  { title = "RFC 2008: non_exhaustive (The Rust RFC Book)", url = "https://rust-lang.github.io/rfcs/2008-non-exhaustive.html" },
 ]
 
 [[topic]]
@@ -1540,7 +1541,7 @@ level = 8
 title = "Sealed traits"
 links = [
   { title = "Sealed traits protect against downstream implementations (Rust API Guidelines)", url = "https://rust-lang.github.io/api-guidelines/future-proofing.html#sealed-traits-protect-against-downstream-implementations-c-sealed" },
-  { title = "Adding a non-defaulted trait item is a major change (The Cargo Book)", url = "https://doc.rust-lang.org/cargo/reference/semver.html#trait-new-item-no-default" },
+  { title = "A definitive guide to sealed traits in Rust (predr.ag)", url = "https://predr.ag/blog/definitive-guide-to-sealed-traits-in-rust/" },
 ]
 
 [[topic]]
