@@ -104,7 +104,7 @@ The builder gains `milk: Milk` and `syrups: Vec<Syrup>`, starting at `Milk::Whol
 The enum is what the guidelines call conveying meaning through types, not `bool`. `.milk(Milk::Oat)` reads correctly to someone who has never seen the library, it can't be passed in the wrong place, and when the cart takes on almond milk, `Almond` is one more variant. Every `match` on `Milk` inside the crate without a `_` arm will then fail to compile until it handles almond, which is the compiler pointing at each place that needs a decision.
 
 <!-- stage: stretch2 -->
-Three attributes, and a one-line fix that the first build after adding them points at:
+Two attributes, an optional third on `build`, and a one-line fix that the first build after adding them points at:
 
 ```rust
 impl Size {
@@ -131,9 +131,9 @@ The bug is the most common one `#[must_use]` exists for. `size.larger();` reads 
 
 On a type, the attribute covers every function that returns one, so there's no need to mark each setter: `.drink(...)` returns an `OrderBuilder`, and dropping it warns. Marking each setter with a bare `#[must_use]` as well is what `clippy::double_must_use` objects to. `std::thread::Builder` does the same, with the message "must eventually spawn the thread".
 
-On `build`, the attribute with a message earns its place: a dropped `build()` then gets two warnings, `Result`'s own, "this `Result` may be an `Err` variant, which should be handled", and one with your note, which says what was lost.
+`build` is warned about without any help from you, because `Result` is `#[must_use]`. That is also why the test file can't check for it: a dropped `build()` warns either way. A message still earns its place: a dropped `build()` then gets two warnings, `Result`'s own, "this `Result` may be an `Err` variant, which should be handled", and one with your note, which says what was lost.
 
-A `#[must_use]` warning is still only a warning, and a caller can scroll past it. That is why the stage pairs it with `-D warnings`, and why many projects run clippy that way in CI.
+A `#[must_use]` warning is still only a warning, and a caller can scroll past it. That is why the stage pairs it with `-D warnings`, and why many projects run clippy that way in CI. The test file's `#[expect(unused_must_use)]` lines turn the same idea round: they fail the build if the warning doesn't come, which is how a crate can test that its own `#[must_use]` attributes are there.
 
 <!-- stage: stretch3 -->
 Derives for what the compiler can write, and impls for what only you know:

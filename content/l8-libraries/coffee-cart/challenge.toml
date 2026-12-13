@@ -3,7 +3,7 @@ title = "Coffee cart"
 level = 8
 order = 10
 kind = "write"
-summary = "Beanpole, a coffee cart, takes its orders through a library that other code will call. Build an order with a builder that refuses what the cart can't make, then make the API one a caller can read at a glance and can't easily misuse."
+summary = "A coffee cart's ordering library is about to get new callers. Give it a builder that refuses what the cart can't make, and an API that's easy to read and hard to misuse."
 estimate_minutes = 45
 topics = ["builder-pattern", "api-design", "must-use"]
 prerequisites = ["l7-inventory-cli"]
@@ -19,11 +19,7 @@ title = "Arguments callers like"
 [[stage]]
 id = "stretch2"
 title = "Results that must be used"
-checks = [
-  { kind = "test" },
-  { kind = "clippy" },
-  { kind = "source", file = "src/lib.rs", needs = ["#[must_use"], message = "Mark the builder, build and larger with #[must_use]" },
-]
+checks = [{ kind = "test" }, { kind = "clippy" }]
 
 [[stage]]
 id = "stretch3"

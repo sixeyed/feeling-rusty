@@ -133,19 +133,21 @@ impl Ink {
 
 The warning is the `unused_must_use` lint, a warning by default. `Result` is marked `#[must_use]` in the standard library, which is where "unused `Result` that must be used" came from in Tide gauge.
 
-Add `#[must_use]` in three places in `src/lib.rs`:
+Add `#[must_use]` in two places in `src/lib.rs`:
 
-- On `OrderBuilder`. A builder that is made and dropped without `build` is an order nobody took: `Order::builder().drink(Drink::Latte).name("Sam");` compiles, and does nothing.
-- On `build`, with a message. `build` returns a `Result`, which is `#[must_use]` already, so the attribute with no message adds nothing, and clippy says so: "this function has a `#[must_use]` attribute with no message, but returns a type already considered as `#[must_use]`" (the lint `clippy::double_must_use`). A message saying why this result matters is worth having.
+- On `OrderBuilder`. A builder that is made and dropped without `build` is an order nobody took: `Order::builder().drink(Drink::Latte).name("Sam");` compiles, and does nothing. On a type, the attribute covers every method that returns one.
 - On `Size::larger`, the starter's function that returns the next size up. Its result is the whole point of calling it: like `str::trim`, it doesn't change what it's called on.
+
+`build` needs no attribute for the warning, since it returns a `Result`, which is `#[must_use]` already. You can still give it one, with a message saying why this result matters. A bare `#[must_use]` there adds nothing, and clippy says so: "this function has a `#[must_use]` attribute with no message, but returns a type already considered as `#[must_use]`" (the lint `clippy::double_must_use`).
 
 This stage's tests are about `happy_hour`, which came with the starter. It's meant to make the drink a size larger than asked, and it doesn't. Don't hunt for the bug: once the attributes are on, the compiler points at it with a warning, "unused return value of `Size::larger` that must be used". The help under it suggests `let _ = ...`, which says "I meant to drop this" and silences the warning without fixing anything; the tests will still fail.
 
-Three checks hold the stage:
+The last test in `tests/stretch2.rs` drops a builder and a larger size on purpose, each under `#[expect(unused_must_use)]`. That attribute tells the compiler a warning is expected on the line below it, and where none comes, it warns instead: "this lint expectation is unfulfilled". You'll see two of those until your attributes are on. You don't write `#[expect]` yourself here; Pet hotel, later in this level, is where you'll use it.
+
+Two checks hold the stage:
 
 - the tests;
-- `cargo clippy --all-targets -- -D warnings`, over your whole crate and its tests, so any warning, `unused_must_use` included, fails it;
-- a `source` check that `src/lib.rs` has `#[must_use` in it, with or without a message.
+- `cargo clippy --all-targets -- -D warnings`, over your whole crate and its tests, so any warning fails it: `unused_must_use` in your code, or an unfulfilled expectation in the test file.
 
 <!-- stage: stretch3 -->
 A caller can't add a trait to your type: the orphan rule says an `impl` must live in the crate that defines the trait or the one that defines the type, and they own neither. So the Rust API Guidelines ask a crate to implement the common traits eagerly, wherever they make sense. They also set naming conventions, which callers rely on to guess what a method costs. This stage does both.
@@ -161,7 +163,8 @@ A caller can't add a trait to your type: the orphan rule says an `impl` must liv
   ```
 
 - `Drink` implements `Display`, writing its name as the board does: `espresso`, `americano`, `latte`, `cappuccino`, `flat white`, `mocha`.
-- `Order` implements `Display` as the ticket on the cup: its size in lower case, then its drink, then `for` and the name: `large flat white for Morgan`, `small espresso for Priya`.
+- `Size` implements `Display` too, writing `small`, `regular` or `large`.
+- `Order` implements `Display` as the ticket on the cup: its size, then its drink, then `for` and the name: `large flat white for Morgan`, `small espresso for Priya`.
 - `Drink` implements `FromStr`, reading the names `Display` writes, in any mix of upper and lower case, so `"Flat White".parse::<Drink>()` is `Ok(Drink::FlatWhite)`. Anything else is an error that keeps the text it was given:
 
   ```rust

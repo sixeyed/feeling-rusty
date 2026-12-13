@@ -18,18 +18,18 @@ Two of the changes are new parameter types, and each setter's body then has one 
 
 ---
 
-In `name`, convert before you store. In `syrups`, the builder keeps a `Vec<Syrup>` that starts empty and grows with each call, so a second call adds rather than replaces, and `build` moves it into the `Order`. `price` gains two more amounts beside the three it has, the syrups' worked out from how many there are.
+The one to think about is `syrups`: the builder needs somewhere to keep them that a second call can add to rather than replace, and `build` hands it on to the `Order`. In `name`, what's stored must be a `String`, and the parameter isn't one yet. In `price`, milk and syrups are two more amounts beside the three it adds now.
 
 <!-- stage: stretch2 -->
-The brief names three places for the attribute. Put it on all three before you look for the bug, then build: the compiler knows where it is.
+The brief names two places for the attribute. Put it on both before you look for the bug, then build: the compiler knows where it is.
 
 ---
 
-`#[must_use = "..."]` goes on the line above `pub struct OrderBuilder`, `pub fn build` and `pub fn larger`, beside any derive or doc comment. `build` needs the form with a message, or clippy's `double_must_use` objects. `cargo clippy --all-targets -- -D warnings` runs the same check as the runner.
+`#[must_use]`, or `#[must_use = "..."]` with a message, goes on the line above `pub struct OrderBuilder` and above `pub fn larger`, beside any derive or doc comment. `cargo clippy --all-targets -- -D warnings` runs the same check as the runner, and shows both your warnings and any expectation in the test file still unfulfilled.
 
 ---
 
-The warning points into `happy_hour`, at a line that asks for the larger size and then ignores the answer. The fix is there: keep what `larger` returns, and choose that size for the order, not the one that came in. `let _ =` is the one change that makes the warning go away and leaves the bug.
+The warning points at a line in `happy_hour`. Read that line as the compiler does: `larger` hands back a value, and that value has to go somewhere the rest of the function will use it. `let _ =` is the one change that makes the warning go away and leaves the bug.
 
 <!-- stage: stretch3 -->
 Most of the traits cost one word each in a `derive`. Which ones can't be derived, because only you know what the text should be?
@@ -40,4 +40,4 @@ Most of the traits cost one word each in a `derive`. Which ones can't be derived
 
 ---
 
-Keep one list of the six drinks' names, in `as_str`, and have both `Display` and `from_str` use it. The hardest is `from_str`: it goes through the drinks until one's name matches the text, and only when none does is it `UnknownDrink`, holding the text it was given. `into_builder` is `build` in reverse: it fills a builder's fields from the order's, moving them rather than copying.
+On `Drink`, keep the six names in one place, `as_str`, and let `Display` and `from_str` both lean on it, so the two can't disagree; `from_str` then only has the brief's rule about case and its error to add. On `Order`, the getters and `into_builder` all read the fields that `build` filled, and `into_builder` is the one that can take them rather than copy them.
