@@ -205,23 +205,63 @@ fn test_commands(target: &str, features: &[String]) -> [Vec<String>; 2] {
     })
 }
 
-/// The runner's title for a `test` check: "Tests", or "Tests with the serde feature".
-fn tests_title(features: &[String]) -> String {
+/// The runner's title for a `test` check: "Tests" for the stage's own tests, "Tests with the
+/// serde feature" for one with features, and "Tests in `tests/card_text.rs`" for another file.
+fn tests_title(target: Option<&str>, features: &[String]) -> String {
     match features {
-        [] => "Tests".into(),
+        [] => target.map_or_else(|| "Tests".into(), |t| format!("Tests in tests/{t}.rs")),
         [one] => format!("Tests with the {one} feature"),
         [rest @ .., last] => format!("Tests with the {} and {last} features", rest.join(", ")),
     }
 }
 
+/// The verdict once the tests have run: they must pass, and at least one must have run, or
+/// nothing checked the code. The message, if any, replaces the compiler's output.
+fn tests_verdict(target: &str, success: bool, tests: &[TestResult]) -> (Outcome, Option<String>) {
+    if tests.iter().all(|t| t.status == "ignored") {
+        (
+            Outcome::Failed,
+            Some(format!(
+                "No tests ran from tests/{target}.rs. Add at least one #[test]: an ignored test doesn't count."
+            )),
+        )
+    } else if success && !tests.iter().any(|t| t.status == "failed") {
+        (Outcome::Passed, None)
+    } else {
+        (Outcome::Failed, None)
+    }
+}
+
+/// Build and run `tests/<target>.rs`. `expected` is the test names in the starter's copy of the
+/// file, listed before a build works and kept in the author's order; `None` when the learner
+/// writes the file, and then the names come from their copy.
 async fn run_tests(
     dir: &Path,
     env: &CheckEnv,
     target: &str,
     features: &[String],
-    expected: &[String],
+    expected: Option<&[String]>,
+    title: String,
 ) -> CheckItem {
-    let title = tests_title(features);
+    let learners;
+    let expected = if let Some(names) = expected {
+        names
+    } else {
+        let file = dir.join("tests").join(format!("{target}.rs"));
+        let Ok(source) = std::fs::read_to_string(file) else {
+            return CheckItem {
+                kind: "test",
+                title,
+                status: Outcome::Failed,
+                tests: Vec::new(),
+                output: format!(
+                    "tests/{target}.rs doesn't exist yet. Create it and add at least one #[test]."
+                ),
+            };
+        };
+        learners = crate::content::test_names_in(&source);
+        &learners
+    };
     let [build_args, run_args] = test_commands(target, features);
     let build_args: Vec<&str> = build_args.iter().map(String::as_str).collect();
     let run_args: Vec<&str> = run_args.iter().map(String::as_str).collect();
@@ -288,18 +328,13 @@ async fn run_tests(
             .position(|n| t.name == *n || t.name.ends_with(&format!("::{n}")))
             .unwrap_or(usize::MAX)
     });
-    let any_failed = tests.iter().any(|t| t.status == "failed");
-    let status = if ran.success && !any_failed {
-        Outcome::Passed
-    } else {
-        Outcome::Failed
-    };
+    let (status, message) = tests_verdict(target, ran.success, &tests);
     CheckItem {
         kind: "test",
         title,
         status,
         tests,
-        output: diagnostics,
+        output: message.unwrap_or(diagnostics),
     }
 }
 
@@ -531,7 +566,15 @@ async fn run_regression(
         target_dir: env.scratch_dir.join("baseline-target"),
         scratch_dir: env.scratch_dir.clone(),
     };
-    let mut on_baseline = run_tests(&baseline, &baseline_env, test, &[], &names).await;
+    let mut on_baseline = run_tests(
+        &baseline,
+        &baseline_env,
+        test,
+        &[],
+        Some(&names),
+        fail_title.clone(),
+    )
+    .await;
     on_baseline.kind = "regression";
     on_baseline.title = fail_title;
     on_baseline.status = match on_baseline.status {
@@ -559,7 +602,7 @@ async fn run_regression(
         };
         t.name = format!("{} (fails on original)", t.name);
     }
-    let mut on_theirs = run_tests(dir, env, test, &[], &names).await;
+    let mut on_theirs = run_tests(dir, env, test, &[], Some(&names), pass_title.clone()).await;
     on_theirs.kind = "regression";
     on_theirs.title = pass_title;
     vec![on_baseline, on_theirs]
@@ -778,9 +821,11 @@ pub async fn run_stage(
     for spec in &stage.checks {
         match spec {
             CheckSpec::Test { target, features } => {
+                let title = tests_title(target.as_deref(), features);
                 let target = target.as_deref().unwrap_or(&stage.id);
-                let expected = stage.test_names.get(target).map_or(&[][..], Vec::as_slice);
-                items.push(run_tests(dir, env, target, features, expected).await);
+                let expected =
+                    (!stage.learner_writes(target)).then(|| stage.test_names[target].as_slice());
+                items.push(run_tests(dir, env, target, features, expected, title).await);
             }
             CheckSpec::Clippy => {
                 // No point linting code that doesn't build or pass yet.
@@ -1084,19 +1129,133 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
 
     #[test]
     fn a_test_check_is_titled_with_its_features() {
-        assert_eq!(tests_title(&[]), "Tests");
+        assert_eq!(tests_title(None, &[]), "Tests");
         assert_eq!(
-            tests_title(&strings(&["serde"])),
+            tests_title(Some("stretch2_serde"), &strings(&["serde"])),
             "Tests with the serde feature"
         );
         assert_eq!(
-            tests_title(&strings(&["serde", "json"])),
+            tests_title(None, &strings(&["serde", "json"])),
             "Tests with the serde and json features"
         );
         assert_eq!(
-            tests_title(&strings(&["a", "b", "c"])),
+            tests_title(None, &strings(&["a", "b", "c"])),
             "Tests with the a, b and c features"
         );
+    }
+
+    #[test]
+    fn a_test_check_with_a_target_and_no_features_is_titled_with_its_file() {
+        assert_eq!(
+            tests_title(Some("card_text"), &[]),
+            "Tests in tests/card_text.rs"
+        );
+    }
+
+    fn result(name: &str, status: &'static str) -> TestResult {
+        TestResult {
+            name: name.into(),
+            status,
+            output: None,
+        }
+    }
+
+    #[test]
+    fn a_test_check_that_runs_no_tests_fails() {
+        let none_ran = "No tests ran from tests/card_text.rs. Add at least one #[test]: an ignored test doesn't count.";
+        assert_eq!(
+            tests_verdict("card_text", true, &[]),
+            (Outcome::Failed, Some(none_ran.to_string()))
+        );
+        assert_eq!(
+            tests_verdict("card_text", true, &[result("slow", "ignored")]),
+            (Outcome::Failed, Some(none_ran.to_string()))
+        );
+        assert_eq!(
+            tests_verdict(
+                "card_text",
+                true,
+                &[result("slow", "ignored"), result("shows", "passed")]
+            ),
+            (Outcome::Passed, None)
+        );
+        assert_eq!(
+            tests_verdict(
+                "card_text",
+                false,
+                &[result("shows", "passed"), result("hides", "failed")]
+            ),
+            (Outcome::Failed, None)
+        );
+    }
+
+    async fn learner_target_rows(dir: &Path, env: &CheckEnv) -> (Outcome, String, Vec<String>) {
+        let i = run_tests(
+            dir,
+            env,
+            "card_text",
+            &[],
+            None,
+            tests_title(Some("card_text"), &[]),
+        )
+        .await;
+        assert_eq!(i.title, "Tests in tests/card_text.rs");
+        (
+            i.status,
+            i.output,
+            i.tests
+                .iter()
+                .map(|t| format!("{} {}", t.name, t.status))
+                .collect(),
+        )
+    }
+
+    #[tokio::test]
+    async fn a_test_file_the_learner_writes_is_run_once_it_exists() {
+        let work = tempfile::tempdir().unwrap();
+        let dir = work.path().join("crate");
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        std::fs::write(
+            dir.join("Cargo.toml"),
+            "[package]\nname = \"learner_tests\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("src/lib.rs"),
+            "pub fn stamps() -> u32 {\n    3\n}\n",
+        )
+        .unwrap();
+        let env = CheckEnv {
+            target_dir: work.path().join("target"),
+            scratch_dir: work.path().join("scratch"),
+        };
+
+        let (status, output, tests) = learner_target_rows(&dir, &env).await;
+        assert_eq!(status, Outcome::Failed);
+        assert_eq!(
+            output,
+            "tests/card_text.rs doesn't exist yet. Create it and add at least one #[test]."
+        );
+        assert_eq!(tests, Vec::<String>::new());
+
+        std::fs::create_dir_all(dir.join("tests")).unwrap();
+        std::fs::write(dir.join("tests/card_text.rs"), "// to do\n").unwrap();
+        let (status, output, tests) = learner_target_rows(&dir, &env).await;
+        assert_eq!(status, Outcome::Failed);
+        assert_eq!(
+            output,
+            "No tests ran from tests/card_text.rs. Add at least one #[test]: an ignored test doesn't count."
+        );
+        assert_eq!(tests, Vec::<String>::new());
+
+        std::fs::write(
+            dir.join("tests/card_text.rs"),
+            "#[test]\nfn counts_stamps() {\n    assert_eq!(learner_tests::stamps(), 3);\n}\n\n#[test]\n#[ignore]\nfn slow() {}\n",
+        )
+        .unwrap();
+        let (status, _, tests) = learner_target_rows(&dir, &env).await;
+        assert_eq!(status, Outcome::Passed);
+        assert_eq!(tests, ["counts_stamps passed", "slow ignored"]);
     }
 
     #[tokio::test]

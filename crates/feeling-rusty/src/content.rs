@@ -109,7 +109,8 @@ pub struct Stage {
     pub hints: Vec<String>,
     pub walkthrough: String,
     /// Test names found in `starter/tests/<target>.rs` for each target of the stage's `test`
-    /// checks, so the runner can list them before a build works.
+    /// checks, so the runner can list them before a build works. A target with no file in the
+    /// starter has no entry: it's a file the learner writes.
     pub test_names: BTreeMap<String, Vec<String>>,
 }
 
@@ -117,6 +118,11 @@ impl Stage {
     /// The test files the stage's `test` checks run, `tests/<target>.rs`, in check order.
     pub fn test_targets(&self) -> impl Iterator<Item = &str> {
         self.checks.iter().filter_map(|c| c.test_target(&self.id))
+    }
+
+    /// Is `tests/<target>.rs` a file the learner writes, rather than one the starter provides?
+    pub fn learner_writes(&self, target: &str) -> bool {
+        !self.test_names.contains_key(target)
     }
 }
 
@@ -329,9 +335,10 @@ fn load_challenge(dir: &Path) -> Result<Challenge> {
         let test_names = checks
             .iter()
             .filter_map(|c| c.test_target(&s.id))
-            .map(|target| {
+            .filter_map(|target| {
                 let file = dir.join("starter/tests").join(format!("{target}.rs"));
-                (target.to_string(), test_names_in(&read_or_empty(&file)))
+                let source = std::fs::read_to_string(file).ok()?;
+                Some((target.to_string(), test_names_in(&source)))
             })
             .collect();
         let hint_text = hints.stages.get(&s.id).cloned().unwrap_or_default();
@@ -559,6 +566,7 @@ mod tests {
         );
         assert_eq!(stage.test_names["core"], ["plain"]);
         assert_eq!(stage.test_names["stretch2_serde"], ["round_trips"]);
+        assert!(!stage.learner_writes("stretch2_serde"));
         // The target file belongs to its stage, so it stays out of the workspace until then.
         assert_eq!(
             c.stage_of_test_file(Path::new("tests/stretch2_serde.rs"))
@@ -566,6 +574,24 @@ mod tests {
             Some("core")
         );
         assert!(c.stage_of_test_file(Path::new("tests/other.rs")).is_none());
+    }
+
+    #[test]
+    fn a_target_missing_from_the_starter_is_one_the_learner_writes() {
+        let dir = write_challenge(r#"{ kind = "test" }, { kind = "test", target = "card_text" }"#);
+        let tests = dir.path().join("starter/tests");
+        std::fs::create_dir_all(&tests).unwrap();
+        std::fs::write(tests.join("core.rs"), "#[test]\nfn plain() {}").unwrap();
+        let c = load_challenge(dir.path()).unwrap();
+        let stage = &c.stages[0];
+        assert!(!stage.learner_writes("core"));
+        assert!(stage.learner_writes("card_text"));
+        assert!(!stage.test_names.contains_key("card_text"));
+        assert_eq!(
+            c.stage_of_test_file(Path::new("tests/card_text.rs"))
+                .map(|s| s.id.as_str()),
+            Some("core")
+        );
     }
 
     #[test]

@@ -53,7 +53,7 @@ fn static_problems(c: &Challenge) -> Vec<String> {
         if s.walkthrough.trim().is_empty() {
             problems.push(format!("{}: no walkthrough", s.id));
         }
-        problems.extend(test_target_problems(s));
+        problems.extend(test_target_problems(s, &c.solution_dir().join("tests")));
         // A source check that the starter already passes would teach nothing.
         for check in &s.checks {
             if let CheckSpec::Source {
@@ -79,14 +79,33 @@ fn static_problems(c: &Challenge) -> Vec<String> {
     problems
 }
 
-/// Every file a stage's `test` checks run must be in the starter, with at least one test.
-fn test_target_problems(s: &Stage) -> Vec<String> {
+/// Every file a stage's `test` checks run must have at least one test: in the starter, or, for a
+/// file the learner writes, in the solution (`solution_tests` is its `tests/` directory).
+fn test_target_problems(s: &Stage, solution_tests: &Path) -> Vec<String> {
     let targets: BTreeSet<&str> = s.test_targets().collect();
-    targets
-        .into_iter()
-        .filter(|t| s.test_names.get(*t).is_none_or(Vec::is_empty))
-        .map(|t| format!("{}: starter/tests/{t}.rs is missing or has no tests", s.id))
-        .collect()
+    let mut problems = Vec::new();
+    for t in targets {
+        if let Some(names) = s.test_names.get(t) {
+            if names.is_empty() {
+                problems.push(format!("{}: starter/tests/{t}.rs has no tests", s.id));
+            }
+            continue;
+        }
+        match std::fs::read_to_string(solution_tests.join(format!("{t}.rs"))) {
+            Err(_) => problems.push(format!(
+                "{}: tests/{t}.rs is in neither starter/tests nor solution/tests: put it in the starter, or in the solution if the learner writes it",
+                s.id
+            )),
+            Ok(source) if crate::content::test_names_in(&source).is_empty() => problems.push(
+                format!(
+                    "{}: solution/tests/{t}.rs, which the learner writes, has no tests",
+                    s.id
+                ),
+            ),
+            Ok(_) => {}
+        }
+    }
+    problems
 }
 
 /// A `test` check's `target` names a file directly in `tests/`, without `.rs`, and not a stage's
@@ -939,18 +958,59 @@ error: could not compile `l7-rota` (test \"core\") due to 2 previous errors";
                 ("stretch2_serde", &["round_trips"]),
             ],
         );
-        assert_eq!(test_target_problems(&complete), Vec::<String>::new());
-        let missing = stage_with(checks, &[("stretch2", &["plain"]), ("stretch2_serde", &[])]);
+        let no_solution = Path::new("no/such/solution/tests");
         assert_eq!(
-            test_target_problems(&missing),
-            ["stretch2: starter/tests/stretch2_serde.rs is missing or has no tests"]
+            test_target_problems(&complete, no_solution),
+            Vec::<String>::new()
+        );
+        let empty = stage_with(checks, &[("stretch2", &["plain"]), ("stretch2_serde", &[])]);
+        assert_eq!(
+            test_target_problems(&empty, no_solution),
+            ["stretch2: starter/tests/stretch2_serde.rs has no tests"]
+        );
+    }
+
+    #[test]
+    fn a_target_only_the_solution_has_is_one_the_learner_writes() {
+        let solution = tempfile::tempdir().unwrap();
+        let checks = vec![
+            CheckSpec::default_test(),
+            CheckSpec::Test {
+                target: Some("card_text".into()),
+                features: Vec::new(),
+            },
+        ];
+        // card_text isn't in the starter, so it has no entry in test_names.
+        let stage = stage_with(checks, &[("stretch2", &["plain"])]);
+        assert_eq!(
+            test_target_problems(&stage, solution.path()),
+            [
+                "stretch2: tests/card_text.rs is in neither starter/tests nor solution/tests: put it in the starter, or in the solution if the learner writes it"
+            ]
+        );
+        std::fs::write(solution.path().join("card_text.rs"), "// nothing yet\n").unwrap();
+        assert_eq!(
+            test_target_problems(&stage, solution.path()),
+            ["stretch2: solution/tests/card_text.rs, which the learner writes, has no tests"]
+        );
+        std::fs::write(
+            solution.path().join("card_text.rs"),
+            "#[test]\nfn shows_the_stamps() {}\n",
+        )
+        .unwrap();
+        assert_eq!(
+            test_target_problems(&stage, solution.path()),
+            Vec::<String>::new()
         );
     }
 
     #[test]
     fn a_stage_without_a_test_check_needs_no_test_file() {
         let s = stage_with(vec![CheckSpec::Fmt], &[]);
-        assert_eq!(test_target_problems(&s), Vec::<String>::new());
+        assert_eq!(
+            test_target_problems(&s, Path::new("no/such/solution/tests")),
+            Vec::<String>::new()
+        );
     }
 
     #[test]

@@ -167,6 +167,39 @@ mod tests {
     }
 
     #[test]
+    fn a_test_file_the_learner_writes_is_never_copied_or_overwritten() {
+        let dir = tempfile::tempdir().unwrap();
+        let toml = "id = \"l8-x\"\ntitle = \"X\"\nlevel = 8\nkind = \"write\"\nsummary = \"s\"\nestimate_minutes = 5\n\n[[stage]]\nid = \"core\"\ntitle = \"Core\"\n\n[[stage]]\nid = \"stretch1\"\ntitle = \"Text\"\nchecks = [{ kind = \"test\" }, { kind = \"test\", target = \"card_text\" }]\n";
+        std::fs::write(dir.path().join("challenge.toml"), toml).unwrap();
+        let tests = dir.path().join("starter/tests");
+        std::fs::create_dir_all(&tests).unwrap();
+        for f in ["core", "stretch1"] {
+            std::fs::write(tests.join(format!("{f}.rs")), "#[test]\nfn t() {}\n").unwrap();
+        }
+        std::fs::create_dir_all(dir.path().join("solution/tests")).unwrap();
+        std::fs::write(
+            dir.path().join("solution/tests/card_text.rs"),
+            "#[test]\nfn answer() {}\n",
+        )
+        .unwrap();
+        std::fs::write(dir.path().join("starter/Cargo.toml"), "").unwrap();
+        let content = crate::content::Content::load(dir.path()).unwrap();
+        let challenge = content.get("l8-x").unwrap();
+        let ws = dir.path().join("ws");
+        create(challenge, &ws, &["core".into()]).unwrap();
+        unlock_stage(challenge, &ws, "stretch1").unwrap();
+        assert!(ws.join("tests/stretch1.rs").exists());
+        assert!(!ws.join("tests/card_text.rs").exists());
+        let mine = "#[test]\nfn mine() {}\n";
+        std::fs::write(ws.join("tests/card_text.rs"), mine).unwrap();
+        unlock_stage(challenge, &ws, "stretch1").unwrap();
+        assert_eq!(
+            std::fs::read_to_string(ws.join("tests/card_text.rs")).unwrap(),
+            mine
+        );
+    }
+
+    #[test]
     fn safe_join_rejects_escapes() {
         let ws = Path::new("/tmp/ws");
         assert!(safe_join(ws, "src/lib.rs").is_ok());
