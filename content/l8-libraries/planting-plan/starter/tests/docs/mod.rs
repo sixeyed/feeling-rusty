@@ -94,6 +94,26 @@ pub fn doc_blocks(source: &str) -> Vec<DocBlock> {
     blocks
 }
 
+/// The items whose docs have a `heading`, such as `"# Errors"`, with
+/// nothing written under it before the next heading, example or the end
+/// of the docs.
+pub fn empty_sections(source: &str, heading: &str) -> Vec<String> {
+    let mut empty = Vec::new();
+    for block in doc_blocks(source) {
+        let mut lines = block.lines.iter().map(|line| line.trim());
+        while lines.any(|line| line == heading) {
+            let said_something = lines
+                .clone()
+                .take_while(|line| !line.starts_with('#') && !line.starts_with("```"))
+                .any(|line| !line.is_empty());
+            if !said_something {
+                empty.push(block.item.clone());
+            }
+        }
+    }
+    empty
+}
+
 /// The text of every doc comment in the source, markers removed.
 pub fn all_docs(source: &str) -> String {
     doc_blocks(source)
@@ -230,7 +250,7 @@ fn normalise_link(target: &str) -> String {
 
 /// The source with `//` comments of every kind removed, doc comments
 /// included, so a lint named in a sentence doesn't count.
-fn code_only(source: &str) -> String {
+pub fn code_only(source: &str) -> String {
     source
         .lines()
         .map(|line| line.split("//").next().unwrap_or(""))

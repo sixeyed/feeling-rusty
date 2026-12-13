@@ -1,10 +1,10 @@
 mod behaviour;
 mod docs;
 
-use docs::{docs_of, library_source, links, lint_is_on};
+use docs::{docs_of, empty_sections, library_source, links, lint_is_on};
 
 #[test]
-fn the_errors_and_panics_lints_are_on() {
+fn the_errors_and_panics_lints_are_on_and_each_section_says_when() {
     let source = library_source();
     for lint in ["missing_errors_doc", "missing_panics_doc"] {
         assert!(
@@ -14,6 +14,14 @@ fn the_errors_and_panics_lints_are_on() {
         assert!(
             !docs::lint_is_off(&source, lint),
             "something allows or expects clippy::{lint}: write the section instead"
+        );
+    }
+    for heading in ["# Errors", "# Panics"] {
+        let empty = empty_sections(&source, heading);
+        assert!(
+            empty.is_empty(),
+            "the {heading} section on `{}` has nothing under it: say when it happens",
+            empty.join("`, `")
         );
     }
 }

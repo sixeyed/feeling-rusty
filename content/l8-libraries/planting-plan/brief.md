@@ -24,7 +24,7 @@ And this is what the shop says it does, which is what your docs need to tell a c
 - `parse` reads a plan. It returns `ParseError::NoArea` if the text doesn't start with an `Area` line of at least one square metre, and `ParseError::BadLine(n)` for the first line, counting from 1, that has no amount or no name.
 - `save` writes a plan to a file in the same format, so `parse` reads it back as the same plan. It returns the `io::Error` if the file can't be written.
 - `new` panics if `area` is zero, and so does `scale`.
-- `scale` returns a copy for a bed of a different size and leaves the original alone. Every amount changes in proportion to the area. Grams and litres round to the nearest whole number, whole items round up (nobody plants half a shrub), and nothing that was on the plan goes down to 0.
+- `scale` returns a copy for a bed of a different size and leaves the original alone. Every amount changes in proportion to the area. Grams and litres round to the nearest whole number, with a half rounding up (62.5 g becomes 63 g), whole items always round up (nobody plants half a shrub), and nothing that was on the plan goes down to 0.
 
 As in Weather station, back in Level 1, the lint `missing_docs` reports every public item without a doc comment, and the crate itself if it has no `//!` docs. `src/lib.rs` starts with `#![warn(missing_docs)]`, but somebody quietened it with `#[allow(missing_docs)]` on the `impl Plan` block. Take that out. This stage's `clippy` check runs `cargo clippy --all-targets -- -D warnings`, which turns every warning into an error, so you'll see a list like this, one for each undocumented item:
 
@@ -68,7 +68,7 @@ Not every item needs all three. A field or a variant needs only its summary: "We
 What this stage needs:
 
 - `#![warn(missing_docs)]` stays on, and nothing turns it off: no `allow` or `expect` of `missing_docs`, and no `#[doc(hidden)]`, which hides an item from the docs and from the lint. You may make it `deny` instead of `warn`.
-- Every doc comment, `///` or `//!`, starts with a summary sentence of at least three words that ends with a full stop.
+- Every doc comment, `///` or `//!`, starts with a summary sentence of at least three words that ends with a full stop, all on its first line.
 - `Plan::scale` has an `# Examples` section with an example that checks its answer with `assert_eq!` or `assert!`.
 
 Some of the tests read `src/` as text, to look for what no compiler check can see, such as how a doc comment starts. They can't tell a good sentence from a bad one, so the quality of your prose is up to you.
@@ -114,11 +114,12 @@ There's also `ignore`, which skips the example altogether. It's almost never wha
 What this stage needs:
 
 - Every example passes under `cargo test --doc`, your own on `scale` included.
-- One example is marked `should_panic`, and one `compile_fail`.
+- `Plan::new`'s example is marked `should_panic`, and runs.
+- The example that writes a `Plan` as a struct literal is marked `compile_fail`. It belongs on `Plan`, though `Plan::new`'s docs are a fair place too.
 - `Plan::save`'s example is marked `no_run`, and passes its errors on with `?`. Run, it would fail: the folder it saves into, `plans/`, doesn't exist on your machine.
 - No example is marked `ignore`, and none calls `unwrap` or `expect`. The Rust API Guidelines ask for `?` in examples, because a reader copies what they see, and unwrapping an error should be their choice.
 
-As in core, some tests read `src/` as text to find the attributes, since a doc test that passes can't say which attribute it had. While you work, an example under each item's prose reads best under an `# Examples` heading.
+As in core, some tests read `src/` as text to find the attributes, since a doc test that passes can't say which attribute it had. A block that isn't Rust, such as a sample of a saved file under ```` ```text ````, is fine anywhere, but it doesn't count as any of the examples above. While you work, an example under each item's prose reads best under an `# Examples` heading.
 
 <!-- stage: stretch2 -->
 The standard library's docs have sections that a reader looks for before calling anything: `# Errors` says when a function returns `Err`, and `# Panics` says when it panics. Clippy can check for both, with two lints from its `pedantic` group, which are off unless you switch them on. Add this line beside `#![warn(missing_docs)]`:
@@ -147,7 +148,7 @@ Backticks inside the brackets show the name as code. `[`Board::platform`]`, `[Bo
 What this stage needs:
 
 - Both lints are on, and nothing allows them. `#![warn(clippy::pedantic)]` also counts, though it switches on many more lints than these two.
-- `Plan::parse` and `Plan::save` have `# Errors` sections; `Plan::new` and `Plan::scale` have `# Panics` sections.
+- `Plan::parse` and `Plan::save` have `# Errors` sections; `Plan::new` and `Plan::scale` have `# Panics` sections. Each section says when, in at least one line of text under its heading: clippy looks only for the heading, so a test reads the text.
 - `Unit`'s docs link to `Plan::scale`, which does the rounding the unit decides; `Plan::parse`'s docs link to `ParseError` or its variants; and `Plan::save`'s docs link to `Plan::parse`, which reads the plan back.
 
 The `clippy` check holds the sections. For the links, some tests read `src/` as text, and accept any of the spellings above. They check that a link is written, not that it leads anywhere. rustdoc's check for that runs when it builds the docs, so try `cargo doc` after you've added them. A link that leads nowhere is a warning, "unresolved link to `new`", with the label "no item named `new` in scope" under the link, and the note "`#[warn(rustdoc::broken_intra_doc_links)]` on by default".

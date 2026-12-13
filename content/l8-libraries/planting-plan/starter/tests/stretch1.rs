@@ -1,34 +1,50 @@
 mod behaviour;
 mod docs;
 
-use docs::{all_docs, docs_of, examples, library_source};
+use docs::{all_docs, docs_of, examples, library_source, Example};
+
+/// The examples in the docs of each item named, one after another.
+fn examples_on(items: &[&str]) -> Vec<Example> {
+    let source = library_source();
+    items
+        .iter()
+        .flat_map(|item| examples(&docs_of(&source, item)))
+        .collect()
+}
 
 #[test]
 fn the_example_that_panics_is_marked_should_panic() {
-    let marked = examples(&all_docs(&library_source()))
-        .iter()
-        .any(|example| example.has("should_panic"));
+    let new = examples_on(&["fn new"]);
     assert!(
-        marked,
-        "no example is marked should_panic: the one that panics on purpose needs it"
+        new.iter().any(|example| example.has("should_panic")),
+        "Plan::new's example panics on purpose: mark it should_panic"
+    );
+    assert!(
+        new.iter()
+            .all(|example| example.runs() || example.has("compile_fail")),
+        "an example on Plan::new is marked so it doesn't run: the panic is the point, so let it \
+         run as should_panic"
     );
 }
 
 #[test]
 fn the_example_that_cannot_compile_is_marked_compile_fail() {
-    let marked = examples(&all_docs(&library_source()))
+    let shows_the_literal = examples_on(&["struct Plan", "fn new"])
         .iter()
-        .any(|example| example.has("compile_fail"));
+        .any(|example| {
+            let code: String = example.code.split_whitespace().collect();
+            example.has("compile_fail") && code.contains("Plan{")
+        });
     assert!(
-        marked,
-        "no example is marked compile_fail: the one that shows what callers can't write needs it"
+        shows_the_literal,
+        "the example that writes a Plan as a struct literal shows what callers can't write: keep \
+         it on Plan, marked compile_fail"
     );
 }
 
 #[test]
 fn the_example_that_saves_a_file_is_marked_no_run() {
-    let docs = docs_of(&library_source(), "fn save");
-    let save = examples(&docs);
+    let save = examples_on(&["fn save"]);
     assert!(
         save.iter().any(|example| example.has("no_run")),
         "Plan::save's example should be marked no_run, so it is compiled but never writes a file"

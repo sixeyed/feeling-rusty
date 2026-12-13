@@ -7,7 +7,7 @@ The `#[allow(missing_docs)]` above `impl Plan` is what hides most of the list. `
 
 ---
 
-Work down clippy's list from the top of `src/lib.rs`. Variants and fields get a single sentence each. On `Plan`, `new` and `save`, the summary goes above the old example, with a blank `///` line between them. The detail is worth most on `scale`: the brief's rounding rules belong there, and its example makes a small plan, scales it, and asserts on one amount whose rounding a reader might not guess.
+Work down clippy's list from the top of `src/lib.rs`; on `Plan`, `new` and `save`, the summary goes above the old example. Spend the most on `scale`, the hardest: its detail is where the brief's rounding rules belong, and its example earns its place by asserting on an amount whose rounding a reader wouldn't guess.
 
 <!-- stage: stretch1 -->
 Read each failure and ask whether the example is wrong, or whether it shows something true that just isn't a normal successful run. Only one of the three needs its code changed.
@@ -18,7 +18,7 @@ Each attribute changes what counts as passing: `compile_fail` passes on a compil
 
 ---
 
-On `Plan` and on `new`, the fix is a word after the opening fence, plus a sentence above the example saying what it shows. `save`'s example needs three changes: `?` in place of `unwrap`, a word after its fence, and a hidden last line whose error type can take both a `ParseError` and an `io::Error`.
+The three places are the examples on `Plan`, `new` and `save`. The first two keep their code. `save`'s is the hardest: it has two kinds of error to pass on, so the type its hidden line names has to be one that each of them converts into.
 
 <!-- stage: stretch2 -->
 Switch the lints on before you write anything, and let clippy tell you which functions need which section.
@@ -29,15 +29,15 @@ Switch the lints on before you write anything, and let clippy tell you which fun
 
 ---
 
-Clippy will point at `parse` and `save` for errors and at `new` and `scale` for panics; each section says *when*, and the `assert!` in each panicking function tells you the condition. Put the `should_panic` example under `new`'s `# Panics` heading. In `parse`'s `# Errors` section, name each variant as a link. `Unit`'s link fits in a detail paragraph saying how each unit rounds, and `save`'s in its summary or detail, where it says what can read the file back.
+Clippy's list names the functions that need a section, and each section's sentences come from that function's own body: what makes it return `Err`, or reach its `assert!`. A link belongs wherever your prose already names another item, so the brief's three links go where the docs explain how one item depends on another.
 
 <!-- stage: stretch3 -->
 Add the `include_str!` line first and run `cargo test --doc`: the README's blocks appear in the list as tests on the crate, and the failure tells you which block.
 
 ---
 
-After a fence, a word such as `sh` or `text` says what language the block is in, and rustdoc compiles only blocks that are Rust or have no language at all. `Plan` implements `Display`, which writes the plan as text, so `to_string()` gives a whole plan to compare.
+After a fence, a word such as `sh` or `text` says what language the block is in, and rustdoc compiles only blocks that are Rust or have no language at all.
 
 ---
 
-The `include_str!` line goes at the very top of `src/lib.rs`, and any `//!` lines you keep come after it. In the README, the install block's opening fence gets a language. In the quick start, the `println!` becomes an `assert_eq!` on the scaled plan's text, worked out by the rounding rules for five square metres instead of two.
+The `include_str!` line goes at the very top of `src/lib.rs`. The rest is in `README.md`: the install block's opening fence, and the quick start's last line before `Ok(())`. That one is the harder: the value to check against is one you work out by hand from the brief's rounding rules.

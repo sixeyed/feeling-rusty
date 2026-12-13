@@ -1,7 +1,7 @@
 mod behaviour;
 mod docs;
 
-use docs::{doc_blocks, docs_of, examples, library_source, lint_is_off, lint_is_on};
+use docs::{code_only, doc_blocks, docs_of, examples, library_source, lint_is_off, lint_is_on};
 
 #[test]
 fn the_missing_docs_lint_stays_on() {
@@ -15,7 +15,7 @@ fn the_missing_docs_lint_stays_on() {
         "keep #![warn(missing_docs)] at the top of src/lib.rs"
     );
     assert!(
-        !source.contains("doc(hidden)"),
+        !code_only(&source).contains("doc(hidden)"),
         "#[doc(hidden)] hides an item from the docs and from the lint: document it instead"
     );
 }
@@ -29,6 +29,15 @@ fn every_doc_comment_starts_with_a_one_line_summary() {
             !summary.is_empty() && !summary.starts_with("```") && !summary.starts_with('#'),
             "the docs on `{item}` start with {summary:?}: start them with a summary sentence, \
              and put any heading or example after it"
+        );
+        let runs_on = block
+            .lines
+            .get(1)
+            .is_some_and(|next| !next.trim().is_empty());
+        assert!(
+            summary.ends_with('.') || !runs_on,
+            "the summary on `{item}` runs onto a second line: the whole sentence must fit on \
+             the first line, with a blank /// line after it"
         );
         assert!(
             summary.split_whitespace().count() >= 3 && summary.ends_with('.'),

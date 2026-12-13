@@ -5,9 +5,9 @@ Taking out `#[allow(missing_docs)]` turns one quiet block into a to-do list, and
 /// Returns a copy of the plan for a bed of a different size.
 ///
 /// Every amount changes in proportion to the area. Grams and litres
-/// round to the nearest whole number, whole items round up, and
-/// anything that was on the plan stays on it with an amount of at
-/// least 1. The plan it's called on doesn't change.
+/// round to the nearest whole number, with a half rounding up; whole
+/// items always round up; and anything that was on the plan stays on it
+/// with an amount of at least 1. The plan it's called on doesn't change.
 ///
 /// # Examples
 ///
