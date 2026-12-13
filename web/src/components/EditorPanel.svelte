@@ -443,16 +443,18 @@
 
   // ---- new file -------------------------------------------------------------
 
-  const RESERVED: Record<string, string> = {
-    target: 'Nothing under target/: that’s cargo’s build output.',
-    '.git': 'Nothing under .git/: that’s git’s own folder.',
-    'Cargo.lock': 'Cargo.lock is written by cargo, not edited here.',
-    '.DS_Store': '.DS_Store is ignored by the app.',
-  };
+  // Keyed in lower case: the engine refuses these names in any letter case.
+  const RESERVED = new Map<string, string>([
+    ['target', 'Nothing under target/: that’s cargo’s build output.'],
+    ['.git', 'Nothing under .git/: that’s git’s own folder.'],
+    ['cargo.lock', 'Cargo.lock is written by cargo, not edited here.'],
+    ['.ds_store', '.DS_Store is ignored by the app.'],
+  ]);
 
   /** What's wrong with a new file's path, checked before sending. Agrees with the engine's `safe_join`. */
   function pathProblem(path: string): string | null {
     if (path === '') return 'Type a path, like tests/stamps.rs.';
+    if (/[\u0000-\u001f\u007f-\u009f]/.test(path)) return 'The path has a control character in it, such as a tab or line break.';
     if (path.includes('\\')) return 'Use / between folders, not \\.';
     if (path.startsWith('/') || /^[A-Za-z]:/.test(path)) return 'Use a path inside the challenge folder, not an absolute one.';
     if (path.endsWith('/')) return 'That’s a folder. Add a file name after the /.';
@@ -460,8 +462,8 @@
     if (parts.includes('..')) return 'The path can’t use .. to leave the challenge folder.';
     if (parts.includes('.')) return 'Leave out the ./ part: paths start at the challenge folder.';
     if (parts.includes('')) return 'The path has an empty folder name in it (two / in a row).';
-    const reserved = parts.find((p) => p in RESERVED);
-    if (reserved) return RESERVED[reserved];
+    const reserved = parts.map((p) => RESERVED.get(p.toLowerCase())).find((m) => m !== undefined);
+    if (reserved) return reserved;
     if (files.some((f) => f.startsWith(path + '/'))) return `${path} is a folder. Add a file name after it.`;
     for (let i = path.indexOf('/'); i !== -1; i = path.indexOf('/', i + 1)) {
       const parent = path.slice(0, i);
@@ -471,10 +473,12 @@
   }
 
   async function openNew() {
-    newOpen = true;
-    newPath = '';
-    newError = null;
-    newExisting = null;
+    if (!newOpen) {
+      newOpen = true;
+      newPath = '';
+      newError = null;
+      newExisting = null;
+    }
     await tick();
     newInput?.focus();
   }
@@ -492,6 +496,8 @@
 
   async function createNew() {
     if (newBusy) return;
+    // Typing clears newExisting, so it still names the path in the field: Enter opens it.
+    if (newExisting) return openExisting();
     const path = newPath.trim();
     newExisting = null;
     newError = pathProblem(path);
@@ -530,6 +536,12 @@
     newOpen = false;
     await openFile(path);
     view?.focus();
+  }
+
+  /** From the header: works even while the file list is hidden. */
+  function newFromHeader() {
+    if (!showFiles) toggleFiles();
+    openNew();
   }
 
   function newKeydown(e: KeyboardEvent) {
@@ -602,6 +614,15 @@
       aria-label={showFiles ? 'Hide file list' : 'Show file list'}
     >
       <Icon name="sidebar" size={14} />
+    </button>
+    <button
+      class="btn ghost icon small"
+      on:click={newFromHeader}
+      disabled={!filesLoaded || listError !== null}
+      title="New file"
+      aria-label="New file"
+    >
+      <Icon name="plus" size={14} />
     </button>
     <span class="panel-title"><Icon name="code" size={14} /> Editor</span>
     {#if active}

@@ -5,9 +5,12 @@ use anyhow::{Context, Result, bail};
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
-/// Names that are never copied, listed, or watched.
+/// Names that are never copied, listed, or watched. Matched in any letter case,
+/// because on a case-insensitive filesystem `.GIT` is the same folder as `.git`.
 pub fn is_ignored_component(name: &str) -> bool {
-    matches!(name, "target" | ".git" | "Cargo.lock" | ".DS_Store")
+    ["target", ".git", "Cargo.lock", ".DS_Store"]
+        .iter()
+        .any(|ignored| name.eq_ignore_ascii_case(ignored))
 }
 
 pub fn is_ignored_path(rel: &Path) -> bool {
@@ -114,24 +117,59 @@ pub fn safe_join(ws: &Path, rel: &str) -> Result<PathBuf> {
             .components()
             .all(|c| matches!(c, Component::Normal(_)))
         || is_ignored_path(rel_path)
+        || rel.chars().any(char::is_control)
     {
         bail!("invalid path");
     }
     Ok(ws.join(rel_path))
 }
 
-/// Create a file that mustn't exist yet, making any missing folders. Fails with
-/// `AlreadyExists` rather than overwrite, even a file that appeared a moment ago.
-pub fn create_new_file(path: &Path, content: &str) -> std::io::Result<()> {
-    use std::io::Write;
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(path)?;
-    file.write_all(content.as_bytes())
+/// Why `create_new_file` couldn't make a file.
+#[derive(Debug)]
+pub enum CreateError {
+    /// A file is already at the path.
+    Exists,
+    /// A folder is already at the path.
+    IsFolder,
+    /// Part of the path that has to be a folder is a file.
+    ParentIsFile,
+    /// The filesystem refuses the name, e.g. it's too long.
+    BadName,
+    Io(std::io::Error),
+}
+
+/// Create a file that mustn't exist yet, making any missing folders under `ws`.
+/// Never overwrites, even a file that appeared a moment ago: the open is create-only.
+pub fn create_new_file(ws: &Path, path: &Path, content: &str) -> Result<(), CreateError> {
+    let attempt = || -> std::io::Result<()> {
+        use std::io::Write;
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path)?;
+        file.write_all(content.as_bytes())
+    };
+    attempt().map_err(|e| {
+        if path.is_dir() {
+            CreateError::IsFolder
+        } else if path
+            .ancestors()
+            .skip(1)
+            .take_while(|a| a.starts_with(ws) && *a != ws)
+            .any(Path::is_file)
+        {
+            CreateError::ParentIsFile
+        } else if e.kind() == std::io::ErrorKind::AlreadyExists {
+            CreateError::Exists
+        } else if e.kind() == std::io::ErrorKind::InvalidFilename {
+            CreateError::BadName
+        } else {
+            CreateError::Io(e)
+        }
+    })
 }
 
 /// Relative paths of the text files in the workspace, sorted, sources first.
@@ -216,16 +254,37 @@ mod tests {
     #[test]
     fn create_new_file_makes_folders_and_never_overwrites() {
         let dir = tempfile::tempdir().unwrap();
-        let nested = dir.path().join("crates/geo/src/lib.rs");
-        create_new_file(&nested, "").unwrap();
+        let ws = dir.path();
+        let nested = ws.join("crates/geo/src/lib.rs");
+        create_new_file(ws, &nested, "").unwrap();
         assert_eq!(std::fs::read_to_string(&nested).unwrap(), "");
 
-        let existing = dir.path().join("tests/stamps.rs");
+        let existing = ws.join("tests/stamps.rs");
         std::fs::create_dir_all(existing.parent().unwrap()).unwrap();
         std::fs::write(&existing, "mine").unwrap();
-        let err = create_new_file(&existing, "").unwrap_err();
-        assert_eq!(err.kind(), std::io::ErrorKind::AlreadyExists);
+        let err = create_new_file(ws, &existing, "").unwrap_err();
+        assert!(matches!(err, CreateError::Exists), "{err:?}");
         assert_eq!(std::fs::read_to_string(&existing).unwrap(), "mine");
+    }
+
+    #[test]
+    fn create_new_file_says_when_a_folder_is_in_the_way() {
+        let dir = tempfile::tempdir().unwrap();
+        let ws = dir.path();
+        std::fs::create_dir_all(ws.join("tests")).unwrap();
+        std::fs::create_dir_all(ws.join("src")).unwrap();
+        std::fs::write(ws.join("src/lib.rs"), "mine").unwrap();
+        let err = create_new_file(ws, &ws.join("tests"), "").unwrap_err();
+        assert!(matches!(err, CreateError::IsFolder), "{err:?}");
+        let err = create_new_file(ws, &ws.join("src/lib.rs/x.rs"), "").unwrap_err();
+        assert!(matches!(err, CreateError::ParentIsFile), "{err:?}");
+        assert_eq!(
+            std::fs::read_to_string(ws.join("src/lib.rs")).unwrap(),
+            "mine"
+        );
+        let long = "x".repeat(300) + ".rs";
+        let err = create_new_file(ws, &ws.join(long), "").unwrap_err();
+        assert!(matches!(err, CreateError::BadName), "{err:?}");
     }
 
     #[test]
@@ -237,5 +296,17 @@ mod tests {
         assert!(safe_join(ws, "src/../../x").is_err());
         assert!(safe_join(ws, ".git/config").is_err());
         assert!(safe_join(ws, "").is_err());
+        // Any letter case: on a case-insensitive filesystem these are the same folders.
+        assert!(safe_join(ws, ".GIT/x").is_err());
+        assert!(safe_join(ws, ".Git/hooks/pre-commit").is_err());
+        assert!(safe_join(ws, "TARGET/x").is_err());
+        assert!(safe_join(ws, "cargo.lock").is_err());
+        // Only whole components: a learner's own file with a similar name is fine.
+        assert!(safe_join(ws, "src/Target.rs").is_ok());
+        assert!(safe_join(ws, "tests/git.rs").is_ok());
+        // Control characters, NUL included.
+        assert!(safe_join(ws, "ctl\nname.rs").is_err());
+        assert!(safe_join(ws, "nul\0.rs").is_err());
+        assert!(safe_join(ws, "tab\t.rs").is_err());
     }
 }

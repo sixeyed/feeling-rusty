@@ -450,12 +450,7 @@ pub fn read_text_tree(dir: &Path) -> Vec<(String, String)> {
             continue;
         }
         let rel = entry.path().strip_prefix(dir).unwrap();
-        if rel.components().any(|c| {
-            matches!(
-                c.as_os_str().to_str(),
-                Some("target" | ".git" | "Cargo.lock" | ".DS_Store")
-            )
-        }) {
+        if crate::workspace::is_ignored_path(rel) {
             continue;
         }
         if let Ok(text) = std::fs::read_to_string(entry.path()) {

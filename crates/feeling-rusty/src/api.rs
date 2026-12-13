@@ -4,7 +4,7 @@ use crate::app::{App, Event, request_check};
 use crate::content::Challenge;
 use crate::progress::{ChallengeProgress, StageState};
 use crate::tutor::{self, TutorEvent};
-use crate::workspace;
+use crate::workspace::{self, CreateError};
 use axum::extract::{Path as AxPath, Query, State};
 use axum::http::{StatusCode, Uri, header};
 use axum::response::sse::{Event as SseEvent, KeepAlive, Sse};
@@ -387,15 +387,24 @@ async fn write_file(
     let ws = started_workspace(&app, &id)?;
     let path = workspace::safe_join(&ws, &q.path).map_err(|_| bad("invalid path"))?;
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
+        std::fs::create_dir_all(parent).map_err(io_failure)?;
     }
     let unchanged = std::fs::read_to_string(&path).is_ok_and(|old| old == body.content);
     if !unchanged {
-        std::fs::write(&path, body.content)?;
+        std::fs::write(&path, body.content).map_err(io_failure)?;
         // The watcher will see this too; asking directly keeps it snappy and is harmless twice.
         request_check(&app, &id);
     }
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// A name the filesystem refuses (too long, say) is the caller's mistake, not ours.
+fn io_failure(e: std::io::Error) -> ApiError {
+    if e.kind() == std::io::ErrorKind::InvalidFilename {
+        bad("invalid path")
+    } else {
+        e.into()
+    }
 }
 
 /// Like `write_file`, but only for a file that doesn't exist yet: never overwrites.
@@ -407,13 +416,13 @@ async fn create_file(
 ) -> ApiResult<StatusCode> {
     let ws = started_workspace(&app, &id)?;
     let path = workspace::safe_join(&ws, &q.path).map_err(|_| bad("invalid path"))?;
-    match workspace::create_new_file(&path, &body.content) {
-        Ok(()) => {}
-        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-            return Err(conflict("file already exists"));
-        }
-        Err(e) => return Err(e.into()),
-    }
+    workspace::create_new_file(&ws, &path, &body.content).map_err(|e| match e {
+        CreateError::Exists => conflict("file already exists"),
+        CreateError::IsFolder => conflict("a folder already exists at that path"),
+        CreateError::ParentIsFile => bad("part of the path is a file, not a folder"),
+        CreateError::BadName => bad("invalid path"),
+        CreateError::Io(e) => io_failure(e),
+    })?;
     request_check(&app, &id);
     Ok(StatusCode::CREATED)
 }
