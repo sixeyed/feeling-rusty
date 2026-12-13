@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { api, errorMessage } from '../lib/api';
-  import { challengeHref } from '../lib/stores';
+  import { challengeHref, loadSetting, saveSetting } from '../lib/stores';
   import { KIND_LABEL, STATUS_LABEL } from '../lib/format';
   import type { AppState, ChallengeSummary } from '../lib/types';
   import Icon from './Icon.svelte';
@@ -38,6 +38,14 @@
       window.removeEventListener('focus', refresh);
     };
   });
+
+  // Levels the learner has folded away, remembered in this browser.
+  let collapsed: number[] = loadSetting<number[]>('home.collapsed', []);
+
+  function toggleLevel(level: number) {
+    collapsed = collapsed.includes(level) ? collapsed.filter((l) => l !== level) : [...collapsed, level];
+    saveSetting('home.collapsed', collapsed);
+  }
 
   $: all = state ? state.levels.flatMap((l) => l.challenges) : [];
   $: suggested = state && state.suggested ? (all.find((c) => c.id === state?.suggested) ?? null) : null;
@@ -130,11 +138,23 @@
       <div class="levels">
         {#each state.levels as level (level.level)}
           {@const done = levelDone(level.challenges)}
-          <section class="level" class:soon={!level.available} aria-labelledby="level-{level.level}">
+          {@const open = !collapsed.includes(level.level)}
+          <section class="level" class:soon={!level.available} class:collapsed={!open} aria-labelledby="level-{level.level}">
             <div class="level-head">
               <span class="level-num" aria-hidden="true">{two(level.level)}</span>
               <div class="level-text">
-                <h2 id="level-{level.level}"><span class="sr">Level {level.level}: </span>{level.title}</h2>
+                <h2 id="level-{level.level}">
+                  <button
+                    type="button"
+                    class="level-toggle"
+                    aria-expanded={open}
+                    aria-controls="level-{level.level}-body"
+                    on:click={() => toggleLevel(level.level)}
+                  >
+                    <span class="sr">Level {level.level}: </span>{level.title}
+                    <span class="chevron" class:open><Icon name="chevron-right" size={16} /></span>
+                  </button>
+                </h2>
                 <p>{level.description}</p>
               </div>
               {#if !level.available}
@@ -146,6 +166,7 @@
               {/if}
             </div>
 
+            <div id="level-{level.level}-body" hidden={!open}>
             {#if level.challenges.length === 0}
               <p class="empty">Challenges for this level are on the way.</p>
             {:else if !level.available}
@@ -187,6 +208,7 @@
                 {/each}
               </div>
             {/if}
+            </div>
           </section>
         {/each}
       </div>
@@ -382,6 +404,38 @@
     font-size: 22px;
     font-weight: 550;
     letter-spacing: -0.01em;
+  }
+  .level-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    letter-spacing: inherit;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .level-toggle:hover .chevron {
+    color: var(--text);
+  }
+  .chevron {
+    display: inline-flex;
+    color: var(--text-3);
+    transition: transform 0.15s ease;
+  }
+  .chevron.open {
+    transform: rotate(90deg);
+  }
+  .level.collapsed .level-head {
+    margin-bottom: 0;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .chevron {
+      transition: none;
+    }
   }
   .level-text p {
     margin-top: 2px;
