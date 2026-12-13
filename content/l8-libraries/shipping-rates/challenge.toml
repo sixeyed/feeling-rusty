@@ -1,0 +1,44 @@
+id = "l8-shipping-rates"
+title = "Shipping rates"
+level = 8
+order = 70
+kind = "extend"
+summary = "A delivery-pricing library at version 1.4.0, with shops that depend on it. Give its types room to grow, seal its trait, choose the next version number by cargo's rules, and keep the promise it makes about the oldest Rust it builds on."
+estimate_minutes = 50
+topics = ["non-exhaustive", "sealed-traits", "semver-and-msrv"]
+prerequisites = ["l8-route-planner"]
+
+[[stage]]
+id = "core"
+title = "Room to grow"
+checks = [
+  { kind = "test" },
+  { kind = "doctest" },
+]
+
+[[stage]]
+id = "stretch1"
+title = "A trait only this crate implements"
+checks = [
+  { kind = "test" },
+  { kind = "doctest" },
+]
+
+[[stage]]
+id = "stretch2"
+title = "Which version is it?"
+checks = [
+  { kind = "test" },
+  { kind = "answer", file = "RELEASE.txt", expect = "2.0.0" },
+]
+
+[[stage]]
+id = "stretch3"
+title = "The oldest Rust you support"
+checks = [
+  { kind = "test" },
+  { kind = "source", file = "src/rates.rs", forbids = ["LazyLock"], message = "Read the rate cards without LazyLock, which needs Rust 1.80" },
+  { kind = "doctest" },
+  { kind = "fmt" },
+  { kind = "clippy" },
+]
