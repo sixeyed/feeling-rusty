@@ -216,19 +216,20 @@ fn tests_title(target: Option<&str>, features: &[String]) -> String {
 }
 
 /// The verdict once the tests have run: they must pass, and at least one must have run, or
-/// nothing checked the code. The message, if any, replaces the compiler's output.
+/// nothing checked the code. The message, if any, replaces the compiler's output; a run that
+/// failed keeps that output, since a crash may have stopped libtest before it named any test.
 fn tests_verdict(target: &str, success: bool, tests: &[TestResult]) -> (Outcome, Option<String>) {
-    if tests.iter().all(|t| t.status == "ignored") {
+    if !success || tests.iter().any(|t| t.status == "failed") {
+        (Outcome::Failed, None)
+    } else if tests.iter().all(|t| t.status == "ignored") {
         (
             Outcome::Failed,
             Some(format!(
                 "No tests ran from tests/{target}.rs. Add at least one #[test]: an ignored test doesn't count."
             )),
         )
-    } else if success && !tests.iter().any(|t| t.status == "failed") {
-        (Outcome::Passed, None)
     } else {
-        (Outcome::Failed, None)
+        (Outcome::Passed, None)
     }
 }
 
@@ -305,12 +306,14 @@ async fn run_tests(
     }
     let (tests_ran, mut tests) = parse_test_output(&ran.stdout);
     let mut diagnostics = tidy_stderr(&ran.stderr);
-    if tests_ran {
-        // Cargo's "test failed, to rerun pass ..." trailer adds nothing the test list doesn't say.
-        if let Some(at) = diagnostics.find("error: test failed, to rerun") {
-            diagnostics.truncate(at);
-            diagnostics = diagnostics.trim().to_string();
-        }
+    // Cargo's "test failed, to rerun pass ..." trailer adds nothing the test list doesn't say,
+    // once libtest has finished. If it didn't (an abort, a signal), the trailer is all there is.
+    if tests_ran
+        && ran.stdout.contains("test result: ")
+        && let Some(at) = diagnostics.find("error: test failed, to rerun")
+    {
+        diagnostics.truncate(at);
+        diagnostics = diagnostics.trim().to_string();
     }
     if !tests_ran {
         return CheckItem {
@@ -508,6 +511,15 @@ async fn run_unit(dir: &Path, env: &CheckEnv) -> CheckItem {
 }
 
 /// The learner's own test must fail on the untouched starter and pass on their code.
+/// Did the regression test fail on the original code? Only if one of its tests failed there,
+/// or the run was stopped for taking too long (every test is then listed as not run). A run
+/// that crashed before reporting, or ran no tests, caught nothing.
+fn failed_on_baseline(tests: &[TestResult]) -> bool {
+    tests
+        .iter()
+        .any(|t| matches!(t.status, "failed" | "not-run"))
+}
+
 async fn run_regression(
     challenge: &Challenge,
     baseline_src: &Path,
@@ -579,7 +591,7 @@ async fn run_regression(
     on_baseline.title = fail_title;
     on_baseline.status = match on_baseline.status {
         // Inverted: we want to see it fail there.
-        Outcome::Failed => Outcome::Passed,
+        Outcome::Failed if failed_on_baseline(&on_baseline.tests) => Outcome::Passed,
         Outcome::Passed => {
             on_baseline.output = "Your test passes on the original, buggy code, so it doesn't catch the bug. A regression test must fail before the fix and pass after it.".into();
             Outcome::Failed
@@ -591,7 +603,8 @@ async fn run_regression(
             );
             Outcome::Failed
         }
-        Outcome::Running => Outcome::Failed,
+        // Crashed before reporting, or ran no tests: it caught nothing, and its output says why.
+        Outcome::Failed | Outcome::Running => Outcome::Failed,
     };
     for t in &mut on_baseline.tests {
         // Shown as evidence, not as a to-do list.
@@ -1187,6 +1200,100 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
             ),
             (Outcome::Failed, None)
         );
+        // A run that crashed before libtest reported anything keeps its own output.
+        assert_eq!(
+            tests_verdict("card_text", false, &[]),
+            (Outcome::Failed, None)
+        );
+        assert_eq!(
+            tests_verdict("card_text", false, &[result("slow", "ignored")]),
+            (Outcome::Failed, None)
+        );
+    }
+
+    #[test]
+    fn a_baseline_counts_as_failing_only_when_a_test_failed_there() {
+        assert!(failed_on_baseline(&[
+            result("a", "passed"),
+            result("b", "failed")
+        ]));
+        // Stopped for taking too long: every test is listed as not run.
+        assert!(failed_on_baseline(&[result("a", "not-run")]));
+        assert!(!failed_on_baseline(&[]));
+        assert!(!failed_on_baseline(&[result("a", "ignored")]));
+        assert!(!failed_on_baseline(&[result("a", "passed")]));
+    }
+
+    /// A crate in `dir` named `aborts`, with these test files.
+    fn crate_with_tests(dir: &Path, files: &[(&str, &str)]) {
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        std::fs::create_dir_all(dir.join("tests")).unwrap();
+        std::fs::write(
+            dir.join("Cargo.toml"),
+            "[package]\nname = \"aborts\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+        )
+        .unwrap();
+        std::fs::write(dir.join("src/lib.rs"), "pub fn one() -> u32 {\n    1\n}\n").unwrap();
+        for (name, source) in files {
+            std::fs::write(dir.join("tests").join(format!("{name}.rs")), source).unwrap();
+        }
+    }
+
+    const ABORTS: &str =
+        "#[test]\nfn fine() {}\n\n#[test]\nfn boom() {\n    std::process::abort();\n}\n";
+
+    fn challenge_in(dir: &Path, stages: Vec<Stage>) -> Challenge {
+        Challenge {
+            id: "l8-aborts".into(),
+            title: "Aborts".into(),
+            level: 8,
+            kind: crate::content::Kind::Write,
+            summary: String::new(),
+            estimate_minutes: 5,
+            topics: Vec::new(),
+            prerequisites: Vec::new(),
+            order: 1,
+            learner_adds: Vec::new(),
+            intro: String::new(),
+            stages,
+            dir: dir.to_path_buf(),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_test_run_that_aborts_fails_with_its_output() {
+        let work = tempfile::tempdir().unwrap();
+        let dir = work.path().join("crate");
+        crate_with_tests(&dir, &[("core", ABORTS)]);
+        let env = CheckEnv {
+            target_dir: work.path().join("target"),
+            scratch_dir: work.path().join("scratch"),
+        };
+        let names = strings(&["fine", "boom"]);
+        let i = run_tests(&dir, &env, "core", &[], Some(&names), "Tests".into()).await;
+        assert_eq!(i.status, Outcome::Failed);
+        assert!(i.output.contains("SIGABRT"), "{}", i.output);
+    }
+
+    #[tokio::test]
+    async fn a_regression_test_that_aborts_on_the_original_is_not_counted_as_failing_there() {
+        let work = tempfile::tempdir().unwrap();
+        let starter = work.path().join("starter");
+        crate_with_tests(&starter, &[]);
+        let dir = work.path().join("ws");
+        crate_with_tests(&dir, &[("regression", ABORTS)]);
+        let env = CheckEnv {
+            target_dir: work.path().join("target"),
+            scratch_dir: work.path().join("scratch"),
+        };
+        let challenge = challenge_in(&starter, Vec::new());
+        let rows = run_regression(&challenge, &starter, &dir, &env, "regression").await;
+        assert_eq!(
+            rows[0].title,
+            "tests/regression.rs fails on the original code"
+        );
+        assert_eq!(rows[0].status, Outcome::Failed);
+        assert!(rows[0].output.contains("SIGABRT"), "{}", rows[0].output);
     }
 
     async fn learner_target_rows(dir: &Path, env: &CheckEnv) -> (Outcome, String, Vec<String>) {

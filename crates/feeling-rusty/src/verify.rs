@@ -91,6 +91,13 @@ fn test_target_problems(s: &Stage, solution_tests: &Path) -> Vec<String> {
             }
             continue;
         }
+        if t == s.id {
+            problems.push(format!(
+                "{}: starter/tests/{t}.rs is missing: a stage's own tests go in the starter, and only a file named by target can be one the learner writes",
+                s.id
+            ));
+            continue;
+        }
         match std::fs::read_to_string(solution_tests.join(format!("{t}.rs"))) {
             Err(_) => problems.push(format!(
                 "{}: tests/{t}.rs is in neither starter/tests nor solution/tests: put it in the starter, or in the solution if the learner writes it",
@@ -120,7 +127,9 @@ fn test_target_name_problems(stages: &[Stage]) -> Vec<String> {
             else {
                 continue;
             };
-            if t.contains(['/', '\\'])
+            if t.is_empty()
+                || t.chars().all(|c| c == '.')
+                || t.contains(['/', '\\'])
                 || Path::new(t)
                     .extension()
                     .is_some_and(|e| e.eq_ignore_ascii_case("rs"))
@@ -1005,6 +1014,23 @@ error: could not compile `l7-rota` (test \"core\") due to 2 previous errors";
     }
 
     #[test]
+    fn a_stage_own_tests_must_be_in_the_starter_even_if_the_solution_has_them() {
+        let solution = tempfile::tempdir().unwrap();
+        std::fs::write(
+            solution.path().join("stretch2.rs"),
+            "#[test]\nfn plain() {}\n",
+        )
+        .unwrap();
+        let stage = stage_with(vec![CheckSpec::default_test()], &[]);
+        assert_eq!(
+            test_target_problems(&stage, solution.path()),
+            [
+                "stretch2: starter/tests/stretch2.rs is missing: a stage's own tests go in the starter, and only a file named by target can be one the learner writes"
+            ]
+        );
+    }
+
+    #[test]
     fn a_stage_without_a_test_check_needs_no_test_file() {
         let s = stage_with(vec![CheckSpec::Fmt], &[]);
         assert_eq!(
@@ -1051,6 +1077,7 @@ checks = [
                 &[],
             ),
             stage_with(vec![target(r"serde\stretch2")], &[]),
+            stage_with(vec![target(""), target(".."), target(".")], &[]),
         ];
         assert_eq!(
             test_target_name_problems(&stages),
@@ -1058,6 +1085,9 @@ checks = [
                 "stretch2: the test target \"serde/stretch2\" must be a file name in tests/ without .rs, such as stretch2_serde",
                 "stretch2: the test target \"stretch2_serde.rs\" must be a file name in tests/ without .rs, such as stretch2_serde",
                 "stretch2: the test target \"serde\\stretch2\" must be a file name in tests/ without .rs, such as stretch2_serde",
+                "stretch2: the test target \"\" must be a file name in tests/ without .rs, such as stretch2_serde",
+                "stretch2: the test target \"..\" must be a file name in tests/ without .rs, such as stretch2_serde",
+                "stretch2: the test target \".\" must be a file name in tests/ without .rs, such as stretch2_serde",
             ]
         );
     }
