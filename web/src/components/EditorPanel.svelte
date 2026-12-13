@@ -498,19 +498,24 @@
     if (newError) return;
     if (files.includes(path)) return taken(path);
     newBusy = true;
+    let failed = false;
     try {
       await api.createFile(id, path, '');
     } catch (e) {
+      failed = true;
       if (destroyed) return;
       // The list can be behind: the file may have been made outside the page since.
-      if (e instanceof ApiError && e.status === 409) {
-        await refreshList();
-        if (files.includes(path)) return taken(path);
-      }
-      newError = `Couldn’t create ${path}: ${errorMessage(e)}`;
-      return;
+      if (e instanceof ApiError && e.status === 409) await refreshList();
+      if (files.includes(path)) taken(path);
+      else newError = `Couldn’t create ${path}: ${errorMessage(e)}`;
     } finally {
       newBusy = false;
+    }
+    if (failed) {
+      // The field was disabled while busy, which took focus away from it.
+      await tick();
+      newInput?.focus();
+      return;
     }
     created.add(path);
     newOpen = false;
