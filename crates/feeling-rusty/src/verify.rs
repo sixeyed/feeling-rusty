@@ -72,6 +72,7 @@ fn static_problems(c: &Challenge) -> Vec<String> {
             }
         }
     }
+    problems.extend(test_target_name_problems(&c.stages));
     if let Ok(text) = std::fs::read_to_string(c.dir.join("challenge.toml")) {
         problems.extend(test_key_problems(&text));
     }
@@ -88,10 +89,43 @@ fn test_target_problems(s: &Stage) -> Vec<String> {
         .collect()
 }
 
+/// A `test` check's `target` names a file directly in `tests/`, without `.rs`, and not a stage's
+/// own `tests/<stage id>.rs`: that file belongs to its stage, which runs it without a target.
+fn test_target_name_problems(stages: &[Stage]) -> Vec<String> {
+    let mut problems = Vec::new();
+    for s in stages {
+        for check in &s.checks {
+            let CheckSpec::Test {
+                target: Some(t), ..
+            } = check
+            else {
+                continue;
+            };
+            if t.contains(['/', '\\'])
+                || Path::new(t)
+                    .extension()
+                    .is_some_and(|e| e.eq_ignore_ascii_case("rs"))
+            {
+                problems.push(format!(
+                    "{}: the test target \"{t}\" must be a file name in tests/ without .rs, such as stretch2_serde",
+                    s.id
+                ));
+            } else if stages.iter().any(|other| other.id == *t) {
+                problems.push(format!(
+                    "{}: the test target \"{t}\" is a stage's id, so its file is that stage's tests: leave target out to run this stage's own tests, or name another file",
+                    s.id
+                ));
+            }
+        }
+    }
+    problems
+}
+
 /// `target` and `features` belong to a `test` check. Loading ignores keys a check doesn't
 /// have, so on any other kind they'd do nothing: `challenge_toml` is the file's text.
 fn test_key_problems(challenge_toml: &str) -> Vec<String> {
     let Ok(doc) = challenge_toml.parse::<toml::Table>() else {
+        // Unreachable in practice: a challenge is only loaded once this same file has parsed.
         return Vec::new();
     };
     let mut problems = Vec::new();
@@ -940,6 +974,56 @@ checks = [
             [
                 "stretch2: a clippy check can't take features: only a test check can",
                 "stretch2: a regression check can't take target: only a test check can",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_test_target_must_be_a_plain_file_stem() {
+        let target = |t: &str| CheckSpec::Test {
+            target: Some(t.into()),
+            features: Vec::new(),
+        };
+        let stages = [
+            stage_with(vec![target("stretch2_serde")], &[]),
+            stage_with(
+                vec![target("serde/stretch2"), target("stretch2_serde.rs")],
+                &[],
+            ),
+            stage_with(vec![target(r"serde\stretch2")], &[]),
+        ];
+        assert_eq!(
+            test_target_name_problems(&stages),
+            [
+                "stretch2: the test target \"serde/stretch2\" must be a file name in tests/ without .rs, such as stretch2_serde",
+                "stretch2: the test target \"stretch2_serde.rs\" must be a file name in tests/ without .rs, such as stretch2_serde",
+                "stretch2: the test target \"serde\\stretch2\" must be a file name in tests/ without .rs, such as stretch2_serde",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_test_target_must_not_be_a_stage_id() {
+        let mut core = stage_with(Vec::new(), &[]);
+        core.id = "core".into();
+        let stretch = stage_with(
+            vec![
+                CheckSpec::Test {
+                    target: Some("stretch2".into()),
+                    features: Vec::new(),
+                },
+                CheckSpec::Test {
+                    target: Some("core".into()),
+                    features: vec!["serde".into()],
+                },
+            ],
+            &[],
+        );
+        assert_eq!(
+            test_target_name_problems(&[core, stretch]),
+            [
+                "stretch2: the test target \"stretch2\" is a stage's id, so its file is that stage's tests: leave target out to run this stage's own tests, or name another file",
+                "stretch2: the test target \"core\" is a stage's id, so its file is that stage's tests: leave target out to run this stage's own tests, or name another file",
             ]
         );
     }

@@ -76,7 +76,7 @@ checks = [
 ]
 ```
 
-A `test` check's `target` names another file in `tests/` to run in place of `tests/<stage id>.rs`, and its `features` are turned on for both the build and the run; each `test` check is its own row in the runner, titled with its features, and its file arrives in the workspace with its stage.
+A `test` check's `target` names another file in `tests/` to run in place of `tests/<stage id>.rs`, and its `features` are turned on for both the build and the run; each `test` check is its own row in the runner, titled with its features, and its file arrives in the workspace with its stage. A test file that needs a feature must still build without it, since the `clippy` check and verify's lint of the solution run `cargo clippy --all-targets` with the default features: start it with `#![cfg(feature = "serde")]`, so without the feature it builds to an empty test binary rather than failing on the items the feature adds.
 
 Checks run in the order listed. A `clippy` check only runs once the checks before it pass, and shows "Runs once the checks above pass" until then, so list `clippy` after `test`. A `regression` check shows as two rows in the runner: the test failing on the original code, and passing on the learner's.
 
