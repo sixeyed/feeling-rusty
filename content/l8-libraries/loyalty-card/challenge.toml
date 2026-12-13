@@ -21,6 +21,7 @@ id = "stretch1"
 title = "Tests that panic, fail with ? or wait"
 checks = [
   { kind = "test" },
+  { kind = "test", target = "card_text" },
   { kind = "source", file = "tests/card_text.rs", needs = ["should_panic"], forbids = ["#[should_panic]"], message = "Check a panic's message with #[should_panic(expected = ...)]" },
   { kind = "source", file = "tests/card_text.rs", needs = ["Result<()", "?"], message = "Write a test that returns a Result and uses ?" },
   { kind = "source", file = "tests/card_text.rs", needs = ["#[ignore"], forbids = ["#[ignore]"], message = "Ignore a test with #[ignore = ...], giving the reason" },
@@ -31,6 +32,8 @@ id = "stretch2"
 title = "Fixtures that clean up"
 checks = [
   { kind = "test" },
+  { kind = "test", target = "card_text" },
+  { kind = "test", target = "saved_cards" },
   { kind = "source", file = "tests/card_text.rs", needs = ["mod common"], message = "Use the shared helpers in tests/card_text.rs" },
   { kind = "source", file = "tests/saved_cards.rs", needs = ["mod common"], message = "Use the shared helpers in tests/saved_cards.rs" },
 ]

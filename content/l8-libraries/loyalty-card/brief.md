@@ -105,7 +105,7 @@ When one fails, the output is `Error: ` and the error's debug form, such as `Err
 
 Then write the code, until `cargo test --test card_text` passes.
 
-This stage runs our tests in `tests/stretch1.rs`, and three checks that read `tests/card_text.rs` for the attributes: a `#[should_panic(expected = ...)]`, with no bare `#[should_panic]` anywhere, a test that returns a `Result` (written `Result<()`, then the error type) and uses `?`, and an `#[ignore = ...]` with its reason, with no bare `#[ignore]` anywhere. They read the file, they don't run it, so run it yourself. There's no `regression` check this time, because a regression check builds your tests against the untouched starter, and the starter has no `with_stamps` and no parsing.
+This stage runs our tests in `tests/stretch1.rs`, then yours: "Tests in tests/card_text.rs" fails until the file exists, then builds it and runs it as `cargo test --test card_text` does, so it needs at least one test that isn't ignored, and every test it runs must pass. Your ignored test is skipped there, as it is in any ordinary run, so the check never sees it fail; that's yours to watch with `-- --ignored`. Running the file can't tell which attributes you used, so three more checks read it: a `#[should_panic(expected = ...)]`, with no bare `#[should_panic]` anywhere; a test that returns a `Result` (written `Result<()`, then the error type) and uses `?`; and an `#[ignore = ...]` with its reason, with no bare `#[ignore]` anywhere. There's no `regression` check this time, because a regression check builds your tests against the untouched starter, and the starter has no `with_stamps` and no parsing.
 
 <!-- stage: stretch2 -->
 The tills save each card to a file. Add:
@@ -142,7 +142,7 @@ Each test file that says `mod common;` compiles its own copy of the module, so a
 
 Two of your test files share the helpers. In `tests/card_text.rs`, add `mod common;` and use `card_with` wherever a test needs a card with stamps on it. Then write the saving tests in a new `tests/saved_cards.rs`, each saving into a `TempDir` of its own, before you write `save` and `load`. Don't add `mod common;` to `tests/stamps.rs`: core's regression check copies only that file onto the starter, without your `tests/common`.
 
-Our tests in `tests/stretch2.rs` use your helpers too. Until `tests/common/mod.rs` exists they don't compile: **E0583** "file not found for module `common`". They check that `card_with` and `TempDir` do what's described here, including that the directory has gone once the `TempDir` is dropped, and they check `save` and `load`. Two more checks read your files for `mod common`: one in `tests/card_text.rs`, one in `tests/saved_cards.rs`.
+Our tests in `tests/stretch2.rs` use your helpers too. Until `tests/common/mod.rs` exists they don't compile: **E0583** "file not found for module `common`". They check that `card_with` and `TempDir` do what's described here, including that the directory has gone once the `TempDir` is dropped, and they check `save` and `load`. Then the stage runs your two files, "Tests in tests/card_text.rs" again, in case adding `mod common;` broke it, and "Tests in tests/saved_cards.rs", each needing at least one test that isn't ignored and all of them passing. Two more checks read those files for `mod common`, since a run can't tell a shared helper from a copy pasted into the file. They look for the line, not for what you use from it.
 
 <!-- stage: stretch3 -->
 An office down the lane orders its drinks by the round. Add:
