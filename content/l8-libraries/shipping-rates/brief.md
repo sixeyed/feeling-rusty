@@ -51,8 +51,8 @@ Do three things:
    Post.price_pence(500, &options)   // Ok(431)
    ```
 
-   Give each one a doc comment and `#[must_use]`: a call to `with_speed` on a line of its own changes nothing, as Coffee cart's dropped builder didn't. The tests don't check either, but stretch 3's clippy check does.
-3. Add an example marked `compile_fail` to `QuoteOptions`'s docs, showing what a caller can no longer write: a struct literal that builds `QuoteOptions` and names both its fields, `speed` and `cover_pence`.
+   Give each one a doc comment and `#[must_use]`: a call to `with_speed` on a line of its own changes nothing, just as a builder made and dropped did nothing in Coffee cart. The tests don't check either, but stretch 3's clippy check does.
+3. Add an example marked `compile_fail` to `QuoteOptions`'s docs, showing what a caller can no longer write: a struct literal that builds `QuoteOptions` and names both its fields, `speed` and `cover_pence`. Import every type it uses, `Speed` included, so that the struct literal is the only thing wrong with it.
 
 A `compile_fail` example, which you met in Planting plan, passes if it doesn't compile. It can show the attribute at work because rustdoc compiles each example as a crate of its own that uses the library from outside, as a shop would; inside the crate the same code would compile. But it passes if the code fails to compile for *any* reason, a typo included, so check yours: take `compile_fail` off, run `cargo test --doc`, and make sure the error is **E0639** "cannot create non-exhaustive struct using struct expression", then put it back. You may see an error code written after the attribute, as in `compile_fail,E0639`: on stable Rust, rustdoc accepts it and doesn't check it.
 
@@ -62,7 +62,7 @@ The shops' code passes before and after, because its authors were careful: they 
 
 What this stage needs:
 
-- the tests, which include the shops' tests. `tests/core.rs` starts with `#![deny(unreachable_patterns)]` and has a `match` that names all three variants and then has a `_` arm. On an exhaustive enum that `_` can never be reached, so until `QuoteError` is `#[non_exhaustive]` the file stops with "unreachable pattern", "no value can reach this". Until the methods exist, it stops with **E0599** "no method named `with_speed` found for struct `QuoteOptions` in the current scope", and the same for `with_cover`. Two tests read `src/` as text: one checks that `pub struct QuoteOptions` carries `#[non_exhaustive]`, and one that an example marked `compile_fail` builds `QuoteOptions` with a struct literal naming `speed` and `cover_pence`.
+- the tests, which include the shops' tests. `tests/core.rs` starts with `#![deny(unreachable_patterns)]` and has a `match` that names all three variants and then has a `_` arm. On an exhaustive enum that `_` can never be reached, so until `QuoteError` is `#[non_exhaustive]` the file stops with "unreachable pattern", "no value can reach this". Until the methods exist, it stops with **E0599** "no method named `with_speed` found for struct `QuoteOptions` in the current scope", and the same for `with_cover`. Two tests read `src/` as text: one checks that `pub struct QuoteOptions` carries `#[non_exhaustive]`, and one that an example marked `compile_fail` builds `QuoteOptions` with a struct literal naming `speed` and `cover_pence`, and imports `QuoteOptions` and `Speed` (with a `use`, a glob, or a path such as `l8_shipping_rates::Speed`).
 - `cargo test --doc`, with every example passing. If `QuoteOptions` isn't `#[non_exhaustive]`, your example compiles, and rustdoc says "Test compiled successfully, but it's marked `compile_fail`."
 
 <!-- stage: stretch1 -->
@@ -103,11 +103,11 @@ fn tracked(&self) -> bool;   // whether the carrier gives each shipment a tracki
 
 `Post` isn't tracked and `Courier` is. Give it a doc comment, as the other methods have.
 
-And show the seal working, with an example marked `compile_fail` in `Carrier`'s docs: a type of the example's own, with an `impl Carrier for` it that writes all three required methods, `name`, `bands` and `tracked`, so that the seal is the only thing wrong with it. No code outside the crate can make a `Band`, so `bands` can return `&[]`. Check the reason as in core: with `compile_fail` taken off, the error is **E0277** "the trait bound `Van: l8_shipping_rates::carrier::private::Sealed` is not satisfied", with your type and module in it, and a note that "`Carrier` is a "sealed trait"".
+And show the seal working, with an example marked `compile_fail` in `Carrier`'s docs: a type of the example's own, with an `impl Carrier for` it that writes all three required methods, `name`, `bands` and `tracked`, so that the seal is the only thing wrong with it. No code outside the crate can make a `Band`, so `bands` can return `&[]`. Import `Carrier` and `Band`, so that a missing import isn't what stops it compiling. Check the reason as in core: with `compile_fail` taken off, the error is **E0277** "the trait bound `Van: l8_shipping_rates::carrier::private::Sealed` is not satisfied", with your type and module in it, and a note that "`Carrier` is a "sealed trait"".
 
 What this stage needs:
 
-- the tests. Until `tracked` exists they stop with **E0599** "no method named `tracked` found for struct `Post` in the current scope". Two tests read `src/` as text. One checks that `Carrier` has a supertrait declared `pub trait`, in a module that isn't `pub` (counting `src/carrier.rs` as the module `carrier`, which `lib.rs` declares without `pub`), and not brought out again by a `pub use`. The other checks that an example marked `compile_fail` writes `impl ... Carrier for` with `fn name`, `fn bands` and `fn tracked` in it.
+- the tests. Until `tracked` exists they stop with **E0599** "no method named `tracked` found for struct `Post` in the current scope". Two tests read `src/` as text. One checks that `Carrier` has a supertrait declared `pub trait`, in a module that isn't `pub` (counting `src/carrier.rs` as the module `carrier`, which `lib.rs` declares without `pub`), and not brought out by a `pub use` that names it, names the `pub` module it's in, or globs the module above. The other checks that an example marked `compile_fail` writes `impl ... Carrier for` with `fn name`, `fn bands` and `fn tracked` in it, and imports `Carrier` and `Band`.
 - `cargo test --doc`, with every example passing. If `Carrier` isn't sealed, your example compiles, and fails as in core.
 
 <!-- stage: stretch2 -->
@@ -117,7 +117,7 @@ The Cargo Book's chapter "SemVer Compatibility" lists changes by kind, each head
 
 Write the version you choose in a new file, `RELEASE.txt`, in the crate's folder beside `Cargo.toml`: just the number, as three numbers with dots and no `v`, the way `Cargo.toml` writes a version, such as `3.1.4`. Then set `version` in `Cargo.toml` to the same number.
 
-One entry in `CHANGES.md` you write yourself: deprecate `quote_pence`. It's 1.4.0's function, from before there was more than one carrier, and the release keeps it, working as it always has, so that the shops can move to `Post.price_pence` when they're ready. Removing it would stop their code compiling, so it's deprecated instead:
+One entry in `CHANGES.md` is yours to carry out: deprecate `quote_pence`. It's 1.4.0's function, from before there was more than one carrier, and the release keeps it, working as it always has, so that the shops can move to `Post.price_pence` when they're ready. Removing it would stop their code compiling, so it's deprecated instead:
 
 ```rust
 #[deprecated(since = "4.2.0", note = "use `Kettle::boil`, which takes the temperature")]
@@ -149,7 +149,7 @@ error: current MSRV (Minimum Supported Rust Version) is `1.75.0` but this item i
 
 Keep the promise by rewriting the two statics with `std::sync::OnceLock`, which has been stable since 1.70. Toll booth used one: it starts empty, `OnceLock::new` can make a `static`, and `get_or_init` fills it the first time it's called and lends out what it holds every time. The rate cards must still be read once and kept: `bands` returns the same slice every time it's called, and a test checks that.
 
-Two ways round the lint skip the lesson. Raising `rust-version` to 1.80 breaks the promise instead of keeping it (the Cargo Book calls that "Possibly-breaking: changing the minimum version of Rust required"), and `#[allow(clippy::incompatible_msrv)]` only stops clippy telling you. Neither passes.
+Some ways round the lint skip the lesson. Raising `rust-version` to 1.80 breaks the promise instead of keeping it (the Cargo Book calls that "Possibly-breaking: changing the minimum version of Rust required"). Allowing the lint, with `#[allow(clippy::incompatible_msrv)]` or in `[lints.clippy]`, or giving clippy a different MSRV, with `#[clippy::msrv]` or an `msrv` in a `clippy.toml`, only stops clippy telling you. None of them passes.
 
 The lint doesn't check test code: clippy has a setting, `check-incompatible-msrv-in-tests`, which is off unless you turn it on. That's as well, since the tests use `#[expect]`, which needs Rust 1.81. The promise is about the library the shops build.
 
@@ -162,8 +162,8 @@ Then finish as a release would: formatted, clippy-clean, and every example passi
 
 What this stage needs:
 
-- the tests: `rust-version` is still 1.75, each carrier's `bands` is the same slice every time, and the prices haven't changed;
-- `src/rates.rs` has no `LazyLock` left, comments aside;
+- the tests: `rust-version` is still 1.75; no file under `src/` uses `LazyLock` or names `incompatible_msrv` or `msrv`, comments aside, and neither `Cargo.toml` nor a `clippy.toml` mentions them; each carrier's `bands` is the same slice every time; and the prices haven't changed;
+- `src/rates.rs` has no `LazyLock` left, comments aside: the same rule, shown as a row of its own for the file the statics are in;
 - `cargo test --doc`;
 - `cargo fmt --check`;
 - `cargo clippy --all-targets -- -D warnings`, last.

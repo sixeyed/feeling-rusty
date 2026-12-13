@@ -47,9 +47,10 @@ fn an_example_shows_another_crate_failing_to_implement_carrier() {
             && ["fn name", "fn bands", "fn tracked"]
                 .iter()
                 .all(|method| code.contains(method))
+            && example.imports_what_it_uses(&["Carrier", "Band"])
     });
     assert!(
         shown,
-        "no example marked compile_fail implements Carrier for a type of its own, with all three of name, bands and tracked"
+        "no example marked compile_fail implements Carrier for a type of its own, with all three of name, bands and tracked, and imports each type it uses"
     );
 }

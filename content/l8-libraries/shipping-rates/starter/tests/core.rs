@@ -23,16 +23,12 @@ fn advice(error: &QuoteError) -> &'static str {
 }
 
 #[test]
-fn options_are_built_in_one_expression() {
+fn options_are_built_in_one_expression_one_setter_at_a_time() {
     let options = QuoteOptions::default()
         .with_speed(Speed::NextDay)
         .with_cover(2_500);
     assert_eq!(options.speed, Speed::NextDay);
     assert_eq!(options.cover_pence, 2_500);
-}
-
-#[test]
-fn each_setter_changes_only_its_own_option() {
     let covered = QuoteOptions::default().with_cover(800);
     assert_eq!(covered.speed, Speed::Standard);
     assert_eq!(covered.cover_pence, 800);
@@ -42,15 +38,11 @@ fn each_setter_changes_only_its_own_option() {
 }
 
 #[test]
-fn built_options_are_priced_like_any_others() {
+fn built_options_are_priced_and_every_error_matched_with_room_for_more() {
     let options = QuoteOptions::default()
         .with_cover(2_550)
         .with_speed(Speed::NextDay);
     assert_eq!(Post.price_pence(500, &options), Ok(431));
-}
-
-#[test]
-fn every_error_can_be_matched_with_room_for_more() {
     let none = QuoteOptions::default();
     let too_heavy = Post.price_pence(25_000, &none).unwrap_err();
     assert_eq!(advice(&too_heavy), "split it into two");
@@ -75,9 +67,10 @@ fn an_example_shows_the_struct_literal_callers_can_no_longer_write() {
             && code.contains("QuoteOptions{")
             && code.contains("speed:")
             && code.contains("cover_pence:")
+            && example.imports_what_it_uses(&["QuoteOptions", "Speed"])
     });
     assert!(
         shown,
-        "no example marked compile_fail builds QuoteOptions with a struct literal that names both fields, speed and cover_pence"
+        "no example marked compile_fail builds QuoteOptions with a struct literal that names both fields, speed and cover_pence, and imports each type it uses"
     );
 }

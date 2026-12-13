@@ -1,6 +1,7 @@
 //! Stretch 3: the rate cards keep working on Rust 1.75.
 
 mod callers;
+mod source;
 
 use l8_shipping_rates::{Band, Carrier, Courier, Post, QuoteOptions};
 
@@ -12,12 +13,35 @@ fn card(bands: &[Band]) -> Vec<(u32, u32)> {
 }
 
 #[test]
-fn the_promise_in_cargo_toml_is_still_rust_1_75() {
+fn the_promise_of_rust_1_75_is_kept_not_moved_or_hidden() {
     let promised = env!("CARGO_PKG_RUST_VERSION");
     assert!(
         promised == "1.75" || promised == "1.75.0",
         "rust-version in Cargo.toml should still be 1.75, not {promised}"
     );
+    let code = source::library_code();
+    assert!(
+        source::find_word(&code, "LazyLock").is_none(),
+        "the library still uses LazyLock somewhere under src/, and it needs Rust 1.80"
+    );
+    for setting in ["incompatible_msrv", "msrv"] {
+        assert!(
+            source::find_word(&code, setting).is_none(),
+            "src/ mentions `{setting}` outside a comment: keep the promise rather than quieten clippy"
+        );
+    }
+    let manifest = source::crate_file("Cargo.toml").unwrap_or_default();
+    assert!(
+        !manifest.contains("incompatible_msrv") && !manifest.contains("incompatible-msrv"),
+        "Cargo.toml mentions incompatible_msrv: keep the promise rather than quieten clippy"
+    );
+    for config in ["clippy.toml", ".clippy.toml"] {
+        let text = source::crate_file(config).unwrap_or_default();
+        assert!(
+            !text.contains("msrv"),
+            "{config} sets an msrv for clippy: rust-version in Cargo.toml is the one promise"
+        );
+    }
 }
 
 #[test]

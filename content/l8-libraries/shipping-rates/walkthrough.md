@@ -99,11 +99,11 @@ impl Carrier for Post {
 
 The seal rests on a gap between two kinds of visibility. `Sealed` is `pub`, so it may appear in the bounds of `Carrier`, which is `pub`. But nobody outside can write its path, because `sealed` is private and `carrier` is too, so there's no `impl ... Sealed for` they can write, and so no `impl Carrier`. Calling the methods needs no such path: a shop with `use l8_shipping_rates::Carrier` can call `Post.tracked()`, and hold a `&dyn Carrier`.
 
-Getting the visibility wrong fails both ways. A `pub mod sealed` at the crate's root, or a `pub use` of `Sealed`, makes it nameable, and then the trait isn't sealed at all. A `pub(crate) trait Sealed` does seal it, but the compiler warns with `private_bounds`, because a public trait with a bound callers can't see is usually a mistake; the pattern asks for `pub` on purpose.
+Getting the visibility wrong fails both ways. A `pub mod sealed` at the crate's root, or a `pub use` of `Sealed`, makes it nameable, and then the trait isn't sealed at all. A `pub(crate) trait Sealed` does seal it, but the compiler warns with `private_bounds`; the pattern asks for `pub` on purpose.
 
-The rustc error for your example even names the pattern: "`Carrier` is a "sealed trait"". That's the point of `tracked`: it has no default body, and on a trait anyone could implement, adding it would be a major change. On a sealed trait, the only implementations are the two in this crate, both updated in the same commit, so the next method like it can go out in a minor release.
+The rustc error for your example even names the pattern: "`Carrier` is a "sealed trait"". That's the point of `tracked`: it has no default body, and on a trait anyone could implement, adding it would be a major change. On a sealed trait, the only implementations are this crate's own, so the next method like it can go out in a minor release.
 
-The cost is that callers can't add carriers. That's a design decision, so say so in the docs, as the solution does. Where callers should implement a trait, don't seal it; give new methods default bodies instead. Sealing a trait that's already published is itself a breaking change for anyone who implemented it, which is why the Cargo Book says to seal a trait "when introducing" it, as this release does.
+The cost is that callers can't add carriers. That's a design decision, so say so in the docs, as the solution does. Where callers should implement a trait, don't seal it; give new methods default bodies instead, which the Cargo Book still files as "Possibly-breaking: adding a defaulted trait item", since a default can clash with a method of the same name from another trait. Sealing a trait that's already published is itself a breaking change for anyone who implemented it, which is why the Cargo Book says to seal a trait "when introducing" it, as this release does.
 
 <!-- stage: stretch2 -->
 ```text
@@ -126,7 +126,8 @@ fn bookshop_checkout(grams: u32, next_day: bool) -> Result<u32, QuoteError> { /*
 
 Against what 1.4.0 published, entry by entry:
 
-- `Carrier`, `Post`, `Courier`, `Band`, `tracked`, `with_speed` and `with_cover` are all new: "Minor: adding new public items". Sealing a brand-new trait breaks nobody, and nor does a method on it.
+- `Carrier`, `Post`, `Courier` and `Band` are new: "Minor: adding new public items". `tracked` is part of the new trait, and sealing a brand-new trait breaks nobody.
+- `with_speed` and `with_cover` are new methods on a type 1.4.0 had: "Possibly-breaking change: adding any inherent items". A caller with a trait of their own that has a `with_speed` method, implemented for `QuoteOptions`, could see the call resolve to the new method instead. That's unlikely enough to call it minor here, as the chapter allows.
 - Deprecating `quote_pence`: "Minor: introducing new lints". The warning is the `deprecated` lint, and a build only fails on it if it denies warnings.
 - Reading each rate card once changes nothing a caller can see.
 - The MSRV stays at 1.75, so nothing there.
@@ -159,7 +160,7 @@ pub(crate) fn courier_bands() -> &'static [Band] {
 
 `LazyLock` is `OnceLock` with the recipe attached. With `OnceLock`, the recipe moves to the place that asks for the value, which here is one function per card, so nothing is lost: each card is still read once, by whichever call comes first, and every call after gets the same slice. `get_or_init` is safe to call from several threads at once, and only one of them runs the closure.
 
-`rust-version` is checked by cargo against the toolchain, and nothing else. Clippy's `incompatible_msrv` fills part of the gap: it knows the release in which each standard library item became stable, from the `#[stable]` attribute the standard library carries, and compares it with your MSRV. It doesn't know about language features, so a `let ... else` or an `#[expect]` in code that must build on an old Rust needs another check. That's why projects that take an MSRV seriously also run their tests on that exact toolchain in CI, which `cargo-msrv` helps find and verify; this course can't install one, so clippy stands in.
+`rust-version` is checked by cargo against the toolchain, and nothing else. Clippy's `incompatible_msrv` fills part of the gap: it knows the release in which each standard library item became stable, from the `#[stable]` attribute the standard library carries, and compares it with your MSRV. It doesn't know about language features, so an `#[expect]`, stable since 1.81, in code that must build on 1.75 needs another check. That's why projects that take an MSRV seriously also run their tests on that exact toolchain in CI, which `cargo-msrv` helps find and verify; this course can't install one, so clippy stands in.
 
 Raising `rust-version` would also have been honest, if declared: the Cargo Book files it under "Possibly-breaking", and recommends treating it as a minor change. But a library that keeps its MSRV low serves the shops still on an older Rust, and here keeping it cost two lines.
 

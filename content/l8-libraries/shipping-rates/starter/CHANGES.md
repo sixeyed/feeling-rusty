@@ -17,6 +17,6 @@ Everything below goes out in the next release.
 
 ## 1.4.0
 
-- Added `MAX_COVER_PENCE`, the most cover a quote can include.
+- Added `MAX_COVER_PENCE`, a name for the most cover a quote can include. The limit, £500, is the one quotes have always had.
 - Fixed: a shipment of exactly 750 g was priced in the band above.
 

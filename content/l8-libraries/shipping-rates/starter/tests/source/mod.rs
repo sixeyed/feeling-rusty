@@ -193,6 +193,34 @@ impl Example {
     pub fn is(&self, attribute: &str) -> bool {
         self.attributes.iter().any(|a| a == attribute)
     }
+
+    /// Whether each of `names` that the example uses is brought in by a
+    /// `use` (a glob counts), or written with its path, as in
+    /// `l8_shipping_rates::Speed`. An example that uses a type it never
+    /// imports fails to compile for that reason, not the one it's showing.
+    pub fn imports_what_it_uses(&self, names: &[&str]) -> bool {
+        let uses: Vec<&str> = self
+            .code
+            .split(';')
+            .map(str::trim)
+            .filter(|statement| statement.starts_with("use "))
+            .collect();
+        names.iter().all(|name| {
+            find_word(&self.code, name).is_none()
+                || uses
+                    .iter()
+                    .any(|u| find_word(u, name).is_some() || u.ends_with("::*"))
+                || self
+                    .code
+                    .match_indices(&format!("::{name}"))
+                    .any(|(at, path)| {
+                        self.code[at + path.len()..]
+                            .chars()
+                            .next()
+                            .is_none_or(|c| !(c.is_alphanumeric() || c == '_'))
+                    })
+        })
+    }
 }
 
 /// Every example in the doc comments, `///` and `//!`, under `src/`.
@@ -261,7 +289,7 @@ pub fn why_not_sealed(name: &str) -> Option<String> {
         }
     };
     let mut reasons = Vec::new();
-    for bound in bounds.split('+') {
+    for bound in bounds.split(['+', ',']) {
         let bound = bound.trim();
         let bound = bound.split('<').next().unwrap_or(bound);
         let Some(supertrait) = bound.rsplit("::").next().map(str::trim) else {
@@ -276,11 +304,17 @@ pub fn why_not_sealed(name: &str) -> Option<String> {
 }
 
 /// What stops `supertrait` sealing a trait, or `None` if it does.
+///
+/// The supertrait's path, from the crate down, is a list of modules: the
+/// file it's in (`carrier.rs` is `carrier`), then any inline `mod` blocks
+/// around it. Below the last module that isn't plain `pub`, everything is
+/// `pub`, so a `pub use` that names the first thing below it, or a glob
+/// `pub use` of that module, lets another crate name the supertrait.
 fn sealing_problem(files: &[SourceFile], supertrait: &str) -> Option<String> {
-    for file in files {
-        let code = code(&file.text);
+    let all_code: Vec<String> = files.iter().map(|f| code(&f.text)).collect();
+    for (file, code) in files.iter().zip(&all_code) {
         let declaration = format!("trait {supertrait}");
-        let Some(at) = find_word(&code, &declaration) else {
+        let Some(at) = find_word(code, &declaration) else {
             continue;
         };
         if !code[..at].ends_with("pub ") {
@@ -288,34 +322,47 @@ fn sealing_problem(files: &[SourceFile], supertrait: &str) -> Option<String> {
                 "`{supertrait}` should be declared `pub trait {supertrait}`, in a module that isn't `pub`"
             ));
         }
-        let mut private = enclosing_modules(&code[..at])
-            .iter()
-            .any(|(_, public)| !public);
-        for module in file_modules(&file.path) {
-            private |= files
-                .iter()
-                .find_map(|f| {
-                    let code = self::code(&f.text);
-                    let at = find_word(&code, &format!("mod {module};"))?;
-                    Some(!code[..at].ends_with("pub "))
-                })
-                .unwrap_or(false);
-        }
-        if !private {
+        let mut chain: Vec<(String, bool)> = file_modules(&file.path)
+            .into_iter()
+            .map(|module| {
+                let public = all_code
+                    .iter()
+                    .find_map(|code| {
+                        let at = find_word(code, &format!("mod {module};"))?;
+                        Some(code[..at].ends_with("pub "))
+                    })
+                    .unwrap_or(true);
+                (module, public)
+            })
+            .collect();
+        chain.extend(enclosing_modules(&code[..at]));
+        let Some(last_private) = chain.iter().rposition(|(_, public)| !public) else {
             return Some(format!(
                 "`{supertrait}` is in a module that's `pub` all the way up, so another crate can name it and implement it"
             ));
-        }
-        let all_code: Vec<String> = files.iter().map(|f| self::code(&f.text)).collect();
+        };
+        let exposed = chain
+            .get(last_private + 1)
+            .map_or(supertrait, |(name, _)| name.as_str());
+        let private_module = chain[last_private].0.as_str();
         let reexported = all_code.iter().any(|code| {
-            code.split(';').any(|statement| {
-                let statement = statement.trim();
-                statement.contains("pub use") && find_word(statement, supertrait).is_some()
+            code.split(';').map(str::trim).any(|statement| {
+                let Some(path) = statement
+                    .find("pub use ")
+                    .map(|at| &statement[at + "pub use ".len()..])
+                else {
+                    return false;
+                };
+                find_word(path, exposed).is_some()
+                    || find_word(path, supertrait).is_some()
+                    || path
+                        .strip_suffix("::*")
+                        .is_some_and(|module| module.rsplit("::").next() == Some(private_module))
             })
         });
         if reexported {
             return Some(format!(
-                "`{supertrait}` is brought out again with a `pub use`, so another crate can name it"
+                "a `pub use` brings out `{exposed}`, so another crate can name `{supertrait}` and implement it"
             ));
         }
         return None;
