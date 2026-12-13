@@ -7,7 +7,7 @@ A test buys drinks with `card.buy()`, which hands back a `Price` you can compare
 
 ---
 
-`tests/stamps.rs` needs a test for each bullet, and the one about the 10th drink is the one that proves the rule: buy nine, check each was paid, then check the next. Then `buy` is a single `if` on whether the card is already full, and each branch both changes `stamps` and returns a `Price`; the two branches differ in both.
+In `tests/stamps.rs`, give each of the brief's bullets a test of its own; the one about the 10th drink proves the most, so have it check the drinks before the 10th as well as the 10th itself. In `buy`, the price depends on the card as it is before this drink, and the brief's bullets say what happens to the stamps for each price.
 
 <!-- stage: stretch1 -->
 Three tests, one for each attribute, and each has an obvious subject: one of the new things panics, one returns a `Result`, and one is a rule nobody has decided on yet. For the code, which one is a bug in the caller and which is bad input from outside?
@@ -29,7 +29,7 @@ There are three pieces: the two helpers, `save` and `load`, and the tests that u
 
 ---
 
-In `TempDir::new`, the directory's name is where it gets to be unique, so build it from both the process id and the counter, and keep the path in the struct for `path` and `drop` to use. `card_with` can buy its way to its stamps or use `with_stamps`. In `load`, the whitespace goes before the parse does, and the parse's error becomes `InvalidData` on the way out.
+`TempDir::new` is where the brief's rule about names lives: the brief names two kinds of "at the same time", and each part of the name should rule out one of them. `drop` undoes what `new` made, from what the struct kept. `card_with` can reach its stamps either way the card's API allows. In `load`, the brief's two rules about the text both apply between reading the file and handing back a `Card`.
 
 <!-- stage: stretch3 -->
 Every tenth drink from an empty card is free. If you counted every drink this card has ever had since it was last empty, the round included, what would a free drink be?
@@ -40,4 +40,4 @@ Integer division `/` and remainder `%` do it: in a count of drinks since the car
 
 ---
 
-In `free_drinks_in`, take the whole cards out of `drinks` before `stamps` joins in, so the only sum you make is a small one; the free drinks then come from two places. `buy_round` calls it and stores the stamps it gives back. The unit tests go in a `#[cfg(test)] mod tests` at the bottom of `src/lib.rs`; a full card, a round that exactly fills one, an empty round and `u32::MAX` drinks are the edge cases worth a test each.
+All the arithmetic lives in `free_drinks_in`, and `buy_round` only uses its answer. The hard part is the sum from hint 2: arrange the work so that `drinks`, the number that can be huge, is never what you add to. The unit tests go in a `#[cfg(test)] mod tests` at the bottom of `src/lib.rs`; a full card, a round that exactly fills one, an empty round and `u32::MAX` drinks are the edge cases worth a test each.

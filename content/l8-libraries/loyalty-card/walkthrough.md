@@ -184,10 +184,10 @@ mod tests {
 
 `buy_round` is three lines: call it, store the stamps, return the free drinks.
 
-The plain version is `(stamps + drinks) / 10` and `(stamps + drinks) % 10`, and it's right until the sum overflows. Taking whole cards of 10 out of `drinks` first leaves at most 9 + 9 to add. That edge case is why the function deserves tests of its own: reaching `u32::MAX` through `buy_round` would work too, but a unit test can say exactly which arithmetic it's checking, with nothing in the way.
+The plain version is `(stamps + drinks) / 10` and `(stamps + drinks) % 10`, and it's right until the sum overflows. Taking whole cards of 10 out of `drinks` first leaves at most 9 + 9 to add. That edge case is why the function deserves tests of its own: our `tests/stretch3.rs` reaches `u32::MAX` through `buy_round` too, but a unit test can say exactly which arithmetic it's checking, with nothing in the way. A loop over the drinks gets the right answer, but our test gives it two seconds, and four billion trips round a loop in a debug build took 34 seconds when we tried it.
 
 Where a test goes follows what it's about. Our `tests/stretch3.rs` checks what a caller can see, including that a round matches buying one at a time, and it would still pass if `free_drinks_in` were rewritten as a loop or renamed. The unit tests check one function's arithmetic and change when it does. Tests in `tests/` are the ones that should never need to change while the API stays the same; unit tests are allowed to know about the inside.
 
 Making `free_drinks_in` public so `tests/` could reach it would make it part of the API, and every later change to it a change callers can see. Rust's privacy rules let a unit test reach it without that.
 
-`cargo test free_drinks` and `-- --nocapture` are for while you work: run the few tests you're changing, and see the `println!` or `dbg!` output you put in to find out why one fails.
+`cargo test full_card` and `-- --nocapture` are for while you work: run the few tests you're changing, and see the `println!` or `dbg!` output you put in to find out why one fails.
