@@ -24,8 +24,8 @@ title = "The pedantic group"
 checks = [
   { kind = "test" },
   { kind = "clippy" },
-  { kind = "source", file = "Cargo.toml", needs = ["pedantic", "priority"], message = "Turn on clippy's pedantic group, with a priority below the single lints" },
-  { kind = "source", file = "src/lib.rs", needs = ["expect(", "reason"], forbids = ["allow("], message = "Mark each exception with #[expect] and a reason, not #[allow]" },
+  { kind = "source", file = "Cargo.toml", needs = ["pedantic", "priority"], forbids = ["doc_markdown", "cast_lossless", "uninlined_format_args", "struct_excessive_bools"], message = "Turn on clippy's pedantic group, with a priority below the single lints" },
+  { kind = "source", file = "src/lib.rs", needs = ["expect(", "reason", "struct_excessive_bools"], forbids = ["allow("], message = "Mark each exception with #[expect] and a reason, not #[allow]" },
 ]
 
 [[stage]]
@@ -35,7 +35,7 @@ checks = [
   { kind = "test" },
   { kind = "clippy" },
   { kind = "source", file = "Cargo.toml", needs = ["unwrap_used", "dbg_macro", "print_stdout"], message = "Turn on unwrap_used, dbg_macro and print_stdout" },
-  { kind = "source", file = "src/lib.rs", forbids = [".unwrap()", "dbg!", "println!", "unwrap_used", "dbg_macro", "print_stdout"], message = "Change the library's code rather than mark what the lints find" },
+  { kind = "source", file = "src/lib.rs", forbids = [".unwrap()", ".expect(", "dbg!", "println!", "print!", "eprintln!", "eprint!", "unwrap_used", "dbg_macro", "print_stdout"], message = "Change the library's code rather than mark what the lints find" },
 ]
 
 [[stage]]
