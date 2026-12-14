@@ -84,7 +84,7 @@ interface TutorMessage { role: "user" | "assistant"; kind: "chat" | "explain" | 
 
 | Method | Path | Body | Returns | Notes |
 |---|---|---|---|---|
-| GET | `/healthz` | | `ok` | For container probes. |
+| GET | `/healthz` | | `ok` | For container probes. The only endpoint without the Host and Origin check below. |
 | GET | `/state` | | `AppState` | |
 | GET | `/challenges/{id}` | | `ChallengeDetail` | |
 | POST | `/challenges/{id}/start` | | `ChallengeDetail` | Creates the workspace from the starter. Idempotent. Kicks off a first check. |
@@ -102,6 +102,13 @@ interface TutorMessage { role: "user" | "assistant"; kind: "chat" | "explain" | 
 | GET | `/challenges/{id}/tutor` | | `{ "messages": TutorMessage[] }` | Conversation so far. |
 | POST | `/challenges/{id}/tutor` | `{ "message": string, "kind": "chat" \| "explain" \| "review", "attachment": string \| null }` | SSE | See below. `attachment` is e.g. the failing test's output for `explain`. |
 | DELETE | `/challenges/{id}/tutor` | | `204` | Forget the conversation. |
+
+Every endpoint except `healthz` checks where the request comes from, before anything else, and refuses it with `403` and a plain-text reason naming the header:
+
+- `Host` must be present and well formed, and be an allowed host: `localhost`, `127.0.0.1`, `[::1]`, any name ending in `.localhost`, the address `--host` binds to (unless it's a wildcard), and the names given with `--allowed-host` / `RUSTY_ALLOWED_HOSTS`. The port isn't compared. Bound to `0.0.0.0` or `::` with no allowed hosts given, any well-formed `Host` is accepted.
+- `Origin`, when sent, must be `http` or `https` on an allowed host (any port, so the Vite dev server works), or, when any `Host` is accepted, the same host and port as `Host`. `Origin: null` is refused. Requests without `Origin` are fine.
+
+The API sends no CORS headers: it is same-origin only.
 
 Every `/challenges/{id}` endpoint returns 404 for a challenge in a level that isn't open yet, unless the server runs with `--all-levels`. `files`, `file`, `open` and `POST tutor` return 409 until the challenge is started. `give-up` returns 409 unless the stage is the active one. `file` returns 400 for a path outside the workspace, one with a control character in it, or one under `target/` or `.git/` or named `Cargo.lock` or `.DS_Store` (in any letter case). `POST tutor` returns 400 for an empty message; `kind` defaults to `chat`, and `attachment` may be left out. `heartbeat` counts at most 60 seconds per call. A `regression` check produces two `CheckItem`s: one for the test failing on the original code, one for it passing on the learner's.
 

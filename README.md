@@ -71,7 +71,7 @@ From a clone of this repo you can install the chart in `chart/` instead, which r
 helm install rusty ./chart -n feeling-rusty --set tutor.existingSecret=claude-token
 ```
 
-The app has no login of its own and runs learners' code through cargo, so put authentication in front of any ingress that others can reach.
+The app has no login of its own and runs learners' code through cargo, so put authentication in front of any ingress that others can reach. With the ingress enabled, the chart tells the app to answer only to `ingress.host` (and `localhost`, for `kubectl port-forward`); set `allowedHosts` to name others.
 
 The chart has no setting for running cargo offline, so the pod needs to reach crates.io for the first check of a challenge that uses crates.
 
@@ -88,11 +88,11 @@ Your challenge workspaces live in `~/feeling-rusty/<challenge-id>/`. Progress (`
 
 Options for every command: `--home <dir>` moves the workspaces, `--data <dir>` moves progress and build caches, `--content <dir>` loads challenges from a folder instead of the built-in set.
 
-Options for `rusty serve`: `--port` (default 7878), `--host` (default 127.0.0.1), `--no-open` leaves the browser alone, `--tutor-model <name>` picks the tutor's model (default `sonnet`), `--all-levels` opens the greyed-out levels whose content isn't finished yet.
+Options for `rusty serve`: `--port` (default 7878), `--host` (default 127.0.0.1), `--no-open` leaves the browser alone, `--tutor-model <name>` picks the tutor's model (default `sonnet`), `--all-levels` opens the greyed-out levels whose content isn't finished yet, `--allowed-host <name>` (repeatable) adds a host name the app answers to besides `localhost` and the address it listens on.
 
-Environment variables: `RUSTY_HOME`, `RUSTY_DATA`, `RUSTY_CONTENT`, `RUSTY_HOST`, `RUSTY_TUTOR_MODEL` and `RUSTY_ALL_LEVELS`. The last three also apply to plain `rusty`.
+Environment variables: `RUSTY_HOME`, `RUSTY_DATA`, `RUSTY_CONTENT`, `RUSTY_HOST`, `RUSTY_ALLOWED_HOSTS` (comma-separated), `RUSTY_TUTOR_MODEL` and `RUSTY_ALL_LEVELS`. The last three also apply to plain `rusty`.
 
-The app only listens on this machine by default. To use it from another machine, run `rusty serve --host 0.0.0.0 --no-open` and browse to `http://<this-machine>:7878`. There is no login, and the app can edit files and run cargo, so only do this on a network you trust.
+The app only listens on this machine by default. To use it from another machine, run `rusty serve --host 0.0.0.0 --no-open` and browse to `http://<this-machine>:7878`. There is no login, and the app can edit files and run cargo, so only do this on a network you trust. Add `--allowed-host <this-machine>` with the name you browse to, and the app refuses requests that name any other host, which stops a web page from reaching it through DNS tricks. Whatever the options, the app's API refuses requests sent by pages on other websites.
 
 ### Upgrading
 

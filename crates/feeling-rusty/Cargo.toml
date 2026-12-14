@@ -37,3 +37,7 @@ walkdir = "2.5.1"
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+# Already in the tree through axum; named here for `ServiceExt::oneshot` in the route tests.
+tower = { version = "0.5.3", features = ["util"] }

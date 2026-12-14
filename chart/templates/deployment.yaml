@@ -35,6 +35,14 @@ spec:
               value: {{ .Values.tutor.model | quote }}
             - name: RUSTY_ALL_LEVELS
               value: {{ .Values.allLevels | quote }}
+            {{- $hosts := .Values.allowedHosts }}
+            {{- if and (not $hosts) .Values.ingress.enabled }}
+            {{- $hosts = list .Values.ingress.host }}
+            {{- end }}
+            {{- if $hosts }}
+            - name: RUSTY_ALLOWED_HOSTS
+              value: {{ join "," $hosts | quote }}
+            {{- end }}
             {{- if .Values.tutor.existingSecret }}
             - name: CLAUDE_CODE_OAUTH_TOKEN
               valueFrom:
