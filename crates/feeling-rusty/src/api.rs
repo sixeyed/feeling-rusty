@@ -442,7 +442,7 @@ async fn read_file(
     Query(q): Query<FileQuery>,
 ) -> ApiResult<Json<Value>> {
     let ws = started_workspace(&app, &id)?;
-    let path = workspace::safe_join(&ws, &q.path).map_err(|_| bad("invalid path"))?;
+    let path = workspace::resolve(&ws, &q.path).map_err(|_| bad("invalid path"))?;
     let content = std::fs::read_to_string(&path).map_err(|_| not_found("file"))?;
     Ok(Json(json!({ "path": q.path, "content": content })))
 }
@@ -459,7 +459,7 @@ async fn write_file(
     Json(body): Json<FileBody>,
 ) -> ApiResult<StatusCode> {
     let ws = started_workspace(&app, &id)?;
-    let path = workspace::safe_join(&ws, &q.path).map_err(|_| bad("invalid path"))?;
+    let path = workspace::resolve(&ws, &q.path).map_err(|_| bad("invalid path"))?;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(io_failure)?;
     }
@@ -489,7 +489,7 @@ async fn create_file(
     Json(body): Json<FileBody>,
 ) -> ApiResult<StatusCode> {
     let ws = started_workspace(&app, &id)?;
-    let path = workspace::safe_join(&ws, &q.path).map_err(|_| bad("invalid path"))?;
+    let path = workspace::resolve(&ws, &q.path).map_err(|_| bad("invalid path"))?;
     workspace::create_new_file(&ws, &path, &body.content).map_err(|e| match e {
         CreateError::Exists => conflict("file already exists"),
         CreateError::IsFolder => conflict("a folder already exists at that path"),
@@ -804,6 +804,29 @@ mod tests {
             "// mine\n",
         );
         assert_eq!(send(&router, same).await.0, StatusCode::NO_CONTENT);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn no_file_route_follows_a_link_into_git() {
+        let (_dir, router, app) = started("127.0.0.1", &[]);
+        let ws = app.workspace(ID);
+        std::fs::create_dir_all(ws.join(".git/hooks")).unwrap();
+        std::fs::write(ws.join(".git/hooks/keep"), "kept\n").unwrap();
+        std::os::unix::fs::symlink(ws.join(".git"), ws.join("link")).unwrap();
+        let uri = "/api/challenges/l8-x/file?path=link%2Fhooks%2Fpre-commit";
+        let host = "localhost:7878";
+        let (status, _) = send(&router, put(uri, host, None, "#!/bin/sh\n")).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        let create = Request::post(uri)
+            .header("host", host)
+            .header("content-type", "application/json")
+            .body(Body::from(json!({ "content": "#!/bin/sh\n" }).to_string()))
+            .unwrap();
+        assert_eq!(send(&router, create).await.0, StatusCode::BAD_REQUEST);
+        assert!(!ws.join(".git/hooks/pre-commit").exists());
+        let read = get("/api/challenges/l8-x/file?path=link%2Fhooks%2Fkeep", host);
+        assert_eq!(send(&router, read).await.0, StatusCode::BAD_REQUEST);
     }
 
     #[tokio::test]

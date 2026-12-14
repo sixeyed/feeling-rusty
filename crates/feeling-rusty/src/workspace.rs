@@ -118,6 +118,9 @@ pub fn safe_join(ws: &Path, rel: &str) -> Result<PathBuf> {
             .all(|c| matches!(c, Component::Normal(_)))
         || is_ignored_path(rel_path)
         || rel.chars().any(char::is_control)
+        || rel_path
+            .components()
+            .any(|c| c.as_os_str().to_str().is_none_or(is_refused_component))
     {
         bail!("invalid path");
     }
@@ -170,6 +173,89 @@ pub fn create_new_file(ws: &Path, path: &Path, content: &str) -> Result<(), Crea
             CreateError::Io(e)
         }
     })
+}
+
+/// Characters HFS+ ignores inside a name, so `.g\u{200c}it` is `.git` there.
+/// The same set git's `is_hfs_dotgit` skips.
+fn hfs_ignores(c: char) -> bool {
+    matches!(
+        c,
+        '\u{200c}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{206a}'..='\u{206f}' | '\u{feff}'
+    )
+}
+
+/// A path component that a filesystem might treat as a reserved name, or rewrite
+/// into another name. Judged on the whole component, so `Target.rs` is fine.
+pub fn is_refused_component(name: &str) -> bool {
+    // Windows drops a trailing dot or space, and `:` opens an alternate data stream.
+    if name.ends_with(['.', ' ']) || name.contains(':') {
+        return true;
+    }
+    // An NTFS short name, e.g. GIT~1 for .git, or a hashed one like GI7EBA~1. Git
+    // refuses only `git~1`; refusing every `~` and digit is simpler and covers them all.
+    if name
+        .as_bytes()
+        .windows(2)
+        .any(|w| w[0] == b'~' && w[1].is_ascii_digit())
+    {
+        return true;
+    }
+    let squashed: String = name.chars().filter(|&c| !hfs_ignores(c)).collect();
+    let trimmed = squashed.trim_end_matches(['.', ' ']);
+    // Unicode case folding, not just ASCII: KELVIN SIGN is k and LONG S is s to a
+    // case-insensitive filesystem.
+    is_ignored_component(&trimmed.to_uppercase().to_lowercase())
+}
+
+/// The same file or folder, however each was spelled or reached.
+#[cfg(unix)]
+fn same_file(a: &std::fs::Metadata, b: &std::fs::Metadata) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    a.dev() == b.dev() && a.ino() == b.ino()
+}
+
+/// Refuse a path whose existing part (inside the workspace) is a link, or is the
+/// workspace's `.git` or `target` under a spelling the name rules don't know.
+/// A handful of `stat` calls: one per existing component, plus two.
+pub fn check_on_disk(ws: &Path, path: &Path) -> Result<()> {
+    let reserved: Vec<PathBuf> = [".git", "target"]
+        .iter()
+        .map(|n| ws.join(n))
+        .filter(|p| p.is_dir())
+        .collect();
+    #[cfg(unix)]
+    let reserved: Vec<std::fs::Metadata> = reserved
+        .iter()
+        .filter_map(|p| std::fs::metadata(p).ok())
+        .collect();
+    #[cfg(not(unix))]
+    let reserved: Vec<PathBuf> = reserved
+        .iter()
+        .filter_map(|p| std::fs::canonicalize(p).ok())
+        .collect();
+    for part in path.ancestors().take_while(|p| *p != ws) {
+        let Ok(meta) = std::fs::symlink_metadata(part) else {
+            continue; // not made yet
+        };
+        if meta.file_type().is_symlink() {
+            bail!("invalid path: it goes through a link");
+        }
+        #[cfg(unix)]
+        let aliased = reserved.iter().any(|r| same_file(r, &meta));
+        #[cfg(not(unix))]
+        let aliased = std::fs::canonicalize(part).is_ok_and(|c| reserved.contains(&c));
+        if aliased {
+            bail!("invalid path");
+        }
+    }
+    Ok(())
+}
+
+/// `safe_join`, then `check_on_disk`: for every route that takes a path from the client.
+pub fn resolve(ws: &Path, rel: &str) -> Result<PathBuf> {
+    let path = safe_join(ws, rel)?;
+    check_on_disk(ws, &path)?;
+    Ok(path)
 }
 
 /// Relative paths of the text files in the workspace, sorted, sources first.
@@ -308,5 +394,160 @@ mod tests {
         assert!(safe_join(ws, "ctl\nname.rs").is_err());
         assert!(safe_join(ws, "nul\0.rs").is_err());
         assert!(safe_join(ws, "tab\t.rs").is_err());
+    }
+
+    #[test]
+    fn safe_join_refuses_filesystem_aliases_of_the_reserved_names() {
+        let ws = Path::new("/tmp/ws");
+        for rel in [
+            // Windows drops a trailing dot or space.
+            ".git.",
+            ".git ",
+            ".git. .",
+            "target./x.rs",
+            "src/lib.rs.",
+            "src/lib.rs ",
+            "Cargo.lock.",
+            // NTFS short names, plain and hashed, of any name.
+            "GIT~1",
+            "git~1/hooks/pre-commit",
+            "TARGET~1/x",
+            "CARGO~1.LOC",
+            "DS_STO~1",
+            "GI7EBA~1",
+            // Alternate data streams, and any other colon.
+            ".git::$INDEX_ALLOCATION/hooks/pre-commit",
+            ".git:stream",
+            "target:x",
+            "src/a:b.rs",
+            // Characters HFS+ ignores inside a name.
+            ".g\u{200c}it/hooks/pre-commit",
+            "\u{200d}.git/config",
+            ".git\u{200e}",
+            ".gi\u{200f}t",
+            "t\u{202a}arget/x",
+            "targe\u{202e}t/x",
+            ".git\u{206a}/x",
+            ".git\u{206f}/x",
+            "\u{feff}.git/x",
+            ".git.\u{200c}/x",
+            "Cargo\u{200c}.lock",
+            // Case folding beyond ASCII: KELVIN SIGN folds to k, LONG S to s.
+            "Cargo.loc\u{212a}",
+            ".D\u{17f}_Store",
+        ] {
+            assert!(safe_join(ws, rel).is_err(), "{rel:?}");
+        }
+    }
+
+    #[test]
+    fn safe_join_keeps_names_that_only_look_like_reserved_ones() {
+        let ws = Path::new("/tmp/ws");
+        for rel in [
+            "src/Target.rs",
+            "src/targets.rs",
+            "tests/git.rs",
+            "my.git.notes.md",
+            ".gitignore",
+            ".github/workflows/ci.yml",
+            ".gitkeep",
+            "src/lib.rs~",
+            "notes~.md",
+            "src/naïve.rs",
+            "docs/Ünïcödé.md",
+            "crates/geo/src/lib.rs",
+            "a.b.c/d.e",
+        ] {
+            assert!(safe_join(ws, rel).is_ok(), "{rel:?}");
+        }
+    }
+
+    /// A workspace with a `.git` folder holding a hook, and a `src/lib.rs`.
+    fn workspace() -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join(".git/hooks")).unwrap();
+        std::fs::create_dir_all(dir.path().join("target/debug")).unwrap();
+        std::fs::create_dir_all(dir.path().join("src")).unwrap();
+        std::fs::write(dir.path().join("src/lib.rs"), "// mine\n").unwrap();
+        dir
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn resolve_refuses_a_path_through_a_link() {
+        let dir = workspace();
+        let ws = dir.path();
+        let outside = tempfile::tempdir().unwrap();
+        std::os::unix::fs::symlink(ws.join(".git"), ws.join("link")).unwrap();
+        std::os::unix::fs::symlink(ws.join("target"), ws.join("out")).unwrap();
+        std::os::unix::fs::symlink(outside.path(), ws.join("away")).unwrap();
+        std::os::unix::fs::symlink(ws.join(".git/config"), ws.join("cfg.rs")).unwrap();
+        std::os::unix::fs::symlink(outside.path().join("new"), ws.join("dangling.rs")).unwrap();
+        // The name rules know none of these: only the filesystem check catches them.
+        for rel in [
+            "link/hooks/pre-commit",
+            "link",
+            "out/debug/x",
+            "away/x.rs",
+            "cfg.rs",
+            "dangling.rs",
+        ] {
+            assert!(
+                safe_join(ws, rel).is_ok(),
+                "{rel:?} should pass the name rules"
+            );
+            assert!(resolve(ws, rel).is_err(), "{rel:?}");
+        }
+    }
+
+    #[test]
+    fn resolve_refuses_another_spelling_of_git_on_a_case_insensitive_filesystem() {
+        let dir = workspace();
+        let ws = dir.path();
+        if !ws.join(".GIT").exists() {
+            eprintln!("skipped: this filesystem is case-sensitive");
+            return;
+        }
+        // Past the name rules (which already refuse .GIT), straight to the disk check.
+        assert!(check_on_disk(ws, &ws.join(".GIT/hooks/pre-commit")).is_err());
+        assert!(check_on_disk(ws, &ws.join(".Git")).is_err());
+        assert!(check_on_disk(ws, &ws.join("TARGET/debug/x")).is_err());
+    }
+
+    #[test]
+    fn resolve_accepts_ordinary_paths_new_and_existing() {
+        let dir = workspace();
+        let ws = dir.path();
+        for rel in [
+            "src/lib.rs",
+            "src/new.rs",
+            "tests/stamps.rs",
+            "crates/geo/src/lib.rs",
+            "src/Target.rs",
+        ] {
+            assert!(resolve(ws, rel).is_ok(), "{rel:?}");
+        }
+        // A workspace with no .git or target yet.
+        let bare = tempfile::tempdir().unwrap();
+        assert!(resolve(bare.path(), "src/lib.rs").is_ok());
+    }
+
+    #[test]
+    fn refused_components_are_judged_as_whole_names() {
+        for name in [
+            "target",
+            "TARGET",
+            ".git",
+            "Cargo.lock",
+            ".DS_Store",
+            ".git.",
+            "GIT~1",
+            "a:b",
+        ] {
+            assert!(is_refused_component(name), "{name:?}");
+        }
+        for name in ["Target.rs", "git.rs", "my.git.notes.md", "lib.rs~", "x"] {
+            assert!(!is_refused_component(name), "{name:?}");
+        }
     }
 }

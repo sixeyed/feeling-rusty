@@ -451,6 +451,20 @@
     ['.ds_store', '.DS_Store is ignored by the app.'],
   ]);
 
+  /**
+   * A name as a lenient filesystem might read it: without the characters HFS+
+   * ignores, the trailing dots and spaces Windows drops, or a `:stream`, and case
+   * folded beyond ASCII. The engine refuses these spellings of the reserved names.
+   */
+  function asFilesystemSees(name: string): string {
+    return name
+      .replace(/[\u200c-\u200f\u202a-\u202e\u206a-\u206f\ufeff]/g, '')
+      .split(':')[0]
+      .replace(/[. ]+$/, '')
+      .toUpperCase()
+      .toLowerCase();
+  }
+
   /** What's wrong with a new file's path, checked before sending. Agrees with the engine's `safe_join`. */
   function pathProblem(path: string): string | null {
     if (path === '') return 'Type a path, like tests/stamps.rs.';
@@ -462,8 +476,11 @@
     if (parts.includes('..')) return 'The path can’t use .. to leave the challenge folder.';
     if (parts.includes('.')) return 'Leave out the ./ part: paths start at the challenge folder.';
     if (parts.includes('')) return 'The path has an empty folder name in it (two / in a row).';
-    const reserved = parts.map((p) => RESERVED.get(p.toLowerCase())).find((m) => m !== undefined);
+    const reserved = parts.map((p) => RESERVED.get(asFilesystemSees(p))).find((m) => m !== undefined);
     if (reserved) return reserved;
+    if (parts.some((p) => p.includes(':'))) return 'A name can’t contain a colon.';
+    if (parts.some((p) => /[. ]$/.test(p))) return 'A name can’t end in a dot or a space.';
+    if (parts.some((p) => /~[0-9]/.test(p))) return 'A name can’t have a ~ followed by a digit (Windows uses that for short names).';
     if (files.some((f) => f.startsWith(path + '/'))) return `${path} is a folder. Add a file name after it.`;
     for (let i = path.indexOf('/'); i !== -1; i = path.indexOf('/', i + 1)) {
       const parent = path.slice(0, i);
