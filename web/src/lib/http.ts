@@ -11,10 +11,16 @@ function challengeUrl(id: string, rest = ''): string {
 async function failure(res: Response): Promise<ApiError> {
   let message = `${res.status} ${res.statusText}`.trim();
   try {
-    const body = await res.json();
-    if (body && typeof body.error === 'string') message = body.error;
+    const text = (await res.text()).trim();
+    try {
+      const body = JSON.parse(text);
+      if (body && typeof body.error === 'string') message = body.error;
+    } catch {
+      // A short plain-text reason, e.g. the engine refusing a Host it doesn't answer to.
+      if (text && text.length <= 300 && !text.startsWith('<')) message = text;
+    }
   } catch {
-    /* not JSON: keep the status line */
+    /* no body: keep the status line */
   }
   return new ApiError(res.status, message);
 }

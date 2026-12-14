@@ -143,7 +143,7 @@ async fn check_host_and_origin(
             "Refused: the request line names a different host from the Host header.".to_string()
         }
         Refusal::Host => format!(
-            "Refused: the Host header{} isn't a name this app answers to. Start it with --allowed-host to add one.",
+            "Refused: the Host header{} isn't a name this app answers to. Start it with --allowed-host or RUSTY_ALLOWED_HOSTS to add one.",
             shown(header::HOST)
         ),
         Refusal::Origin => format!(

@@ -214,8 +214,9 @@ const SHORT_NAMES: [(&str, &str); 4] = [
 
 /// `GIT~1`, `TARGET~2`, `CARGO~1.LOC`, `DS_STO~1`, or the hashed fallback NTFS
 /// uses once those are taken: the stem's first two letters and four hex digits
-/// (`GI7EBA~1`). Git hard-codes each name's hash; we can't compute Windows' hash,
-/// so any four hex digits count. Like git, anything after it but dots and spaces
+/// (`GI7EBA~1`), which, as in git, may lose hex digits to a longer number as long
+/// as stem, `~` and number fit in eight characters (`GI7EB~12`). Git hard-codes
+/// each name's hash; we can't compute Windows' hash, so any hex digits count. Like git, anything after it but dots and spaces
 /// makes it some other name: `notes~1.md` and `backup.rs.~2~` are fine.
 fn is_short_name_of_reserved(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
@@ -230,7 +231,8 @@ fn is_short_name_of_reserved(name: &str) -> bool {
     let rest = &after[digits..];
     SHORT_NAMES.iter().any(|(short, ext)| {
         let plain = stem == *short;
-        let hashed = stem.len() == 6
+        let hashed = (2..=6).contains(&stem.len())
+            && stem.len() + 1 + digits == 8
             && stem.starts_with(&short[..2])
             && stem[2..].bytes().all(|b| b.is_ascii_hexdigit());
         let tail = rest.is_empty() || (!ext.is_empty() && rest.strip_prefix('.') == Some(ext));
@@ -453,6 +455,12 @@ mod tests {
             "TA9F3C~2/x",
             "CA00FF~1.LOC",
             "ds0abc~1",
+            // Git's eight-character window: a shorter stem with a longer number.
+            "gi7eb~12",
+            "gi7e~123",
+            "ta9f~123/x",
+            "CA0~1234.LOC",
+            "gi~12345",
             "git~1:stream",
             // Alternate data streams, and any other colon.
             ".git::$INDEX_ALLOCATION/hooks/pre-commit",
@@ -501,6 +509,10 @@ mod tests {
             "gizzzz~1",
             "cargo~1.rs",
             "target~1.rs",
+            // Outside the window: more than eight characters, or not hex.
+            "gi7eb~123",
+            "gi7eb~1x",
+            "gzzz~123",
             "src/naïve.rs",
             "docs/Ünïcödé.md",
             "crates/geo/src/lib.rs",

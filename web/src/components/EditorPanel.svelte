@@ -477,10 +477,12 @@
   function isShortNameOfReserved(name: string): boolean {
     const m = /^([^~]*)~([1-9][0-9]*)(.*)$/.exec(name.toLowerCase().replace(/[. ]+$/, ''));
     if (!m) return false;
-    const [, stem, , rest] = m;
+    const [, stem, num, rest] = m;
     return SHORT_NAMES.some(([short, ext]) => {
       const plain = stem === short;
-      const hashed = stem.length === 6 && stem.startsWith(short.slice(0, 2)) && /^[0-9a-f]{4}$/.test(stem.slice(2));
+      // Git's eight-character window: GI7EBA~1, or GI7EB~12 with a longer number.
+      const hashed =
+        stem.length + 1 + num.length === 8 && stem.startsWith(short.slice(0, 2)) && /^[0-9a-f]{0,4}$/.test(stem.slice(2));
       return (plain || hashed) && (rest === '' || (ext !== '' && rest === '.' + ext));
     });
   }
