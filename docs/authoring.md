@@ -65,6 +65,7 @@ id = "stretch3"
 title = "Make it idiomatic"
 checks = [
   { kind = "test" },
+  { kind = "test", target = "stretch3_serde", features = ["serde"] },   # cargo test --test stretch3_serde --features serde
   { kind = "clippy" },                              # cargo clippy --all-targets -- -D warnings must be clean
   { kind = "fmt" },                                 # cargo fmt --check must pass
   { kind = "doctest" },                             # cargo test --doc must pass, with at least one doc test
@@ -75,7 +76,9 @@ checks = [
 ]
 ```
 
-Checks run in the order listed. A `clippy` check only runs once the checks before it pass, and shows "Runs once the checks above pass" until then, so list `clippy` after `test`. A `regression` check shows as two rows in the runner: the test failing on the original code, and passing on the learner's.
+A `test` check's `target` names another file in `tests/` to run in place of `tests/<stage id>.rs`, and its `features` are turned on for both the build and the run; each `test` check is its own row in the runner, titled with its features (or, without features, its file), and its file arrives in the workspace with its stage. A target can also be a file the learner writes: leave it out of `starter/tests/` and put it in `solution/tests/` with at least one test. Only a file named by `target` can be one: a stage's own `tests/<stage id>.rs` must be in the starter, and verify fails it if only the solution has it. Until the learner creates it, its row fails and asks them to. Any `test` check, whatever its target, fails if no test that isn't ignored ran, even when the run succeeded. A test file that needs a feature must still build without it, since the `clippy` check and verify's lint of the solution run `cargo clippy --all-targets` with the default features: start it with `#![cfg(feature = "serde")]`, so without the feature it builds to an empty test binary rather than failing on the items the feature adds.
+
+Checks run in the order listed. A `clippy` check only runs once the checks before it pass, and shows "Runs once the checks above pass" until then, so list `clippy` after `test`. A `regression` check shows as two rows in the runner: the test failing on the original code, and passing on the learner's. On the original code it counts as failing only when one of its tests failed there, or the run was stopped for taking too long; a run that crashes without a failed test (an abort, a stack overflow) or runs no test caught nothing.
 
 A `source` check reads one file in the learner's workspace: every string in `needs` must appear in it and none in `forbids` (give at least one of the two). Comments are removed and runs of whitespace count as one space before matching, and a pattern that starts or ends with a letter, digit or `_` only matches whole words there, so `match` doesn't match `matches!`. The `message` is the check's title in the runner: one short imperative sentence, no full stop. `rusty verify` fails a `source` check that already passes on the starter. Use it only where the exact construct is the stage's teaching point; say the requirement in the brief; stages with several good answers stay unchecked. A `source` check on `Cargo.toml` matches text, not TOML (a `#` comment isn't removed, and `a=b` and `a = b` are different text), so it's only a nudge, and its patterns must allow for every spacing TOML allows.
 
@@ -191,6 +194,20 @@ From Level 7 up a starter can depend on crates from crates.io. There's no `Cargo
 - Nothing is timed. A benchmarking stage tests that the harness reports what it should, never that one version is faster than another.
 - The environment is passed in. Tests in one file run on threads of one process, so no test sets an environment variable or changes the working directory. Files a test writes go in a directory of its own under `std::env::temp_dir()`, and the test removes them.
 - Loggers are per test. A test that reads log or trace output installs its own collector through a helper in `tests/common/mod.rs`, or in a module of its own under `tests/` (such as `tests/spans/mod.rs`) when the helper can't compile until the learner adds a crate, so tests running side by side don't see each other's lines.
+
+### Tests in a library challenge
+
+From Level 8 a challenge is a library, and some stages check tests the learner writes. The rules in *Tests that involve crates* still apply, and these come on top:
+
+- Property tests must be certain. Where a `regression` check needs the learner's properties to fail on the starter, the starter's bug shows for a large share of inputs, so proptest's default 256 cases find it every run. Before the challenge is done, run that check 50 times against the starter and 50 times against the solution.
+- The starter turns proptest's failure persistence off (`failure_persistence: None` in its `ProptestConfig`), and the brief says why: a failing property otherwise saves its case in a file that proptest replays first on every later run, and a stale one replays an old failure against code that's since been fixed. For a property in `tests/props.rs` the file is `tests/props.proptest-regressions`, beside the test; the `proptest-regressions/` directory proptest's book describes, next to `src/`, is only for properties inside `src/`. Never commit either under `content/`.
+- A learner's tests are checked for red then green, not for quality. A `regression` check proves they fail before the code is written and pass after; it can't tell a thorough test from a thin one, so our own tests check the behaviour, and the brief says what the learner's tests are for.
+- `#[non_exhaustive]` and a sealed trait change nothing inside the crate. Files in `tests/` are a separate crate and see the effect, but a test can't assert that code fails to compile, so those stages use a `compile_fail` doc test, and the stage's tests pin the rest. A lint the test file denies can make the effect a build error: with `#![deny(unreachable_patterns)]`, a `match` on the enum with a `_` arm only builds once the enum is `#[non_exhaustive]`, and with `#![deny(unfulfilled_lint_expectations)]`, a call under `#[expect(deprecated)]` only builds once the function is deprecated. What no build shows, such as an attribute on a struct or how a trait is sealed, the tests read from `src/` as text, as Shipping rates' do.
+- The MSRV isn't run, because nothing installs an older Rust. Clippy's `incompatible_msrv` lint stands in for it, and the brief says so.
+- A snapshot is a file in the challenge that the learner edits. No test depends on a tool or an environment variable to accept one.
+- A `source` check can't see documentation: comments are removed before it matches, `///` and `//!` doc comments included. To pin what the docs say, the stage's tests read `src/` or `README.md` as text and look for it, as Planting plan's do. Such a test accepts every reasonable spelling of what it looks for (an intra-doc link in each of the forms rustdoc reads, with or without backticks; a code fence's attributes in any order; the docs moved into a module), says what's missing in its failure message, and the brief describes what it reads in a sentence.
+- In a challenge with a member crate, verify's clippy runs from the root, so it lints the member's library, which the root package builds, but not the member's own unit tests. Lint those yourself with `cargo clippy --workspace --all-targets -- -D warnings` on the solution.
+- Where a check can't tell the lesson from a shortcut that passes it, the brief says plainly what is taught but not checked, so the learner knows the stage asks for more than the runner can see.
 
 ### Conventions that come up often
 

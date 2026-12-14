@@ -22,8 +22,14 @@ pub enum Kind {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum CheckSpec {
-    /// `cargo test --test <stage id>`
-    Test,
+    /// `cargo test --test <target>`, with `--features` when `features` lists any.
+    /// The target defaults to the stage id.
+    Test {
+        #[serde(default)]
+        target: Option<String>,
+        #[serde(default)]
+        features: Vec<String>,
+    },
     /// `cargo clippy --all-targets -- -D warnings`
     Clippy,
     /// `cargo fmt --check`
@@ -45,6 +51,25 @@ pub enum CheckSpec {
         forbids: Vec<String>,
         message: String,
     },
+}
+
+impl CheckSpec {
+    /// The check a stage gets when it lists none: its own tests, with the default features.
+    pub fn default_test() -> CheckSpec {
+        CheckSpec::Test {
+            target: None,
+            features: Vec::new(),
+        }
+    }
+
+    /// The test file a `test` check runs, `tests/<target>.rs`, in a stage with this id;
+    /// `None` for any other kind.
+    pub fn test_target<'a>(&'a self, stage_id: &'a str) -> Option<&'a str> {
+        match self {
+            CheckSpec::Test { target, .. } => Some(target.as_deref().unwrap_or(stage_id)),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -83,8 +108,22 @@ pub struct Stage {
     pub brief: String,
     pub hints: Vec<String>,
     pub walkthrough: String,
-    /// Test names found in `starter/tests/<id>.rs`, so the UI can list them before a build works.
-    pub test_names: Vec<String>,
+    /// Test names found in `starter/tests/<target>.rs` for each target of the stage's `test`
+    /// checks, so the runner can list them before a build works. A target with no file in the
+    /// starter has no entry: it's a file the learner writes.
+    pub test_names: BTreeMap<String, Vec<String>>,
+}
+
+impl Stage {
+    /// The test files the stage's `test` checks run, `tests/<target>.rs`, in check order.
+    pub fn test_targets(&self) -> impl Iterator<Item = &str> {
+        self.checks.iter().filter_map(|c| c.test_target(&self.id))
+    }
+
+    /// Is `tests/<target>.rs` a file the learner writes, rather than one the starter provides?
+    pub fn learner_writes(&self, target: &str) -> bool {
+        !self.test_names.contains_key(target)
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -119,7 +158,8 @@ impl Challenge {
     pub fn stage_index(&self, id: &str) -> Option<usize> {
         self.stages.iter().position(|s| s.id == id)
     }
-    /// Is this path (relative to the starter) the test file of one of the stages?
+    /// Is this path (relative to the starter) a test file of one of the stages: `tests/<stage id>.rs`,
+    /// or a file one of its `test` checks names as its target?
     pub fn stage_of_test_file(&self, rel: &Path) -> Option<&Stage> {
         let mut parts = rel.components();
         let first = parts.next()?.as_os_str().to_str()?;
@@ -128,7 +168,11 @@ impl Challenge {
             return None;
         }
         let stem = second.strip_suffix(".rs")?;
-        self.stage(stem)
+        self.stage(stem).or_else(|| {
+            self.stages
+                .iter()
+                .find(|s| s.test_targets().any(|t| t == stem))
+        })
     }
     /// Text files of the reference solution, relative path + content.
     pub fn solution_files(&self) -> Vec<(String, String)> {
@@ -284,16 +328,28 @@ fn load_challenge(dir: &Path) -> Result<Challenge> {
                 s.id
             );
         }
-        let test_file = dir.join("starter/tests").join(format!("{}.rs", s.id));
+        let checks = s
+            .checks
+            .clone()
+            .unwrap_or_else(|| vec![CheckSpec::default_test()]);
+        let test_names = checks
+            .iter()
+            .filter_map(|c| c.test_target(&s.id))
+            .filter_map(|target| {
+                let file = dir.join("starter/tests").join(format!("{target}.rs"));
+                let source = std::fs::read_to_string(file).ok()?;
+                Some((target.to_string(), test_names_in(&source)))
+            })
+            .collect();
         let hint_text = hints.stages.get(&s.id).cloned().unwrap_or_default();
         stages.push(Stage {
             id: s.id.clone(),
             title: s.title.clone(),
-            checks: s.checks.clone().unwrap_or_else(|| vec![CheckSpec::Test]),
+            checks,
             brief: brief.stages.get(&s.id).cloned().unwrap_or_default(),
             hints: split_hints(&hint_text),
             walkthrough: walkthrough.stages.get(&s.id).cloned().unwrap_or_default(),
-            test_names: test_names_in(&read_or_empty(&test_file)),
+            test_names,
         });
     }
     Ok(Challenge {
@@ -394,12 +450,7 @@ pub fn read_text_tree(dir: &Path) -> Vec<(String, String)> {
             continue;
         }
         let rel = entry.path().strip_prefix(dir).unwrap();
-        if rel.components().any(|c| {
-            matches!(
-                c.as_os_str().to_str(),
-                Some("target" | ".git" | "Cargo.lock" | ".DS_Store")
-            )
-        }) {
+        if crate::workspace::is_ignored_path(rel) {
             continue;
         }
         if let Ok(text) = std::fs::read_to_string(entry.path()) {
@@ -457,6 +508,85 @@ mod tests {
         );
         let err = load_challenge(dir.path()).unwrap_err();
         assert!(format!("{err:#}").contains("needs or forbids"), "{err:#}");
+    }
+
+    #[test]
+    fn a_test_check_with_neither_key_is_what_it_was() {
+        let dir = write_challenge(r#"{ kind = "test" }"#);
+        let c = load_challenge(dir.path()).unwrap();
+        let check = &c.stages[0].checks[0];
+        assert!(matches!(
+            check,
+            CheckSpec::Test { target: None, features } if features.is_empty()
+        ));
+        assert_eq!(check.test_target("core"), Some("core"));
+    }
+
+    #[test]
+    fn a_stage_with_no_checks_runs_its_own_tests() {
+        let dir = write_challenge("");
+        std::fs::write(
+            dir.path().join("challenge.toml"),
+            std::fs::read_to_string(dir.path().join("challenge.toml"))
+                .unwrap()
+                .replace("checks = []\n", ""),
+        )
+        .unwrap();
+        let c = load_challenge(dir.path()).unwrap();
+        assert_eq!(c.stages[0].test_targets().collect::<Vec<_>>(), ["core"]);
+    }
+
+    #[test]
+    fn a_test_check_can_name_its_target_and_features() {
+        let dir = write_challenge(
+            r#"{ kind = "test" }, { kind = "test", target = "stretch2_serde", features = ["serde"] }"#,
+        );
+        let tests = dir.path().join("starter/tests");
+        std::fs::create_dir_all(&tests).unwrap();
+        std::fs::write(tests.join("core.rs"), "#[test]\nfn plain() {}").unwrap();
+        std::fs::write(
+            tests.join("stretch2_serde.rs"),
+            "#[test]\nfn round_trips() {}",
+        )
+        .unwrap();
+        let c = load_challenge(dir.path()).unwrap();
+        let stage = &c.stages[0];
+        assert!(matches!(
+            &stage.checks[1],
+            CheckSpec::Test { target: Some(t), features } if t == "stretch2_serde" && features == &["serde"]
+        ));
+        assert_eq!(
+            stage.test_targets().collect::<Vec<_>>(),
+            ["core", "stretch2_serde"]
+        );
+        assert_eq!(stage.test_names["core"], ["plain"]);
+        assert_eq!(stage.test_names["stretch2_serde"], ["round_trips"]);
+        assert!(!stage.learner_writes("stretch2_serde"));
+        // The target file belongs to its stage, so it stays out of the workspace until then.
+        assert_eq!(
+            c.stage_of_test_file(Path::new("tests/stretch2_serde.rs"))
+                .map(|s| s.id.as_str()),
+            Some("core")
+        );
+        assert!(c.stage_of_test_file(Path::new("tests/other.rs")).is_none());
+    }
+
+    #[test]
+    fn a_target_missing_from_the_starter_is_one_the_learner_writes() {
+        let dir = write_challenge(r#"{ kind = "test" }, { kind = "test", target = "card_text" }"#);
+        let tests = dir.path().join("starter/tests");
+        std::fs::create_dir_all(&tests).unwrap();
+        std::fs::write(tests.join("core.rs"), "#[test]\nfn plain() {}").unwrap();
+        let c = load_challenge(dir.path()).unwrap();
+        let stage = &c.stages[0];
+        assert!(!stage.learner_writes("core"));
+        assert!(stage.learner_writes("card_text"));
+        assert!(!stage.test_names.contains_key("card_text"));
+        assert_eq!(
+            c.stage_of_test_file(Path::new("tests/card_text.rs"))
+                .map(|s| s.id.as_str()),
+            Some("core")
+        );
     }
 
     #[test]

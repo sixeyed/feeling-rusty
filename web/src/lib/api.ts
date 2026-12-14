@@ -44,6 +44,8 @@ export interface Api {
   files(id: string): Promise<string[]>;
   readFile(id: string, path: string): Promise<{ path: string; content: string }>;
   writeFile(id: string, path: string, content: string, keepalive?: boolean): Promise<void>;
+  /** Create a file that doesn't exist yet. Fails with a 409 rather than overwrite one. */
+  createFile(id: string, path: string, content: string): Promise<void>;
   /** Subscribe to the challenge event stream. Returns an unsubscribe function. */
   events(id: string, handlers: EventHandlers): () => void;
   tutorHistory(id: string): Promise<TutorMessage[]>;

@@ -1494,82 +1494,193 @@ links = [
 ]
 
 # ---- Level 8 ----
-# not yet covered
 [[topic]]
 id = "builder-pattern"
 level = 8
+title = "The builder pattern"
+links = [
+  { title = "Builders enable construction of complex values (Rust API Guidelines)", url = "https://rust-lang.github.io/api-guidelines/type-safety.html#builders-enable-construction-of-complex-values-c-builder" },
+  { title = "std::process::Command (std docs)", url = "https://doc.rust-lang.org/std/process/struct.Command.html" },
+  { title = "Builder (Rust Design Patterns)", url = "https://rust-unofficial.github.io/patterns/patterns/creational/builder.html" },
+]
 
 [[topic]]
 id = "api-design"
 level = 8
+title = "Designing an API"
+links = [
+  { title = "Newtypes provide static distinctions (Rust API Guidelines)", url = "https://rust-lang.github.io/api-guidelines/type-safety.html#newtypes-provide-static-distinctions-c-newtype" },
+  { title = "Arguments convey meaning through types, not bool or Option (Rust API Guidelines)", url = "https://rust-lang.github.io/api-guidelines/type-safety.html#arguments-convey-meaning-through-types-not-bool-or-option-c-custom-type" },
+  { title = "Rust API Guidelines checklist", url = "https://rust-lang.github.io/api-guidelines/checklist.html" },
+]
 
 [[topic]]
 id = "must-use"
 level = 8
+title = "#[must_use]"
+links = [
+  { title = "The must_use attribute (The Rust Reference)", url = "https://doc.rust-lang.org/reference/attributes/diagnostics.html#the-must_use-attribute" },
+  { title = "Results must be used (std docs)", url = "https://doc.rust-lang.org/std/result/index.html#results-must-be-used" },
+  { title = "must_use_candidate (Clippy lint list)", url = "https://rust-lang.github.io/rust-clippy/master/index.html#must_use_candidate" },
+]
 
 [[topic]]
 id = "non-exhaustive"
 level = 8
+title = "#[non_exhaustive]"
+links = [
+  { title = "The non_exhaustive attribute (The Rust Reference)", url = "https://doc.rust-lang.org/reference/attributes/type_system.html#the-non_exhaustive-attribute" },
+  { title = "std::io::ErrorKind, a non-exhaustive enum (std docs)", url = "https://doc.rust-lang.org/std/io/enum.ErrorKind.html" },
+  { title = "RFC 2008: non_exhaustive (The Rust RFC Book)", url = "https://rust-lang.github.io/rfcs/2008-non-exhaustive.html" },
+]
 
 [[topic]]
 id = "sealed-traits"
 level = 8
+title = "Sealed traits"
+links = [
+  { title = "Sealed traits protect against downstream implementations (Rust API Guidelines)", url = "https://rust-lang.github.io/api-guidelines/future-proofing.html#sealed-traits-protect-against-downstream-implementations-c-sealed" },
+  { title = "A definitive guide to sealed traits in Rust (predr.ag)", url = "https://predr.ag/blog/definitive-guide-to-sealed-traits-in-rust/" },
+]
 
 [[topic]]
 id = "semver-and-msrv"
 level = 8
+title = "Semver and MSRV"
+links = [
+  { title = "SemVer compatibility (The Cargo Book)", url = "https://doc.rust-lang.org/cargo/reference/semver.html" },
+  { title = "The rust-version field (The Cargo Book)", url = "https://doc.rust-lang.org/cargo/reference/manifest.html#the-rust-version-field" },
+  { title = "incompatible_msrv (Clippy lint list)", url = "https://rust-lang.github.io/rust-clippy/master/index.html#incompatible_msrv" },
+]
 
 [[topic]]
 id = "test-driven-development"
 level = 8
+title = "Test-driven development"
+links = [
+  { title = "Adding functionality with test-driven development (The Rust Book)", url = "https://doc.rust-lang.org/book/ch12-04-testing-the-librarys-functionality.html" },
+  { title = "Unit testing (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/testing/unit_testing.html" },
+]
 
 [[topic]]
 id = "test-attributes-and-fixtures"
 level = 8
+title = "Test attributes and fixtures"
+links = [
+  { title = "Checking for panics with should_panic (The Rust Book)", url = "https://doc.rust-lang.org/book/ch11-01-writing-tests.html#checking-for-panics-with-should_panic" },
+  { title = "Ignoring some tests unless specifically requested (The Rust Book)", url = "https://doc.rust-lang.org/book/ch11-02-running-tests.html#ignoring-some-tests-unless-specifically-requested" },
+  { title = "Submodules in integration tests (The Rust Book)", url = "https://doc.rust-lang.org/book/ch11-03-test-organization.html#submodules-in-integration-tests" },
+]
 
 [[topic]]
 id = "mocking-with-traits"
 level = 8
+title = "Mocking with traits"
+links = [
+  { title = "A use case for interior mutability: mock objects (The Rust Book)", url = "https://doc.rust-lang.org/book/ch15-05-interior-mutability.html#a-use-case-for-interior-mutability-mock-objects" },
+  { title = "Traits as parameters (The Rust Book)", url = "https://doc.rust-lang.org/book/ch10-02-traits.html#traits-as-parameters" },
+  { title = "mockall (docs.rs)", url = "https://docs.rs/mockall/latest/mockall/" },
+]
 
 [[topic]]
 id = "property-testing"
 level = 8
+title = "Property testing"
+links = [
+  { title = "Introduction (The proptest book)", url = "https://proptest-rs.github.io/proptest/intro.html" },
+  { title = "Failure persistence (The proptest book)", url = "https://proptest-rs.github.io/proptest/proptest/failure-persistence.html" },
+  { title = "proptest::test_runner::Config::failure_persistence (docs.rs)", url = "https://docs.rs/proptest/latest/proptest/test_runner/struct.Config.html#structfield.failure_persistence" },
+]
 
 [[topic]]
 id = "snapshot-testing"
 level = 8
+title = "Snapshot testing"
+links = [
+  { title = "include_str! (std docs)", url = "https://doc.rust-lang.org/std/macro.include_str.html" },
+  { title = "Getting started (insta.rs)", url = "https://insta.rs/docs/quickstart/" },
+  { title = "insta (docs.rs)", url = "https://docs.rs/insta/latest/insta/" },
+]
 
 [[topic]]
 id = "rustdoc"
 level = 8
+title = "rustdoc"
+links = [
+  { title = "Making useful documentation comments (The Rust Book)", url = "https://doc.rust-lang.org/book/ch14-02-publishing-to-crates-io.html#making-useful-documentation-comments" },
+  { title = "How to write documentation (The rustdoc book)", url = "https://doc.rust-lang.org/rustdoc/how-to-write-documentation.html" },
+  { title = "What is rustdoc? (The rustdoc book)", url = "https://doc.rust-lang.org/rustdoc/what-is-rustdoc.html" },
+]
 
 [[topic]]
 id = "doc-conventions"
 level = 8
+title = "Documentation conventions"
+links = [
+  { title = "Commonly used sections (The Rust Book)", url = "https://doc.rust-lang.org/book/ch14-02-publishing-to-crates-io.html#commonly-used-sections" },
+  { title = "Function docs include error, panic and safety considerations (Rust API Guidelines)", url = "https://rust-lang.github.io/api-guidelines/documentation.html#function-docs-include-error-panic-and-safety-considerations-c-failure" },
+  { title = "Linking to items by name (The rustdoc book)", url = "https://doc.rust-lang.org/rustdoc/write-documentation/linking-to-items-by-name.html" },
+]
 
 [[topic]]
 id = "doc-tests"
 level = 8
+title = "Doc tests"
+links = [
+  { title = "Documentation comments as tests (The Rust Book)", url = "https://doc.rust-lang.org/book/ch14-02-publishing-to-crates-io.html#documentation-comments-as-tests" },
+  { title = "Documentation tests (The rustdoc book)", url = "https://doc.rust-lang.org/rustdoc/write-documentation/documentation-tests.html" },
+  { title = "Examples use ?, not try!, not unwrap (Rust API Guidelines)", url = "https://rust-lang.github.io/api-guidelines/documentation.html#examples-use--not-try-not-unwrap-c-question-mark" },
+]
 
 [[topic]]
 id = "lints-table"
 level = 8
+title = "The [lints] table"
+links = [
+  { title = "The [lints] section (The Cargo Book)", url = "https://doc.rust-lang.org/cargo/reference/manifest.html#the-lints-section" },
+  { title = "The expect attribute (The Rust Reference)", url = "https://doc.rust-lang.org/reference/attributes/diagnostics.html#the-expect-attribute" },
+  { title = "Lint levels (The rustc book)", url = "https://doc.rust-lang.org/rustc/lints/levels.html" },
+]
 
 [[topic]]
 id = "clippy-lint-groups"
 level = 8
+title = "Clippy lint groups"
+links = [
+  { title = "Clippy's lints (Clippy documentation)", url = "https://doc.rust-lang.org/clippy/lints.html" },
+  { title = "Lint configuration (Clippy documentation)", url = "https://doc.rust-lang.org/clippy/usage.html#lint-configuration" },
+  { title = "The lint list (Clippy)", url = "https://rust-lang.github.io/rust-clippy/master/index.html" },
+]
 
 [[topic]]
 id = "editions"
 level = 8
+title = "Editions"
+links = [
+  { title = "What are editions? (The Edition Guide)", url = "https://doc.rust-lang.org/edition-guide/editions/index.html" },
+  { title = "Transitioning an existing project to a new edition (The Edition Guide)", url = "https://doc.rust-lang.org/edition-guide/editions/transitioning-an-existing-project-to-a-new-edition.html" },
+  { title = "Rust 2024 (The Edition Guide)", url = "https://doc.rust-lang.org/edition-guide/rust-2024/index.html" },
+]
 
 [[topic]]
 id = "cargo-workspaces"
 level = 8
+title = "Cargo workspaces"
+links = [
+  { title = "Cargo workspaces (The Rust Book)", url = "https://doc.rust-lang.org/book/ch14-03-cargo-workspaces.html" },
+  { title = "Workspaces (The Cargo Book)", url = "https://doc.rust-lang.org/cargo/reference/workspaces.html" },
+  { title = "The dependencies table (The Cargo Book)", url = "https://doc.rust-lang.org/cargo/reference/workspaces.html#the-dependencies-table" },
+]
 
 [[topic]]
 id = "feature-flags"
 level = 8
+title = "Feature flags"
+links = [
+  { title = "The [features] section (The Cargo Book)", url = "https://doc.rust-lang.org/cargo/reference/features.html#the-features-section" },
+  { title = "Optional dependencies (The Cargo Book)", url = "https://doc.rust-lang.org/cargo/reference/features.html#optional-dependencies" },
+  { title = "cfg (Rust by Example)", url = "https://doc.rust-lang.org/rust-by-example/attribute/cfg.html" },
+]
 
 # ---- Level 9 ----
 [[topic]]

@@ -42,6 +42,7 @@ description = "Writing a real program with the standard library and other people
 
 [[level]]
 level = 8
+ready = true
 title = "Crates for other people"
 description = "Writing a library someone else will depend on. API design, compatibility and semver, testing, documentation and doc tests, lints, workspaces and features."
 

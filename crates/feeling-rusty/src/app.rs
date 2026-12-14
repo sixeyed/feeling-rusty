@@ -35,6 +35,8 @@ pub struct Config {
     pub tutor_model: String,
     /// Open every level, including ones whose content isn't finished.
     pub all_levels: bool,
+    /// The hosts and origins the API answers to.
+    pub hosts: crate::access::HostPolicy,
 }
 
 pub struct ToolInfo {

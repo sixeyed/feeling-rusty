@@ -25,7 +25,7 @@ What each check is for:
 
 CI builds the web UI with the Node version in `web/.nvmrc`; use the same major locally if you can.
 
-CodeQL also scans the code on GitHub (`.github/workflows/codeql.yml`); there's no local equivalent in the script.
+CodeQL also scans the engine, the UI and the workflows on GitHub (`.github/workflows/codeql.yml`); it leaves the challenges under `content/` out, and there's no local equivalent in the script.
 
 ## Lint policy
 

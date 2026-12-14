@@ -1,0 +1,30 @@
+id = "l8-energy-bill"
+title = "Energy bill"
+level = 8
+order = 30
+kind = "fix-bug"
+summary = "Wainhouse Energy's billing library reads the clock and sends its own emails, so nobody could test it. Give it seams for a fixed clock and a fake notifier, find the bugs the example tests missed with property tests, then change the invoice under a snapshot test."
+estimate_minutes = 50
+topics = ["mocking-with-traits", "property-testing", "snapshot-testing"]
+prerequisites = ["l8-loyalty-card"]
+
+[[stage]]
+id = "core"
+title = "A clock you can set"
+
+[[stage]]
+id = "stretch1"
+title = "A fake that remembers"
+
+[[stage]]
+id = "stretch2"
+title = "Properties, not examples"
+checks = [
+  { kind = "regression", test = "props" },
+  { kind = "test" },
+  { kind = "source", file = "tests/props.rs", needs = ["instalments(", "format_pounds(", "parse_pounds("], message = "Write a property for instalments and one for formatting then parsing" },
+]
+
+[[stage]]
+id = "stretch3"
+title = "A snapshot of the invoice"

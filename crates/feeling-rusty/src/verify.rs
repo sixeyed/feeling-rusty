@@ -53,13 +53,7 @@ fn static_problems(c: &Challenge) -> Vec<String> {
         if s.walkthrough.trim().is_empty() {
             problems.push(format!("{}: no walkthrough", s.id));
         }
-        let has_test_check = s.checks.iter().any(|c| matches!(c, CheckSpec::Test));
-        if has_test_check && s.test_names.is_empty() {
-            problems.push(format!(
-                "{}: starter/tests/{}.rs is missing or has no tests",
-                s.id, s.id
-            ));
-        }
+        problems.extend(test_target_problems(s, &c.solution_dir().join("tests")));
         // A source check that the starter already passes would teach nothing.
         for check in &s.checks {
             if let CheckSpec::Source {
@@ -75,6 +69,112 @@ fn static_problems(c: &Challenge) -> Vec<String> {
                     "{}: the source check \"{message}\" already passes on the starter",
                     s.id
                 ));
+            }
+        }
+    }
+    problems.extend(test_target_name_problems(&c.stages));
+    if let Ok(text) = std::fs::read_to_string(c.dir.join("challenge.toml")) {
+        problems.extend(test_key_problems(&text));
+    }
+    problems
+}
+
+/// Every file a stage's `test` checks run must have at least one test: in the starter, or, for a
+/// file the learner writes, in the solution (`solution_tests` is its `tests/` directory).
+fn test_target_problems(s: &Stage, solution_tests: &Path) -> Vec<String> {
+    let targets: BTreeSet<&str> = s.test_targets().collect();
+    let mut problems = Vec::new();
+    for t in targets {
+        if let Some(names) = s.test_names.get(t) {
+            if names.is_empty() {
+                problems.push(format!("{}: starter/tests/{t}.rs has no tests", s.id));
+            }
+            continue;
+        }
+        if t == s.id {
+            problems.push(format!(
+                "{}: starter/tests/{t}.rs is missing: a stage's own tests go in the starter, and only a file named by target can be one the learner writes",
+                s.id
+            ));
+            continue;
+        }
+        match std::fs::read_to_string(solution_tests.join(format!("{t}.rs"))) {
+            Err(_) => problems.push(format!(
+                "{}: tests/{t}.rs is in neither starter/tests nor solution/tests: put it in the starter, or in the solution if the learner writes it",
+                s.id
+            )),
+            Ok(source) if crate::content::test_names_in(&source).is_empty() => problems.push(
+                format!(
+                    "{}: solution/tests/{t}.rs, which the learner writes, has no tests",
+                    s.id
+                ),
+            ),
+            Ok(_) => {}
+        }
+    }
+    problems
+}
+
+/// A `test` check's `target` names a file directly in `tests/`, without `.rs`, and not a stage's
+/// own `tests/<stage id>.rs`: that file belongs to its stage, which runs it without a target.
+fn test_target_name_problems(stages: &[Stage]) -> Vec<String> {
+    let mut problems = Vec::new();
+    for s in stages {
+        for check in &s.checks {
+            let CheckSpec::Test {
+                target: Some(t), ..
+            } = check
+            else {
+                continue;
+            };
+            if t.is_empty()
+                || t.chars().all(|c| c == '.')
+                || t.contains(['/', '\\'])
+                || Path::new(t)
+                    .extension()
+                    .is_some_and(|e| e.eq_ignore_ascii_case("rs"))
+            {
+                problems.push(format!(
+                    "{}: the test target \"{t}\" must be a file name in tests/ without .rs, such as stretch2_serde",
+                    s.id
+                ));
+            } else if stages.iter().any(|other| other.id == *t) {
+                problems.push(format!(
+                    "{}: the test target \"{t}\" is a stage's id, so its file is that stage's tests: leave target out to run this stage's own tests, or name another file",
+                    s.id
+                ));
+            }
+        }
+    }
+    problems
+}
+
+/// `target` and `features` belong to a `test` check. Loading ignores keys a check doesn't
+/// have, so on any other kind they'd do nothing: `challenge_toml` is the file's text.
+fn test_key_problems(challenge_toml: &str) -> Vec<String> {
+    let Ok(doc) = challenge_toml.parse::<toml::Table>() else {
+        // Unreachable in practice: a challenge is only loaded once this same file has parsed.
+        return Vec::new();
+    };
+    let mut problems = Vec::new();
+    let stages = doc.get("stage").and_then(toml::Value::as_array);
+    for stage in stages.into_iter().flatten() {
+        let id = stage.get("id").and_then(toml::Value::as_str).unwrap_or("?");
+        let checks = stage.get("checks").and_then(toml::Value::as_array);
+        for check in checks.into_iter().flatten() {
+            let kind = check
+                .get("kind")
+                .and_then(toml::Value::as_str)
+                .unwrap_or("?");
+            if kind == "test" {
+                continue;
+            }
+            for key in ["target", "features"] {
+                if check.get(key).is_some() {
+                    problems.push(format!(
+                        "{id}: a {kind} check can't take {key}: only a test check can"
+                    ));
+                }
             }
         }
     }
@@ -826,5 +926,195 @@ error: could not compile `l7-rota` (test \"core\") due to 2 previous errors";
             None
         );
         assert!(starter_core_problem(Kind::FixCompile, Outcome::Failed, "", &[]).is_some());
+    }
+
+    fn stage_with(checks: Vec<CheckSpec>, files: &[(&str, &[&str])]) -> Stage {
+        Stage {
+            id: "stretch2".into(),
+            title: "Stretch".into(),
+            checks,
+            brief: String::new(),
+            hints: Vec::new(),
+            walkthrough: String::new(),
+            test_names: files
+                .iter()
+                .map(|(f, names)| {
+                    (
+                        (*f).to_string(),
+                        names.iter().map(|n| (*n).to_string()).collect(),
+                    )
+                })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn every_test_target_needs_tests_in_the_starter() {
+        let checks = vec![
+            CheckSpec::Test {
+                target: None,
+                features: Vec::new(),
+            },
+            CheckSpec::Test {
+                target: Some("stretch2_serde".into()),
+                features: vec!["serde".into()],
+            },
+        ];
+        let complete = stage_with(
+            checks.clone(),
+            &[
+                ("stretch2", &["plain"]),
+                ("stretch2_serde", &["round_trips"]),
+            ],
+        );
+        let no_solution = Path::new("no/such/solution/tests");
+        assert_eq!(
+            test_target_problems(&complete, no_solution),
+            Vec::<String>::new()
+        );
+        let empty = stage_with(checks, &[("stretch2", &["plain"]), ("stretch2_serde", &[])]);
+        assert_eq!(
+            test_target_problems(&empty, no_solution),
+            ["stretch2: starter/tests/stretch2_serde.rs has no tests"]
+        );
+    }
+
+    #[test]
+    fn a_target_only_the_solution_has_is_one_the_learner_writes() {
+        let solution = tempfile::tempdir().unwrap();
+        let checks = vec![
+            CheckSpec::default_test(),
+            CheckSpec::Test {
+                target: Some("card_text".into()),
+                features: Vec::new(),
+            },
+        ];
+        // card_text isn't in the starter, so it has no entry in test_names.
+        let stage = stage_with(checks, &[("stretch2", &["plain"])]);
+        assert_eq!(
+            test_target_problems(&stage, solution.path()),
+            [
+                "stretch2: tests/card_text.rs is in neither starter/tests nor solution/tests: put it in the starter, or in the solution if the learner writes it"
+            ]
+        );
+        std::fs::write(solution.path().join("card_text.rs"), "// nothing yet\n").unwrap();
+        assert_eq!(
+            test_target_problems(&stage, solution.path()),
+            ["stretch2: solution/tests/card_text.rs, which the learner writes, has no tests"]
+        );
+        std::fs::write(
+            solution.path().join("card_text.rs"),
+            "#[test]\nfn shows_the_stamps() {}\n",
+        )
+        .unwrap();
+        assert_eq!(
+            test_target_problems(&stage, solution.path()),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn a_stage_own_tests_must_be_in_the_starter_even_if_the_solution_has_them() {
+        let solution = tempfile::tempdir().unwrap();
+        std::fs::write(
+            solution.path().join("stretch2.rs"),
+            "#[test]\nfn plain() {}\n",
+        )
+        .unwrap();
+        let stage = stage_with(vec![CheckSpec::default_test()], &[]);
+        assert_eq!(
+            test_target_problems(&stage, solution.path()),
+            [
+                "stretch2: starter/tests/stretch2.rs is missing: a stage's own tests go in the starter, and only a file named by target can be one the learner writes"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_stage_without_a_test_check_needs_no_test_file() {
+        let s = stage_with(vec![CheckSpec::Fmt], &[]);
+        assert_eq!(
+            test_target_problems(&s, Path::new("no/such/solution/tests")),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn target_and_features_are_only_for_a_test_check() {
+        let toml = r#"
+[[stage]]
+id = "core"
+title = "Core"
+
+[[stage]]
+id = "stretch2"
+title = "Stretch"
+checks = [
+  { kind = "test", target = "stretch2_serde", features = ["serde"] },
+  { kind = "clippy", features = ["serde"] },
+  { kind = "regression", test = "regression", target = "other" },
+]
+"#;
+        assert_eq!(
+            test_key_problems(toml),
+            [
+                "stretch2: a clippy check can't take features: only a test check can",
+                "stretch2: a regression check can't take target: only a test check can",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_test_target_must_be_a_plain_file_stem() {
+        let target = |t: &str| CheckSpec::Test {
+            target: Some(t.into()),
+            features: Vec::new(),
+        };
+        let stages = [
+            stage_with(vec![target("stretch2_serde")], &[]),
+            stage_with(
+                vec![target("serde/stretch2"), target("stretch2_serde.rs")],
+                &[],
+            ),
+            stage_with(vec![target(r"serde\stretch2")], &[]),
+            stage_with(vec![target(""), target(".."), target(".")], &[]),
+        ];
+        assert_eq!(
+            test_target_name_problems(&stages),
+            [
+                "stretch2: the test target \"serde/stretch2\" must be a file name in tests/ without .rs, such as stretch2_serde",
+                "stretch2: the test target \"stretch2_serde.rs\" must be a file name in tests/ without .rs, such as stretch2_serde",
+                "stretch2: the test target \"serde\\stretch2\" must be a file name in tests/ without .rs, such as stretch2_serde",
+                "stretch2: the test target \"\" must be a file name in tests/ without .rs, such as stretch2_serde",
+                "stretch2: the test target \"..\" must be a file name in tests/ without .rs, such as stretch2_serde",
+                "stretch2: the test target \".\" must be a file name in tests/ without .rs, such as stretch2_serde",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_test_target_must_not_be_a_stage_id() {
+        let mut core = stage_with(Vec::new(), &[]);
+        core.id = "core".into();
+        let stretch = stage_with(
+            vec![
+                CheckSpec::Test {
+                    target: Some("stretch2".into()),
+                    features: Vec::new(),
+                },
+                CheckSpec::Test {
+                    target: Some("core".into()),
+                    features: vec!["serde".into()],
+                },
+            ],
+            &[],
+        );
+        assert_eq!(
+            test_target_name_problems(&[core, stretch]),
+            [
+                "stretch2: the test target \"stretch2\" is a stage's id, so its file is that stage's tests: leave target out to run this stage's own tests, or name another file",
+                "stretch2: the test target \"core\" is a stage's id, so its file is that stage's tests: leave target out to run this stage's own tests, or name another file",
+            ]
+        );
     }
 }

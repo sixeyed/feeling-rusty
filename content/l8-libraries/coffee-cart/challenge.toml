@@ -1,0 +1,26 @@
+id = "l8-coffee-cart"
+title = "Coffee cart"
+level = 8
+order = 10
+kind = "write"
+summary = "A coffee cart's ordering library is about to get new callers. Give it a builder that refuses what the cart can't make, and an API that's easy to read and hard to misuse."
+estimate_minutes = 45
+topics = ["builder-pattern", "api-design", "must-use"]
+prerequisites = ["l7-inventory-cli"]
+
+[[stage]]
+id = "core"
+title = "A builder for orders"
+
+[[stage]]
+id = "stretch1"
+title = "Arguments callers like"
+
+[[stage]]
+id = "stretch2"
+title = "Results that must be used"
+checks = [{ kind = "test" }, { kind = "clippy" }]
+
+[[stage]]
+id = "stretch3"
+title = "What callers expect"

@@ -1,0 +1,43 @@
+[workspace]
+members = ["crates/geo"]
+
+[workspace.package]
+version = "0.2.0"
+edition = "2021"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# The house rules, for every package in the workspace.
+[workspace.lints.rust]
+missing_docs = "warn"
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+dbg_macro = "warn"
+todo = "warn"
+
+[package]
+name = "l8-route-planner"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+geo = { path = "crates/geo" }
+eta = { path = "eta", optional = true }
+serde = { workspace = true, optional = true }
+
+[dev-dependencies]
+# The tests read and write JSON with serde_json, and name serde's traits.
+serde.workspace = true
+serde_json.workspace = true
+
+[features]
+# Serialize and Deserialize for the planner's types, and for geo's.
+serde = ["dep:serde", "geo/serde"]
+# Journey times, from the dispatch team's eta crate.
+eta = ["dep:eta"]
+
+[lints]
+workspace = true

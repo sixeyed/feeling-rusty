@@ -63,7 +63,7 @@ interface TestResult { name: string; status: "passed" | "failed" | "ignored" | "
 
 interface CheckItem {
   kind: "test" | "clippy" | "fmt" | "doctest" | "unit" | "regression" | "answer" | "source";
-  title: string;            // human label, e.g. "Tests", "Clippy is clean", "tests/regression.rs fails on the original code"
+  title: string;            // human label, e.g. "Tests", "Tests with the serde feature", "Clippy is clean", "tests/regression.rs fails on the original code"
   status: "passed" | "failed" | "build-error";
   tests: TestResult[];      // empty for non-test checks
   output: string;           // raw compiler / tool output, plain text, may be long
@@ -84,7 +84,7 @@ interface TutorMessage { role: "user" | "assistant"; kind: "chat" | "explain" | 
 
 | Method | Path | Body | Returns | Notes |
 |---|---|---|---|---|
-| GET | `/healthz` | | `ok` | For container probes. |
+| GET | `/healthz` | | `ok` | For container probes. The only endpoint without the Host and Origin check below. |
 | GET | `/state` | | `AppState` | |
 | GET | `/challenges/{id}` | | `ChallengeDetail` | |
 | POST | `/challenges/{id}/start` | | `ChallengeDetail` | Creates the workspace from the starter. Idempotent. Kicks off a first check. |
@@ -94,15 +94,23 @@ interface TutorMessage { role: "user" | "assistant"; kind: "chat" | "explain" | 
 | POST | `/challenges/{id}/give-up` | `{ "stage": "core" }` | `ChallengeDetail` | Marks stage revealed, unlocks the next. |
 | POST | `/challenges/{id}/open` | | `204` | Opens the workspace in VS Code (`code <path>`). 409 if `code` isn't on the PATH. |
 | POST | `/challenges/{id}/heartbeat` | `{ "seconds": 15 }` | `204` | UI sends this while the challenge page is visible; adds to `elapsed_seconds`. |
-| GET | `/challenges/{id}/files` | | `{ "files": string[] }` | Relative paths in the workspace, sorted. Excludes `target/`, `.git/`, `Cargo.lock`. |
+| GET | `/challenges/{id}/files` | | `{ "files": string[] }` | Relative paths in the workspace, sorted. Excludes `target/`, `.git/`, `Cargo.lock` and `.DS_Store`, in any letter case, and any path `file` would refuse to open. |
 | GET | `/challenges/{id}/file?path=src/lib.rs` | | `{ "path": string, "content": string }` | |
 | PUT | `/challenges/{id}/file?path=src/lib.rs` | `{ "content": string }` | `204` | Saving triggers a check, same as an external edit. |
+| POST | `/challenges/{id}/file?path=tests/stamps.rs` | `{ "content": string }` | `201` | Creates a new file, and any missing folders. Never overwrites: 409 if a file or folder is already at the path, 400 if part of the path is a file. Triggers a check. |
 | GET | `/challenges/{id}/events` | | SSE | See below. |
 | GET | `/challenges/{id}/tutor` | | `{ "messages": TutorMessage[] }` | Conversation so far. |
 | POST | `/challenges/{id}/tutor` | `{ "message": string, "kind": "chat" \| "explain" \| "review", "attachment": string \| null }` | SSE | See below. `attachment` is e.g. the failing test's output for `explain`. |
 | DELETE | `/challenges/{id}/tutor` | | `204` | Forget the conversation. |
 
-Every `/challenges/{id}` endpoint returns 404 for a challenge in a level that isn't open yet, unless the server runs with `--all-levels`. `files`, `file`, `open` and `POST tutor` return 409 until the challenge is started. `give-up` returns 409 unless the stage is the active one. `file` returns 400 for a path outside the workspace. `POST tutor` returns 400 for an empty message; `kind` defaults to `chat`, and `attachment` may be left out. `heartbeat` counts at most 60 seconds per call. A `regression` check produces two `CheckItem`s: one for the test failing on the original code, one for it passing on the learner's.
+Every endpoint except `healthz` checks where the request comes from, before anything else, and refuses it with `403` and a plain-text reason naming the header:
+
+- `Host` must be present and well formed, and be an allowed host: `localhost`, `127.0.0.1`, `[::1]`, any name ending in `.localhost`, the address `--host` binds to (unless it's a wildcard), and the names given with `--allowed-host` / `RUSTY_ALLOWED_HOSTS`. The port isn't compared. There must be only one, and an absolute-form request line must name the same host and port. Bound to `0.0.0.0` or `::` with no allowed hosts given, any well-formed `Host` is accepted, which leaves the API open to DNS rebinding: give the names you browse to.
+- `Origin`, when sent, must be `http` or `https` on an allowed host (any port, so the Vite dev server works), or, when any `Host` is accepted, the same host and port as `Host` (a missing port counts as the scheme's default). There must be only one. `Origin: null` is refused. Requests without `Origin` are fine.
+
+The API sends no CORS headers: it is same-origin only.
+
+Every `/challenges/{id}` endpoint returns 404 for a challenge in a level that isn't open yet, unless the server runs with `--all-levels`. `files`, `file`, `open` and `POST tutor` return 409 until the challenge is started. `give-up` returns 409 unless the stage is the active one. `file` returns 400 for a path outside the workspace, one with a control character in it, or one under `target/` or `.git/` or named `Cargo.lock` or `.DS_Store` in any spelling a filesystem might treat as the same (any letter case, a trailing dot or space, a `:` stream, an NTFS short name, characters HFS+ ignores). So no name may contain `:` or end in a dot or a space, and none may be a Windows short name of those four (`GIT~1`, `TARGET~1`, `CARGO~1.LOC`, `DS_STO~1`, or the hashed form such as `GI7EBA~1` or `GI7EB~12`); a `~` and digits in other names, like `notes~1.md`, is fine. It also returns 400 for a path that goes through a link, or into the workspace's `.git` or `target` folder by a spelling those rules don't know. `POST tutor` returns 400 for an empty message; `kind` defaults to `chat`, and `attachment` may be left out. `heartbeat` counts at most 60 seconds per call. A `regression` check produces two `CheckItem`s: one for the test failing on the original code, one for it passing on the learner's.
 
 ### Event stream: `GET /challenges/{id}/events`
 

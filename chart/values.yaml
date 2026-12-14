@@ -39,6 +39,12 @@ tutor:
   existingSecret: ""
   secretKey: CLAUDE_CODE_OAUTH_TOKEN
 
+# Host names the app answers to (RUSTY_ALLOWED_HOSTS), besides localhost.
+# Requests naming any other host are refused, which stops DNS-rebinding pages.
+# Empty: ingress.host when the ingress is enabled; otherwise any host is answered,
+# which leaves the app open to DNS rebinding.
+allowedHosts: []
+
 # Open levels whose content isn't finished yet.
 allLevels: false
 

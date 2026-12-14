@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { Annotation, EditorState, Transaction, type Extension, type Text } from '@codemirror/state';
   import {
     EditorView,
@@ -26,7 +26,7 @@
   import { markdown } from '@codemirror/lang-markdown';
   import { toml } from '@codemirror/legacy-modes/mode/toml';
   import { tags as t } from '@lezer/highlight';
-  import { api } from '../lib/api';
+  import { ApiError, api, errorMessage } from '../lib/api';
   import { loadSetting, saveSetting, toastError } from '../lib/stores';
   import Icon from './Icon.svelte';
 
@@ -63,6 +63,17 @@
   // Svelte can't see Map mutations; bump this to re-render buffer-derived UI.
   let rev = 0;
   const touch = () => (rev += 1);
+
+  // New file form. `newExisting` is set when the path is taken, to offer opening it.
+  let newOpen = false;
+  let newPath = '';
+  let newError: string | null = null;
+  let newExisting: string | null = null;
+  let newBusy = false;
+  let newInput: HTMLInputElement;
+  let newButton: HTMLButtonElement;
+  /** Files this page just created: a list fetched before they existed mustn't close them. */
+  const created = new Set<string>();
 
   /** Marks changes that came from disk rather than from typing. */
   const fromDisk = Annotation.define<boolean>();
@@ -317,9 +328,10 @@
       else toastError(e, 'Couldn’t refresh the file list');
       return;
     }
+    for (const p of created) if (files.includes(p)) created.delete(p);
     // Drop clean buffers whose file has gone.
     for (const buf of [...buffers.values()]) {
-      if (!files.includes(buf.path) && !buf.dirty && !buf.saving) {
+      if (!files.includes(buf.path) && !created.has(buf.path) && !buf.dirty && !buf.saving) {
         clearTimeout(buf.timer);
         buffers.delete(buf.path);
         if (active === buf.path) active = null;
@@ -429,6 +441,156 @@
     }
   }
 
+  // ---- new file -------------------------------------------------------------
+
+  // Keyed in lower case: the engine refuses these names in any letter case.
+  const RESERVED = new Map<string, string>([
+    ['target', 'Nothing under target/: that’s cargo’s build output.'],
+    ['.git', 'Nothing under .git/: that’s git’s own folder.'],
+    ['cargo.lock', 'Cargo.lock is written by cargo, not edited here.'],
+    ['.ds_store', '.DS_Store is ignored by the app.'],
+  ]);
+
+  /**
+   * A name as a lenient filesystem might read it: without the characters HFS+
+   * ignores, the trailing dots and spaces Windows drops, or a `:stream`, and case
+   * folded beyond ASCII. The engine refuses these spellings of the reserved names.
+   */
+  function asFilesystemSees(name: string): string {
+    return name
+      .replace(/[\u200c-\u200f\u202a-\u202e\u206a-\u206f\ufeff]/g, '')
+      .split(':')[0]
+      .replace(/[. ]+$/, '')
+      .toUpperCase()
+      .toLowerCase();
+  }
+
+  // The engine's SHORT_NAMES: each reserved name's 8.3 stem, and the extension kept.
+  const SHORT_NAMES: [string, string][] = [
+    ['git', ''],
+    ['target', ''],
+    ['cargo', 'loc'],
+    ['ds_sto', ''],
+  ];
+
+  /** GIT~1, CARGO~1.LOC, or the hashed GI7EBA~1 form; `notes~1.md` is just a name. */
+  function isShortNameOfReserved(name: string): boolean {
+    const m = /^([^~]*)~([1-9][0-9]*)(.*)$/.exec(name.toLowerCase().replace(/[. ]+$/, ''));
+    if (!m) return false;
+    const [, stem, num, rest] = m;
+    return SHORT_NAMES.some(([short, ext]) => {
+      const plain = stem === short;
+      // Git's eight-character window: GI7EBA~1, or GI7EB~12 with a longer number.
+      const hashed =
+        stem.length + 1 + num.length === 8 && stem.startsWith(short.slice(0, 2)) && /^[0-9a-f]{0,4}$/.test(stem.slice(2));
+      return (plain || hashed) && (rest === '' || (ext !== '' && rest === '.' + ext));
+    });
+  }
+
+  /** What's wrong with a new file's path, checked before sending. Agrees with the engine's `safe_join`. */
+  function pathProblem(path: string): string | null {
+    if (path === '') return 'Type a path, like tests/stamps.rs.';
+    if (/[\u0000-\u001f\u007f-\u009f]/.test(path)) return 'The path has a control character in it, such as a tab or line break.';
+    if (path.includes('\\')) return 'Use / between folders, not \\.';
+    if (path.startsWith('/') || /^[A-Za-z]:/.test(path)) return 'Use a path inside the challenge folder, not an absolute one.';
+    if (path.endsWith('/')) return 'That’s a folder. Add a file name after the /.';
+    const parts = path.split('/');
+    if (parts.includes('..')) return 'The path can’t use .. to leave the challenge folder.';
+    if (parts.includes('.')) return 'Leave out the ./ part: paths start at the challenge folder.';
+    if (parts.includes('')) return 'The path has an empty folder name in it (two / in a row).';
+    const reserved = parts.map((p) => RESERVED.get(asFilesystemSees(p))).find((m) => m !== undefined);
+    if (reserved) return reserved;
+    if (parts.some((p) => p.includes(':'))) return 'A name can’t contain a colon.';
+    if (parts.some((p) => /[. ]$/.test(p))) return 'A name can’t end in a dot or a space.';
+    const short = parts.find(isShortNameOfReserved);
+    if (short) return `${short} is a name Windows can give .git, target, Cargo.lock or .DS_Store.`;
+    if (files.some((f) => f.startsWith(path + '/'))) return `${path} is a folder. Add a file name after it.`;
+    for (let i = path.indexOf('/'); i !== -1; i = path.indexOf('/', i + 1)) {
+      const parent = path.slice(0, i);
+      if (files.includes(parent)) return `${parent} is a file, so it can’t hold other files.`;
+    }
+    return null;
+  }
+
+  async function openNew() {
+    if (!newOpen) {
+      newOpen = true;
+      newPath = '';
+      newError = null;
+      newExisting = null;
+    }
+    await tick();
+    newInput?.focus();
+  }
+
+  async function cancelNew() {
+    newOpen = false;
+    await tick();
+    newButton?.focus();
+  }
+
+  function taken(path: string) {
+    newExisting = path;
+    newError = `${path} already exists.`;
+  }
+
+  async function createNew() {
+    if (newBusy) return;
+    // Typing clears newExisting, so it still names the path in the field: Enter opens it.
+    if (newExisting) return openExisting();
+    const path = newPath.trim();
+    newExisting = null;
+    newError = pathProblem(path);
+    if (newError) return;
+    if (files.includes(path)) return taken(path);
+    newBusy = true;
+    let failed = false;
+    try {
+      await api.createFile(id, path, '');
+    } catch (e) {
+      failed = true;
+      if (destroyed) return;
+      // The list can be behind: the file may have been made outside the page since.
+      if (e instanceof ApiError && e.status === 409) await refreshList();
+      if (files.includes(path)) taken(path);
+      else newError = `Couldn’t create ${path}: ${errorMessage(e)}`;
+    } finally {
+      newBusy = false;
+    }
+    if (failed) {
+      // The field was disabled while busy, which took focus away from it.
+      await tick();
+      newInput?.focus();
+      return;
+    }
+    created.add(path);
+    newOpen = false;
+    await refreshList();
+    await openFile(path);
+    view?.focus();
+  }
+
+  async function openExisting() {
+    const path = newExisting;
+    if (!path) return;
+    newOpen = false;
+    await openFile(path);
+    view?.focus();
+  }
+
+  /** From the header: works even while the file list is hidden. */
+  function newFromHeader() {
+    if (!showFiles) toggleFiles();
+    openNew();
+  }
+
+  function newKeydown(e: KeyboardEvent) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      cancelNew();
+    }
+  }
+
   function toggleFiles() {
     showFiles = !showFiles;
     saveSetting('editor.files', showFiles);
@@ -493,6 +655,15 @@
     >
       <Icon name="sidebar" size={14} />
     </button>
+    <button
+      class="btn ghost icon small"
+      on:click={newFromHeader}
+      disabled={!filesLoaded || listError !== null}
+      title="New file"
+      aria-label="New file"
+    >
+      <Icon name="plus" size={14} />
+    </button>
     <span class="panel-title"><Icon name="code" size={14} /> Editor</span>
     {#if active}
       {@const [dir, name] = split(active)}
@@ -522,7 +693,45 @@
           <p class="files-msg"><span class="spinner"></span></p>
         {:else if files.length === 0}
           <p class="files-msg">No files yet</p>
-        {:else}
+        {/if}
+        {#if filesLoaded && !listError}
+          {#if newOpen}
+            <form class="new-file" on:submit|preventDefault={createNew}>
+              <input
+                class="mono"
+                bind:this={newInput}
+                bind:value={newPath}
+                on:input={() => ((newError = null), (newExisting = null))}
+                on:keydown={newKeydown}
+                placeholder="tests/new.rs"
+                aria-label="New file path, relative to the challenge folder"
+                aria-invalid={newError !== null}
+                aria-describedby={newError ? 'new-file-msg' : undefined}
+                autocomplete="off"
+                autocapitalize="off"
+                spellcheck="false"
+                disabled={newBusy}
+              />
+              {#if newError}
+                <p class="new-msg" id="new-file-msg" role="alert">{newError}</p>
+              {/if}
+              <div class="new-actions">
+                {#if newExisting}
+                  <button class="btn small" type="button" on:click={openExisting}>Open it</button>
+                {:else}
+                  <button class="btn small" type="submit" disabled={newBusy}>Create</button>
+                {/if}
+                <button class="btn ghost small" type="button" on:click={cancelNew}>Cancel</button>
+              </div>
+            </form>
+          {:else}
+            <button class="file new" bind:this={newButton} on:click={openNew} title="Create a file in this challenge">
+              <Icon name="plus" size={12} />
+              <span class="file-name">New file</span>
+            </button>
+          {/if}
+        {/if}
+        {#if filesLoaded && !listError && files.length > 0}
           <ul>
             {#each files as f (f)}
               {@const [dir, name] = split(f)}
@@ -670,6 +879,53 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .file.new {
+    color: var(--text-3);
+    margin-bottom: 2px;
+  }
+  .file.new .file-name {
+    font-size: 12px;
+  }
+  .new-file {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 4px 2px 8px;
+  }
+  .new-file input {
+    width: 100%;
+    min-width: 0;
+    height: 26px;
+    padding: 0 6px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-s);
+    background: var(--panel);
+    color: var(--text);
+    font-size: 12px;
+    outline: none;
+    transition: border-color 0.15s var(--ease);
+  }
+  .new-file input:focus {
+    border-color: var(--accent);
+  }
+  .new-file input[aria-invalid='true'] {
+    border-color: var(--err);
+  }
+  .new-file input::placeholder {
+    color: var(--text-3);
+  }
+  .new-msg {
+    margin: 0;
+    font-size: 11.5px;
+    line-height: 1.4;
+    color: var(--err);
+    overflow-wrap: anywhere;
+  }
+  .new-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
   }
   .dirty-dot {
     flex: none;

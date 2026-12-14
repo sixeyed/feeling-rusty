@@ -1,0 +1,7 @@
+# What CodeQL scans. The challenges under content/ are teaching code, some of
+# it deliberately wrong, and none of it runs as part of the app, so they are
+# left out: the scan is for the engine, the UI and the workflow files.
+name: feeling-rusty
+
+paths-ignore:
+  - content

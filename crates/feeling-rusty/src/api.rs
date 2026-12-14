@@ -1,10 +1,11 @@
 //! The HTTP API (see docs/api.md) and static file serving for the web UI.
 
+use crate::access::{self, Refusal};
 use crate::app::{App, Event, request_check};
 use crate::content::Challenge;
 use crate::progress::{ChallengeProgress, StageState};
 use crate::tutor::{self, TutorEvent};
-use crate::workspace;
+use crate::workspace::{self, CreateError};
 use axum::extract::{Path as AxPath, Query, State};
 use axum::http::{StatusCode, Uri, header};
 use axum::response::sse::{Event as SseEvent, KeepAlive, Sse};
@@ -54,7 +55,6 @@ type ApiResult<T> = Result<T, ApiError>;
 
 pub fn router(app: Shared) -> Router {
     let api = Router::new()
-        .route("/healthz", get(|| async { "ok" }))
         .route("/state", get(get_state))
         .route("/challenges/{id}", get(get_challenge))
         .route("/challenges/{id}/start", post(start))
@@ -65,17 +65,101 @@ pub fn router(app: Shared) -> Router {
         .route("/challenges/{id}/open", post(open_editor))
         .route("/challenges/{id}/heartbeat", post(heartbeat))
         .route("/challenges/{id}/files", get(files))
-        .route("/challenges/{id}/file", get(read_file).put(write_file))
+        .route(
+            "/challenges/{id}/file",
+            get(read_file).put(write_file).post(create_file),
+        )
         .route("/challenges/{id}/events", get(events))
         .route(
             "/challenges/{id}/tutor",
             get(tutor_history).post(tutor_ask).delete(tutor_clear),
         )
+        // Every route above is checked; health is added after, so a Kubernetes
+        // probe (which names the pod's IP) gets through. It reveals nothing.
+        .route_layer(axum::middleware::from_fn_with_state(
+            app.clone(),
+            check_host_and_origin,
+        ))
+        .route("/healthz", get(|| async { "ok" }))
         .fallback(|| async { not_found("endpoint") });
     Router::new()
         .nest("/api", api)
         .fallback(static_file)
         .with_state(app)
+}
+
+/// Refuse a request whose `Host` or `Origin` isn't allowed (see access.rs), before
+/// any handler runs. No CORS headers are ever added: the API is same-origin only.
+async fn check_host_and_origin(
+    State(app): State<Shared>,
+    req: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> Response {
+    let headers = req.headers();
+    // One of each at most; HTTP/2 sends `:authority`, which lands in the URI.
+    let single = |name: header::HeaderName| -> Result<Option<&str>, ()> {
+        let mut values = headers.get_all(&name).iter();
+        match (values.next(), values.next()) {
+            (None, _) => Ok(None),
+            (Some(v), None) => v.to_str().map(Some).map_err(|_| ()),
+            _ => Err(()),
+        }
+    };
+    let uri_authority = req
+        .uri()
+        .authority()
+        .map(axum::http::uri::Authority::as_str);
+    let scheme = req.uri().scheme_str().unwrap_or("http");
+    let host = match (single(header::HOST), uri_authority) {
+        // An absolute-form request line naming somewhere else.
+        (Ok(Some(h)), Some(u)) if !access::same_authority(h, u, scheme) => Err(Refusal::Authority),
+        (Ok(Some(h)), _) => Ok(Some(h)),
+        (Ok(None), u) => Ok(u),
+        (Err(()), _) => Err(Refusal::Host),
+    };
+    let origin = single(header::ORIGIN).map_err(|()| Refusal::Origin);
+    let verdict = match (host, origin) {
+        (Err(r), _) | (_, Err(r)) => Err(r),
+        (Ok(host), Ok(origin)) => app.cfg.hosts.check(host, origin),
+    };
+    let Err(refusal) = verdict else {
+        return next.run(req).await;
+    };
+    let shown = |name: header::HeaderName| -> String {
+        let value: Vec<_> = headers.get_all(&name).iter().collect();
+        match value.as_slice() {
+            [v] => match v.to_str() {
+                Ok(v) if v.len() <= 200 && v.bytes().all(|b| (0x20..0x7f).contains(&b)) => {
+                    format!(" {v:?}")
+                }
+                _ => String::new(),
+            },
+            _ => String::new(),
+        }
+    };
+    let reason = match refusal {
+        Refusal::NoHost => "Refused: the request has no Host header.".to_string(),
+        Refusal::Authority => {
+            "Refused: the request line names a different host from the Host header.".to_string()
+        }
+        Refusal::Host => format!(
+            "Refused: the Host header{} isn't a name this app answers to. Start it with --allowed-host or RUSTY_ALLOWED_HOSTS to add one.",
+            shown(header::HOST)
+        ),
+        Refusal::Origin => format!(
+            "Refused: the Origin header{} isn't allowed to use this app's API.",
+            shown(header::ORIGIN)
+        ),
+    };
+    (
+        StatusCode::FORBIDDEN,
+        [
+            (header::CONTENT_TYPE, "text/plain; charset=utf-8"),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        ],
+        reason,
+    )
+        .into_response()
 }
 
 fn level_open(app: &App, level: u32) -> bool {
@@ -365,7 +449,7 @@ async fn read_file(
     Query(q): Query<FileQuery>,
 ) -> ApiResult<Json<Value>> {
     let ws = started_workspace(&app, &id)?;
-    let path = workspace::safe_join(&ws, &q.path).map_err(|_| bad("invalid path"))?;
+    let path = workspace::resolve(&ws, &q.path).map_err(|_| bad("invalid path"))?;
     let content = std::fs::read_to_string(&path).map_err(|_| not_found("file"))?;
     Ok(Json(json!({ "path": q.path, "content": content })))
 }
@@ -382,17 +466,46 @@ async fn write_file(
     Json(body): Json<FileBody>,
 ) -> ApiResult<StatusCode> {
     let ws = started_workspace(&app, &id)?;
-    let path = workspace::safe_join(&ws, &q.path).map_err(|_| bad("invalid path"))?;
+    let path = workspace::resolve(&ws, &q.path).map_err(|_| bad("invalid path"))?;
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
+        std::fs::create_dir_all(parent).map_err(io_failure)?;
     }
     let unchanged = std::fs::read_to_string(&path).is_ok_and(|old| old == body.content);
     if !unchanged {
-        std::fs::write(&path, body.content)?;
+        std::fs::write(&path, body.content).map_err(io_failure)?;
         // The watcher will see this too; asking directly keeps it snappy and is harmless twice.
         request_check(&app, &id);
     }
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// A name the filesystem refuses (too long, say) is the caller's mistake, not ours.
+fn io_failure(e: std::io::Error) -> ApiError {
+    if e.kind() == std::io::ErrorKind::InvalidFilename {
+        bad("invalid path")
+    } else {
+        e.into()
+    }
+}
+
+/// Like `write_file`, but only for a file that doesn't exist yet: never overwrites.
+async fn create_file(
+    State(app): State<Shared>,
+    AxPath(id): AxPath<String>,
+    Query(q): Query<FileQuery>,
+    Json(body): Json<FileBody>,
+) -> ApiResult<StatusCode> {
+    let ws = started_workspace(&app, &id)?;
+    let path = workspace::resolve(&ws, &q.path).map_err(|_| bad("invalid path"))?;
+    workspace::create_new_file(&ws, &path, &body.content).map_err(|e| match e {
+        CreateError::Exists => conflict("file already exists"),
+        CreateError::IsFolder => conflict("a folder already exists at that path"),
+        CreateError::ParentIsFile => bad("part of the path is a file, not a folder"),
+        CreateError::BadName => bad("invalid path"),
+        CreateError::Io(e) => io_failure(e),
+    })?;
+    request_check(&app, &id);
+    Ok(StatusCode::CREATED)
 }
 
 fn sse_json(name: &str, data: &impl serde::Serialize) -> SseEvent {
@@ -555,5 +668,212 @@ async fn static_file(uri: Uri) -> Response {
             "The web UI hasn't been built. Run `npm install && npm run build` in web/, then rebuild.",
         )
             .into_response(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::access::HostPolicy;
+    use crate::app::{Config, ToolInfo};
+    use axum::body::Body;
+    use axum::http::Request;
+    use tower::ServiceExt;
+
+    const ID: &str = "l8-x";
+
+    /// A real router over a one-challenge content set, with the challenge started.
+    fn started(bind: &str, allowed: &[&str]) -> (tempfile::TempDir, Router, Shared) {
+        let dir = tempfile::tempdir().unwrap();
+        let content_dir = dir.path().join("content/l8-x");
+        std::fs::create_dir_all(content_dir.join("starter/src")).unwrap();
+        std::fs::write(
+            content_dir.join("challenge.toml"),
+            "id = \"l8-x\"\ntitle = \"X\"\nlevel = 8\nkind = \"write\"\nsummary = \"s\"\nestimate_minutes = 5\n\n[[stage]]\nid = \"core\"\ntitle = \"Core\"\n",
+        )
+        .unwrap();
+        std::fs::write(content_dir.join("starter/Cargo.toml"), "").unwrap();
+        std::fs::write(content_dir.join("starter/src/lib.rs"), "// starter\n").unwrap();
+        let content = crate::content::Content::load(&dir.path().join("content")).unwrap();
+        let allowed: Vec<String> = allowed.iter().map(ToString::to_string).collect();
+        let cfg = Config {
+            workspace_root: dir.path().join("ws"),
+            data_dir: dir.path().join("data"),
+            tutor_model: "sonnet".into(),
+            all_levels: true,
+            hosts: HostPolicy::new(bind.parse().unwrap(), &allowed).unwrap(),
+        };
+        let off = || ToolInfo {
+            available: false,
+            detail: None,
+        };
+        let app: Shared = Arc::new(App::new(content, cfg, off(), off()).unwrap());
+        let c = app.content.get(ID).unwrap();
+        app.start(c).unwrap();
+        (dir, router(app.clone()), app)
+    }
+
+    async fn send(router: &Router, req: Request<Body>) -> (StatusCode, String) {
+        let res = router.clone().oneshot(req).await.unwrap();
+        let status = res.status();
+        let body = axum::body::to_bytes(res.into_body(), 1 << 20)
+            .await
+            .unwrap();
+        (status, String::from_utf8_lossy(&body).into_owned())
+    }
+
+    fn get(uri: &str, host: &str) -> Request<Body> {
+        Request::get(uri)
+            .header("host", host)
+            .body(Body::empty())
+            .unwrap()
+    }
+
+    fn put(uri: &str, host: &str, origin: Option<&str>, content: &str) -> Request<Body> {
+        let mut b = Request::put(uri)
+            .header("host", host)
+            .header("content-type", "application/json");
+        if let Some(o) = origin {
+            b = b.header("origin", o);
+        }
+        b.body(Body::from(json!({ "content": content }).to_string()))
+            .unwrap()
+    }
+
+    const FILES: &str = "/api/challenges/l8-x/files";
+    const LIB: &str = "/api/challenges/l8-x/file?path=src%2Flib.rs";
+
+    fn lib(app: &Shared) -> String {
+        std::fs::read_to_string(app.workspace(ID).join("src/lib.rs")).unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_read_needs_an_allowed_host() {
+        let (_dir, router, _app) = started("127.0.0.1", &[]);
+        let (status, body) = send(&router, get(FILES, "127.0.0.1:7878")).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(body.contains("src/lib.rs"));
+        let (status, body) = send(&router, get(FILES, "evil.example:7878")).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert!(body.contains("Host"), "{body}");
+        assert!(!body.contains("src/lib.rs"));
+        let no_host = Request::get(FILES).body(Body::empty()).unwrap();
+        assert_eq!(send(&router, no_host).await.0, StatusCode::FORBIDDEN);
+    }
+
+    #[tokio::test]
+    async fn a_write_needs_an_allowed_host_and_origin() {
+        let (_dir, router, app) = started("127.0.0.1", &[]);
+        let (status, _) = send(&router, put(LIB, "evil.example", None, "// evil\n")).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert_eq!(lib(&app), "// starter\n");
+        let bad_origin = put(
+            LIB,
+            "localhost:7878",
+            Some("http://evil.example"),
+            "// evil\n",
+        );
+        let (status, body) = send(&router, bad_origin).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert!(body.contains("Origin"), "{body}");
+        assert_eq!(lib(&app), "// starter\n");
+        let null_origin = put(LIB, "localhost:7878", Some("null"), "// evil\n");
+        assert_eq!(send(&router, null_origin).await.0, StatusCode::FORBIDDEN);
+        let good = put(
+            LIB,
+            "localhost:7878",
+            Some("http://localhost:7878"),
+            "// mine\n",
+        );
+        assert_eq!(send(&router, good).await.0, StatusCode::NO_CONTENT);
+        assert_eq!(lib(&app), "// mine\n");
+    }
+
+    #[tokio::test]
+    async fn a_wildcard_bind_answers_any_host_but_not_a_foreign_origin() {
+        let (_dir, router, app) = started("0.0.0.0", &[]);
+        assert_eq!(
+            send(&router, get(FILES, "my-laptop.lan:7878")).await.0,
+            StatusCode::OK
+        );
+        let foreign = put(
+            LIB,
+            "my-laptop.lan:7878",
+            Some("http://evil.example"),
+            "// evil\n",
+        );
+        assert_eq!(send(&router, foreign).await.0, StatusCode::FORBIDDEN);
+        assert_eq!(lib(&app), "// starter\n");
+        let same = put(
+            LIB,
+            "my-laptop.lan:7878",
+            Some("http://my-laptop.lan:7878"),
+            "// mine\n",
+        );
+        assert_eq!(send(&router, same).await.0, StatusCode::NO_CONTENT);
+    }
+
+    #[tokio::test]
+    async fn two_hosts_two_origins_or_a_foreign_absolute_uri_are_refused() {
+        let (_dir, router, _app) = started("127.0.0.1", &[]);
+        let two_hosts = Request::get(FILES)
+            .header("host", "localhost:7878")
+            .header("host", "evil.example")
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(send(&router, two_hosts).await.0, StatusCode::FORBIDDEN);
+        let two_origins = Request::get(FILES)
+            .header("host", "localhost:7878")
+            .header("origin", "http://localhost:7878")
+            .header("origin", "http://evil.example")
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(send(&router, two_origins).await.0, StatusCode::FORBIDDEN);
+        let absolute = get(&format!("http://evil.example{FILES}"), "localhost:7878");
+        assert_eq!(send(&router, absolute).await.0, StatusCode::FORBIDDEN);
+        let same = get(&format!("http://localhost:7878{FILES}"), "localhost:7878");
+        assert_eq!(send(&router, same).await.0, StatusCode::OK);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn no_file_route_follows_a_link_into_git() {
+        let (_dir, router, app) = started("127.0.0.1", &[]);
+        let ws = app.workspace(ID);
+        std::fs::create_dir_all(ws.join(".git/hooks")).unwrap();
+        std::fs::write(ws.join(".git/hooks/keep"), "kept\n").unwrap();
+        std::os::unix::fs::symlink(ws.join(".git"), ws.join("link")).unwrap();
+        let uri = "/api/challenges/l8-x/file?path=link%2Fhooks%2Fpre-commit";
+        let host = "localhost:7878";
+        let (status, _) = send(&router, put(uri, host, None, "#!/bin/sh\n")).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        let create = Request::post(uri)
+            .header("host", host)
+            .header("content-type", "application/json")
+            .body(Body::from(json!({ "content": "#!/bin/sh\n" }).to_string()))
+            .unwrap();
+        assert_eq!(send(&router, create).await.0, StatusCode::BAD_REQUEST);
+        assert!(!ws.join(".git/hooks/pre-commit").exists());
+        let read = get("/api/challenges/l8-x/file?path=link%2Fhooks%2Fkeep", host);
+        assert_eq!(send(&router, read).await.0, StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test]
+    async fn health_and_the_page_itself_need_no_allowed_host() {
+        // Kubernetes probes the pod by its IP, whatever hosts are allowed.
+        let (_dir, router, _app) = started("0.0.0.0", &["rusty.example.com"]);
+        let (status, body) = send(&router, get("/api/healthz", "10.1.2.3:7878")).await;
+        assert_eq!((status, body.as_str()), (StatusCode::OK, "ok"));
+        let (status, body) = send(&router, get("/", "evil.example")).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(body.contains("<html"), "{body}");
+        assert_eq!(
+            send(&router, get(FILES, "10.1.2.3:7878")).await.0,
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            send(&router, get(FILES, "rusty.example.com")).await.0,
+            StatusCode::OK
+        );
     }
 }

@@ -1,0 +1,16 @@
+[package]
+name = "l8-shipping-rates"
+version = "2.0.0"
+edition = "2021"
+rust-version = "1.75"
+description = "Delivery prices for online shops, by weight, speed and cover."
+
+[dependencies]
+
+[lints.rust]
+missing_docs = "warn"
+unsafe_code = "forbid"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+must_use_candidate = "allow"

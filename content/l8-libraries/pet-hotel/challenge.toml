@@ -1,0 +1,49 @@
+id = "l8-pet-hotel"
+title = "Pet hotel"
+level = 8
+order = 50
+kind = "refactor"
+summary = "A pet hotel's booking library came from another team, with lint attributes scattered through it and still on the 2021 edition. Set the house rules in one place in Cargo.toml, choose clippy's lints with care, then move the crate to Rust 2024."
+estimate_minutes = 45
+topics = ["lints-table", "clippy-lint-groups", "editions"]
+prerequisites = ["l8-planting-plan"]
+
+[[stage]]
+id = "core"
+title = "The house rules in one place"
+checks = [
+  { kind = "test" },
+  { kind = "clippy" },
+  { kind = "source", file = "Cargo.toml", needs = ["[lints", "unsafe_code", "deny", "missing_docs", "missing_errors_doc", "missing_panics_doc", "manual_range_contains"], message = "Set every lint level from src/lib.rs in a [lints] table in Cargo.toml" },
+  { kind = "source", file = "src/lib.rs", forbids = ["#![deny(", "#![warn(", "#![allow(", "#![forbid(", "manual_range_contains"], message = "Take the crate-wide lint attributes out of src/lib.rs" },
+]
+
+[[stage]]
+id = "stretch1"
+title = "The pedantic group"
+checks = [
+  { kind = "test" },
+  { kind = "clippy" },
+  { kind = "source", file = "Cargo.toml", needs = ["pedantic", "priority"], forbids = ["doc_markdown", "cast_lossless", "uninlined_format_args", "struct_excessive_bools"], message = "Turn on clippy's pedantic group, with a priority below the single lints" },
+  { kind = "source", file = "src/lib.rs", needs = ["expect(", "reason", "struct_excessive_bools"], forbids = ["allow(", "doc_markdown", "cast_lossless", "uninlined_format_args"], message = "Mark each exception with #[expect] and a reason, not #[allow]" },
+]
+
+[[stage]]
+id = "stretch2"
+title = "Restriction lints, one at a time"
+checks = [
+  { kind = "test" },
+  { kind = "clippy" },
+  { kind = "source", file = "Cargo.toml", needs = ["unwrap_used", "dbg_macro", "print_stdout"], message = "Turn on unwrap_used, dbg_macro and print_stdout" },
+  { kind = "source", file = "src/lib.rs", forbids = [".unwrap()", ".expect(", "dbg!", "println!", "print!", "eprintln!", "eprint!", "unwrap_used", "dbg_macro", "print_stdout"], message = "Change the library's code rather than mark what the lints find" },
+]
+
+[[stage]]
+id = "stretch3"
+title = "Rust 2024"
+checks = [
+  { kind = "test" },
+  { kind = "clippy" },
+  { kind = "source", file = "Cargo.toml", needs = ["2024"], message = "Move the crate to the 2024 edition" },
+  { kind = "source", file = "src/lib.rs", needs = ["unsafe extern"], forbids = ["allow("], message = "Keep calling C, from an unsafe extern block" },
+]

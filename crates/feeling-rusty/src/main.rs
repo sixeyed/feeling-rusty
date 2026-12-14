@@ -1,5 +1,6 @@
 //! Feeling Rusty?: a local practice app for learning Rust on the real toolchain.
 
+mod access;
 mod api;
 mod app;
 mod checks;
@@ -49,6 +50,15 @@ enum Cmd {
         /// machines; there is no login, so only do that on a network you trust.
         #[arg(long, env = "RUSTY_HOST", default_value = "127.0.0.1")]
         host: std::net::IpAddr,
+        /// Another host name the app answers to, e.g. the name a container or an
+        /// ingress is reached by (repeatable). Loopback names always work.
+        #[arg(
+            long = "allowed-host",
+            value_name = "NAME",
+            env = "RUSTY_ALLOWED_HOSTS",
+            value_delimiter = ','
+        )]
+        allowed_hosts: Vec<String>,
         /// Don't open the browser.
         #[arg(long)]
         no_open: bool,
@@ -141,6 +151,10 @@ async fn main() -> Result<()> {
             .ok()
             .and_then(|h| h.parse().ok())
             .unwrap_or(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST)),
+        allowed_hosts: std::env::var("RUSTY_ALLOWED_HOSTS").map_or_else(
+            |_| Vec::new(),
+            |v| v.split(',').map(str::to_owned).collect(),
+        ),
         no_open: false,
         all_levels: std::env::var("RUSTY_ALL_LEVELS")
             .is_ok_and(|v| matches!(v.to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on")),
@@ -180,6 +194,7 @@ async fn main() -> Result<()> {
         Cmd::Serve {
             port,
             host,
+            allowed_hosts,
             no_open,
             all_levels,
             tutor_model,
@@ -203,11 +218,19 @@ async fn main() -> Result<()> {
                     detail: Some(reason),
                 },
             };
+            // An empty entry (e.g. RUSTY_ALLOWED_HOSTS="") is no entry.
+            let allowed_hosts: Vec<String> = allowed_hosts
+                .into_iter()
+                .filter(|h| !h.trim().is_empty())
+                .collect();
+            let hosts = access::HostPolicy::new(host, &allowed_hosts)
+                .map_err(|e| anyhow::anyhow!("--allowed-host: {e}"))?;
             let cfg = Config {
                 workspace_root,
                 data_dir,
                 tutor_model,
                 all_levels,
+                hosts,
             };
             let app = Arc::new(App::new(content, cfg, tutor, cargo_info())?);
             if let Err(e) = app::spawn_watcher(app.clone()) {
@@ -229,6 +252,11 @@ async fn main() -> Result<()> {
             if !host.is_loopback() {
                 println!(
                     "  listening on {host}: other machines can reach it on port {port}, with no login."
+                );
+            }
+            if !app.cfg.hosts.enforced() {
+                println!(
+                    "  hosts:      any Host is answered; use --allowed-host <name> (or RUSTY_ALLOWED_HOSTS) to answer only the names you browse to."
                 );
             }
             println!("  workspaces: {}", app.cfg.workspace_root.display());

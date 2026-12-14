@@ -33,7 +33,7 @@ A practice app that takes a learner from Rust beginner to someone who can pick u
 
 **Stages unlock in order; nothing is secret.** Each stage has its own test file, copied into the workspace when the stage unlocks. A challenge is passed when its core stage is done and mastered when all four are. Giving up on a stage shows its walkthrough and unlocks the next. The solutions are on the learner's disk inside the binary's data; unlocking is honour-based.
 
-**Checks beyond tests.** Most stages are checked by their tests, but a stage can also require clean clippy and rustfmt, passing doc tests, unit tests in the library, a regression test the learner writes that must fail on the original code, an answer file, or a `source` check that the code uses (or avoids) a particular construct. [authoring.md](authoring.md) has the details.
+**Checks beyond tests.** Most stages are checked by their tests, but a stage can also run another test file (one the learner writes, or one with a cargo feature turned on), require clean clippy and rustfmt, passing doc tests, unit tests in the library, a regression test the learner writes that must fail on the original code, an answer file, or a `source` check that the code uses (or avoids) a particular construct. [authoring.md](authoring.md) has the details.
 
 **Every challenge is verified.** `rusty verify` checks that each starter fails in the way its kind says it should, that the reference solution passes every stage, and that the solution is clippy- and rustfmt-clean. It also fails a `source` check that already passes on the starter, and a level marked ready that has a topic with no challenge or no reading links.
 

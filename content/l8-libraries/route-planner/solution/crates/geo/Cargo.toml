@@ -1,0 +1,16 @@
+[package]
+name = "geo"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+serde = { workspace = true, optional = true }
+
+[features]
+# Serialize and Deserialize for Point.
+serde = ["dep:serde"]
+# exact_distance, for callers who need a distance that isn't rounded.
+precise = []
+
+[lints]
+workspace = true
