@@ -191,13 +191,7 @@ pub fn is_refused_component(name: &str) -> bool {
     if name.ends_with(['.', ' ']) || name.contains(':') {
         return true;
     }
-    // An NTFS short name, e.g. GIT~1 for .git, or a hashed one like GI7EBA~1. Git
-    // refuses only `git~1`; refusing every `~` and digit is simpler and covers them all.
-    if name
-        .as_bytes()
-        .windows(2)
-        .any(|w| w[0] == b'~' && w[1].is_ascii_digit())
-    {
+    if is_short_name_of_reserved(name) {
         return true;
     }
     let squashed: String = name.chars().filter(|&c| !hfs_ignores(c)).collect();
@@ -205,6 +199,43 @@ pub fn is_refused_component(name: &str) -> bool {
     // Unicode case folding, not just ASCII: KELVIN SIGN is k and LONG S is s to a
     // case-insensitive filesystem.
     is_ignored_component(&trimmed.to_uppercase().to_lowercase())
+}
+
+/// The 8.3 short names Windows can give the reserved names, derived the way git's
+/// `is_ntfs_dot_generic` (path.c) derives them: the long name without its leading
+/// dot, cut to six characters and ended at its last dot, then `~` and a number.
+/// Each entry is that stem and the extension a short name keeps.
+const SHORT_NAMES: [(&str, &str); 4] = [
+    ("git", ""),
+    ("target", ""),
+    ("cargo", "loc"),
+    ("ds_sto", ""),
+];
+
+/// `GIT~1`, `TARGET~2`, `CARGO~1.LOC`, `DS_STO~1`, or the hashed fallback NTFS
+/// uses once those are taken: the stem's first two letters and four hex digits
+/// (`GI7EBA~1`). Git hard-codes each name's hash; we can't compute Windows' hash,
+/// so any four hex digits count. Like git, anything after it but dots and spaces
+/// makes it some other name: `notes~1.md` and `backup.rs.~2~` are fine.
+fn is_short_name_of_reserved(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    let lower = lower.trim_end_matches(['.', ' ']);
+    let Some((stem, after)) = lower.split_once('~') else {
+        return false;
+    };
+    let digits = after.bytes().take_while(u8::is_ascii_digit).count();
+    if digits == 0 || after.starts_with('0') {
+        return false;
+    }
+    let rest = &after[digits..];
+    SHORT_NAMES.iter().any(|(short, ext)| {
+        let plain = stem == *short;
+        let hashed = stem.len() == 6
+            && stem.starts_with(&short[..2])
+            && stem[2..].bytes().all(|b| b.is_ascii_hexdigit());
+        let tail = rest.is_empty() || (!ext.is_empty() && rest.strip_prefix('.') == Some(ext));
+        (plain || hashed) && tail
+    })
 }
 
 /// The same file or folder, however each was spelled or reached.
@@ -218,19 +249,16 @@ fn same_file(a: &std::fs::Metadata, b: &std::fs::Metadata) -> bool {
 /// workspace's `.git` or `target` under a spelling the name rules don't know.
 /// A handful of `stat` calls: one per existing component, plus two.
 pub fn check_on_disk(ws: &Path, path: &Path) -> Result<()> {
-    let reserved: Vec<PathBuf> = [".git", "target"]
-        .iter()
-        .map(|n| ws.join(n))
-        .filter(|p| p.is_dir())
-        .collect();
+    let reserved = [".git", "target"].map(|n| ws.join(n));
     #[cfg(unix)]
     let reserved: Vec<std::fs::Metadata> = reserved
         .iter()
-        .filter_map(|p| std::fs::metadata(p).ok())
+        .filter_map(|p| std::fs::metadata(p).ok().filter(std::fs::Metadata::is_dir))
         .collect();
     #[cfg(not(unix))]
     let reserved: Vec<PathBuf> = reserved
         .iter()
+        .filter(|p| p.is_dir())
         .filter_map(|p| std::fs::canonicalize(p).ok())
         .collect();
     for part in path.ancestors().take_while(|p| *p != ws) {
@@ -264,6 +292,8 @@ pub fn list_files(ws: &Path) -> Vec<String> {
         .into_iter()
         .map(|(path, _)| path)
         .filter(|p| p != ".gitignore")
+        // Never offer a file the file routes would refuse to open.
+        .filter(|p| !p.split('/').any(is_refused_component))
         .collect();
     files.sort_by_key(|p| {
         let rank = if p.starts_with("src/") {
@@ -415,6 +445,15 @@ mod tests {
             "CARGO~1.LOC",
             "DS_STO~1",
             "GI7EBA~1",
+            "git~12",
+            "Target~3/x",
+            "cargo~2.loc",
+            "Ds_Sto~1",
+            "gi1a2b~1/hooks/pre-commit",
+            "TA9F3C~2/x",
+            "CA00FF~1.LOC",
+            "ds0abc~1",
+            "git~1:stream",
             // Alternate data streams, and any other colon.
             ".git::$INDEX_ALLOCATION/hooks/pre-commit",
             ".git:stream",
@@ -453,6 +492,15 @@ mod tests {
             ".gitkeep",
             "src/lib.rs~",
             "notes~.md",
+            // A ~ and digits that aren't a short name of a reserved name.
+            "notes~1.md",
+            "backup.rs.~2~",
+            "src/v~2.rs",
+            "lib~1",
+            "git~1x",
+            "gizzzz~1",
+            "cargo~1.rs",
+            "target~1.rs",
             "src/naïve.rs",
             "docs/Ünïcödé.md",
             "crates/geo/src/lib.rs",
@@ -548,6 +596,36 @@ mod tests {
         }
         for name in ["Target.rs", "git.rs", "my.git.notes.md", "lib.rs~", "x"] {
             assert!(!is_refused_component(name), "{name:?}");
+        }
+    }
+
+    #[test]
+    fn the_file_list_leaves_out_names_the_file_routes_refuse() {
+        let dir = workspace();
+        let ws = dir.path();
+        for name in [
+            "notes~1.md",
+            "backup.rs.~2~",
+            "a:b.rs",
+            "trailing.rs.",
+            "space.rs ",
+            "GIT~1",
+        ] {
+            std::fs::write(ws.join(name), "x\n").unwrap();
+        }
+        let files = list_files(ws);
+        for name in ["notes~1.md", "backup.rs.~2~", "src/lib.rs"] {
+            assert!(
+                files.contains(&name.to_string()),
+                "{name:?} missing from {files:?}"
+            );
+            assert!(resolve(ws, name).is_ok(), "{name:?}");
+        }
+        for name in ["a:b.rs", "trailing.rs.", "space.rs ", "GIT~1"] {
+            assert!(
+                !files.contains(&name.to_string()),
+                "{name:?} listed in {files:?}"
+            );
         }
     }
 }

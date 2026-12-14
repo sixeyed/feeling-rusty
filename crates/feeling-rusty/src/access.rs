@@ -10,6 +10,8 @@ use std::net::IpAddr;
 pub enum Refusal {
     /// No `Host` header (or `:authority`) at all.
     NoHost,
+    /// An absolute-form request line naming another host than `Host`.
+    Authority,
     /// A `Host` that's malformed or not an allowed host.
     Host,
     /// An `Origin` that's `null`, malformed, or not allowed.
@@ -66,13 +68,34 @@ impl HostPolicy {
         let Some(origin) = origin else {
             return Ok(()); // same-origin GETs and non-browser clients send none
         };
-        let origin = parse_origin(origin).ok_or(Refusal::Origin)?;
+        let (scheme_port, origin_host, origin_port) =
+            parse_origin(origin).ok_or(Refusal::Origin)?;
         let ok = if self.enforced() {
-            self.allows(&origin.0)
+            self.allows(&origin_host)
         } else {
-            origin == host
+            // A missing port is the Origin scheme's default on both sides.
+            origin_host == host.0
+                && origin_port.unwrap_or(scheme_port) == host.1.unwrap_or(scheme_port)
         };
         if ok { Ok(()) } else { Err(Refusal::Origin) }
+    }
+}
+
+/// Whether a request's `Host` and an absolute-form URI's authority name the same
+/// place, a missing port being the scheme's default.
+pub fn same_authority(host: &str, uri_authority: &str, scheme: &str) -> bool {
+    let port = default_port(scheme);
+    match (parse_authority(host), parse_authority(uri_authority)) {
+        (Some((h, hp)), Some((u, up))) => h == u && hp.unwrap_or(port) == up.unwrap_or(port),
+        _ => false,
+    }
+}
+
+fn default_port(scheme: &str) -> u16 {
+    if scheme.eq_ignore_ascii_case("https") {
+        443
+    } else {
+        80
     }
 }
 
@@ -119,12 +142,14 @@ fn name(s: &str) -> Option<String> {
 
 /// An `Origin` header: `http` or `https`, then an authority with nothing after it.
 /// `null` and every other scheme are `None`.
-fn parse_origin(s: &str) -> Option<(String, Option<u16>)> {
+/// Returns the scheme's default port, the host and the port.
+fn parse_origin(s: &str) -> Option<(u16, String, Option<u16>)> {
     let (scheme, authority) = s.split_once("://")?;
     if !(scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https")) {
         return None;
     }
-    parse_authority(authority)
+    let (host, port) = parse_authority(authority)?;
+    Some((default_port(scheme), host, port))
 }
 
 #[cfg(test)]
@@ -315,10 +340,43 @@ mod tests {
             Err(Refusal::Origin)
         );
         assert_eq!(p.check(h, Some("null")), Err(Refusal::Origin));
+        // A missing port is the scheme's default, on either side.
+        let h80 = Some("rusty.lan:80");
+        assert_eq!(p.check(h80, Some("http://rusty.lan")), Ok(()));
+        assert_eq!(
+            p.check(Some("rusty.lan"), Some("http://rusty.lan:80")),
+            Ok(())
+        );
+        assert_eq!(
+            p.check(Some("rusty.lan"), Some("https://rusty.lan")),
+            Ok(())
+        );
+        assert_eq!(
+            p.check(Some("rusty.lan:443"), Some("https://rusty.lan")),
+            Ok(())
+        );
+        assert_eq!(
+            p.check(h80, Some("https://rusty.lan")),
+            Err(Refusal::Origin)
+        );
+        assert_eq!(
+            p.check(Some("rusty.lan"), Some("http://rusty.lan:8080")),
+            Err(Refusal::Origin)
+        );
         assert_eq!(
             p.check(h, Some("http://my-laptop.lan@evil.example:7878")),
             Err(Refusal::Origin)
         );
+    }
+
+    #[test]
+    fn an_absolute_form_uri_must_name_the_same_host() {
+        assert!(same_authority("localhost:7878", "localhost:7878", "http"));
+        assert!(same_authority("LOCALHOST:7878", "localhost:7878", "http"));
+        assert!(same_authority("localhost", "localhost:80", "http"));
+        assert!(!same_authority("localhost", "evil.example", "http"));
+        assert!(!same_authority("localhost:7878", "localhost:7879", "http"));
+        assert!(!same_authority("localhost", "user@localhost", "http"));
     }
 
     #[test]

@@ -465,6 +465,26 @@
       .toLowerCase();
   }
 
+  // The engine's SHORT_NAMES: each reserved name's 8.3 stem, and the extension kept.
+  const SHORT_NAMES: [string, string][] = [
+    ['git', ''],
+    ['target', ''],
+    ['cargo', 'loc'],
+    ['ds_sto', ''],
+  ];
+
+  /** GIT~1, CARGO~1.LOC, or the hashed GI7EBA~1 form; `notes~1.md` is just a name. */
+  function isShortNameOfReserved(name: string): boolean {
+    const m = /^([^~]*)~([1-9][0-9]*)(.*)$/.exec(name.toLowerCase().replace(/[. ]+$/, ''));
+    if (!m) return false;
+    const [, stem, , rest] = m;
+    return SHORT_NAMES.some(([short, ext]) => {
+      const plain = stem === short;
+      const hashed = stem.length === 6 && stem.startsWith(short.slice(0, 2)) && /^[0-9a-f]{4}$/.test(stem.slice(2));
+      return (plain || hashed) && (rest === '' || (ext !== '' && rest === '.' + ext));
+    });
+  }
+
   /** What's wrong with a new file's path, checked before sending. Agrees with the engine's `safe_join`. */
   function pathProblem(path: string): string | null {
     if (path === '') return 'Type a path, like tests/stamps.rs.';
@@ -480,7 +500,8 @@
     if (reserved) return reserved;
     if (parts.some((p) => p.includes(':'))) return 'A name can’t contain a colon.';
     if (parts.some((p) => /[. ]$/.test(p))) return 'A name can’t end in a dot or a space.';
-    if (parts.some((p) => /~[0-9]/.test(p))) return 'A name can’t have a ~ followed by a digit (Windows uses that for short names).';
+    const short = parts.find(isShortNameOfReserved);
+    if (short) return `${short} is a name Windows can give .git, target, Cargo.lock or .DS_Store.`;
     if (files.some((f) => f.startsWith(path + '/'))) return `${path} is a folder. Add a file name after it.`;
     for (let i = path.indexOf('/'); i !== -1; i = path.indexOf('/', i + 1)) {
       const parent = path.slice(0, i);

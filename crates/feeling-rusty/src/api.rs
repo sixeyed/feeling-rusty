@@ -1,6 +1,6 @@
 //! The HTTP API (see docs/api.md) and static file serving for the web UI.
 
-use crate::access::Refusal;
+use crate::access::{self, Refusal};
 use crate::app::{App, Event, request_check};
 use crate::content::Challenge;
 use crate::progress::{ChallengeProgress, StageState};
@@ -105,13 +105,17 @@ async fn check_host_and_origin(
             _ => Err(()),
         }
     };
-    let host = match single(header::HOST) {
-        Ok(Some(h)) => Ok(Some(h)),
-        Ok(None) => Ok(req
-            .uri()
-            .authority()
-            .map(axum::http::uri::Authority::as_str)),
-        Err(()) => Err(Refusal::Host),
+    let uri_authority = req
+        .uri()
+        .authority()
+        .map(axum::http::uri::Authority::as_str);
+    let scheme = req.uri().scheme_str().unwrap_or("http");
+    let host = match (single(header::HOST), uri_authority) {
+        // An absolute-form request line naming somewhere else.
+        (Ok(Some(h)), Some(u)) if !access::same_authority(h, u, scheme) => Err(Refusal::Authority),
+        (Ok(Some(h)), _) => Ok(Some(h)),
+        (Ok(None), u) => Ok(u),
+        (Err(()), _) => Err(Refusal::Host),
     };
     let origin = single(header::ORIGIN).map_err(|()| Refusal::Origin);
     let verdict = match (host, origin) {
@@ -135,6 +139,9 @@ async fn check_host_and_origin(
     };
     let reason = match refusal {
         Refusal::NoHost => "Refused: the request has no Host header.".to_string(),
+        Refusal::Authority => {
+            "Refused: the request line names a different host from the Host header.".to_string()
+        }
         Refusal::Host => format!(
             "Refused: the Host header{} isn't a name this app answers to. Start it with --allowed-host to add one.",
             shown(header::HOST)
@@ -806,6 +813,28 @@ mod tests {
         assert_eq!(send(&router, same).await.0, StatusCode::NO_CONTENT);
     }
 
+    #[tokio::test]
+    async fn two_hosts_two_origins_or_a_foreign_absolute_uri_are_refused() {
+        let (_dir, router, _app) = started("127.0.0.1", &[]);
+        let two_hosts = Request::get(FILES)
+            .header("host", "localhost:7878")
+            .header("host", "evil.example")
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(send(&router, two_hosts).await.0, StatusCode::FORBIDDEN);
+        let two_origins = Request::get(FILES)
+            .header("host", "localhost:7878")
+            .header("origin", "http://localhost:7878")
+            .header("origin", "http://evil.example")
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(send(&router, two_origins).await.0, StatusCode::FORBIDDEN);
+        let absolute = get(&format!("http://evil.example{FILES}"), "localhost:7878");
+        assert_eq!(send(&router, absolute).await.0, StatusCode::FORBIDDEN);
+        let same = get(&format!("http://localhost:7878{FILES}"), "localhost:7878");
+        assert_eq!(send(&router, same).await.0, StatusCode::OK);
+    }
+
     #[cfg(unix)]
     #[tokio::test]
     async fn no_file_route_follows_a_link_into_git() {
@@ -835,6 +864,9 @@ mod tests {
         let (_dir, router, _app) = started("0.0.0.0", &["rusty.example.com"]);
         let (status, body) = send(&router, get("/api/healthz", "10.1.2.3:7878")).await;
         assert_eq!((status, body.as_str()), (StatusCode::OK, "ok"));
+        let (status, body) = send(&router, get("/", "evil.example")).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(body.contains("<html"), "{body}");
         assert_eq!(
             send(&router, get(FILES, "10.1.2.3:7878")).await.0,
             StatusCode::FORBIDDEN

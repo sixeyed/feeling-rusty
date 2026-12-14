@@ -33,10 +33,10 @@ That installs the `rusty` command, which starts the app on http://127.0.0.1:7878
 No Rust install needed; the image has the toolchain, clippy, rustfmt and Claude Code in it, for amd64 and arm64:
 
 ```
-docker run -d -p 7878:7878 -v feeling-rusty:/data ghcr.io/sixeyed/feeling-rusty:0.1
+docker run -d -p 7878:7878 -v feeling-rusty:/data -e RUSTY_ALLOWED_HOSTS=localhost ghcr.io/sixeyed/feeling-rusty:0.1
 ```
 
-Then browse to http://localhost:7878. Your workspaces and progress are kept in the `feeling-rusty` volume, and you edit in the page's own editor. Its **New file** button creates files too, such as a new test file or a crate in a new folder.
+Then browse to http://localhost:7878. `RUSTY_ALLOWED_HOSTS=localhost` makes the app answer only to the loopback names (`localhost`, `127.0.0.1` and `[::1]`, on any port), which stops a web page reaching it through DNS tricks. To browse from another machine, add the name you use for this one, e.g. `-e RUSTY_ALLOWED_HOSTS=localhost,my-laptop.lan`. Your workspaces and progress are kept in the `feeling-rusty` volume, and you edit in the page's own editor. Its **New file** button creates files too, such as a new test file or a crate in a new folder.
 
 The image already holds the crates the challenges use, so nothing large is downloaded. But the first time you check a challenge that uses crates, cargo still asks crates.io which versions exist, so that first check needs the network. To run a container with no network, start it with `-e CARGO_NET_OFFLINE=true`, and cargo works out versions from the crates in the image. That has two limits:
 
@@ -46,7 +46,7 @@ The image already holds the crates the challenges use, so nothing large is downl
 For the tutor, the container needs a Claude Code token. Run `claude setup-token` on a machine where you're signed in, put the token in the `CLAUDE_CODE_OAUTH_TOKEN` environment variable, and pass it through:
 
 ```
-docker run -d -p 7878:7878 -v feeling-rusty:/data -e CLAUDE_CODE_OAUTH_TOKEN ghcr.io/sixeyed/feeling-rusty:0.1
+docker run -d -p 7878:7878 -v feeling-rusty:/data -e RUSTY_ALLOWED_HOSTS=localhost -e CLAUDE_CODE_OAUTH_TOKEN ghcr.io/sixeyed/feeling-rusty:0.1
 ```
 
 `0.1` always points at the newest 0.1.x release, so you pick up fixes without changing the command. Each release also gets its own version tag (`X.Y.Z`) if you want to pin one, and `latest`; `edge` is the newest build of `main`, and every build also gets a `sha-<commit>` tag. The Helm chart uses the release that matches its own version.
@@ -90,9 +90,9 @@ Options for every command: `--home <dir>` moves the workspaces, `--data <dir>` m
 
 Options for `rusty serve`: `--port` (default 7878), `--host` (default 127.0.0.1), `--no-open` leaves the browser alone, `--tutor-model <name>` picks the tutor's model (default `sonnet`), `--all-levels` opens the greyed-out levels whose content isn't finished yet, `--allowed-host <name>` (repeatable) adds a host name the app answers to besides `localhost` and the address it listens on.
 
-Environment variables: `RUSTY_HOME`, `RUSTY_DATA`, `RUSTY_CONTENT`, `RUSTY_HOST`, `RUSTY_ALLOWED_HOSTS` (comma-separated), `RUSTY_TUTOR_MODEL` and `RUSTY_ALL_LEVELS`. The last three also apply to plain `rusty`.
+Environment variables: `RUSTY_HOME`, `RUSTY_DATA`, `RUSTY_CONTENT`, `RUSTY_HOST`, `RUSTY_ALLOWED_HOSTS` (comma-separated), `RUSTY_TUTOR_MODEL` and `RUSTY_ALL_LEVELS`. All of them also apply to plain `rusty`, which runs `rusty serve` with its defaults.
 
-The app only listens on this machine by default. To use it from another machine, run `rusty serve --host 0.0.0.0 --no-open` and browse to `http://<this-machine>:7878`. There is no login, and the app can edit files and run cargo, so only do this on a network you trust. Add `--allowed-host <this-machine>` with the name you browse to, and the app refuses requests that name any other host, which stops a web page from reaching it through DNS tricks. Whatever the options, the app's API refuses requests sent by pages on other websites.
+The app only listens on this machine by default. To use it from another machine, run `rusty serve --host 0.0.0.0 --no-open` and browse to `http://<this-machine>:7878`. There is no login, and the app can edit files and run cargo, so only do this on a network you trust. Add `--allowed-host <this-machine>` with the name you browse to. The app then refuses requests that name any other host, and requests from pages on any other host, which stops a web page reaching it through DNS tricks. Without `--allowed-host`, on `0.0.0.0` the app answers to any host name, and it only refuses a page whose own address differs from the one in the request; a page that uses DNS rebinding to give its own name to your machine's address gets through.
 
 ### Upgrading
 
