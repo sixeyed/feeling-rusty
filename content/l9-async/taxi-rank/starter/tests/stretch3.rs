@@ -85,6 +85,28 @@ async fn shutting_down_tells_every_customer() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn shutting_down_tells_a_customer_whose_booking_has_already_ended() {
+    let rank = Rank::new();
+    let shutdown = CancellationToken::new();
+    let mut office = Office::new(rank.clone(), shutdown.clone());
+    let ada = office.book("Ada", secs(300));
+    arrives_after(&rank, secs(10), "Calder 7");
+    cancel_after(&shutdown, secs(20));
+
+    let tickets = within_an_hour("every booking to end", office.finish()).await;
+    assert_eq!(
+        tickets,
+        vec![ticket("Ada", Outcome::Picked(taxi("Calder 7")))]
+    );
+
+    sleep(secs(30)).await;
+    assert!(
+        ada.is_cancelled(),
+        "Ada's token should be cancelled when the office shuts down, even after her taxi came"
+    );
+}
+
+#[tokio::test(start_paused = true)]
 async fn one_customer_cancelling_leaves_the_others_waiting() {
     let rank = Rank::new();
     let shutdown = CancellationToken::new();

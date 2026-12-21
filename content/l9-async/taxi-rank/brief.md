@@ -33,7 +33,7 @@ pub async fn wait_for_taxi(rank: &Rank, patience: Duration) -> Option<Taxi>
 
 `Duration` is `std::time::Duration`. It returns the taxi if one comes within `patience`. If none has come when `patience` runs out, the customer gives up at that moment and it returns `None` without taking a taxi, so one that arrives later is still on the rank for the next customer.
 
-The starter's version notes the time, waits for a taxi, and only then checks how long it waited. Two of the six core tests pass. The rest fail like this:
+The starter's version is fine when a taxi comes in time: two of the six core tests pass. The rest fail like this:
 
 ```text
 still waiting after an hour for wait_for_taxi to give up, with no taxi coming and 30 seconds' patience
@@ -83,7 +83,13 @@ pub async fn book(rank: &Rank, patience: Duration, cancel: oneshot::Receiver<()>
 
 **A oneshot channel.** `tokio::sync::oneshot::channel()` makes a pair for sending exactly one value from one place to another: a `Sender`, whose `send(value)` delivers it, and a `Receiver`. The `Receiver` is itself a future: awaiting it gives `Ok(value)` once the value is sent, or `Err(RecvError)` if the `Sender` is dropped without sending. The customer holds the `Sender`, so both mean the same thing here: sending `()` is cancelling, and dropping the `Sender` is hanging up, which counts as cancelling too. `try_recv` looks without waiting.
 
-The starter waits for a taxi with `wait_for_taxi`, and only after that looks to see whether the customer cancelled in the meantime. So a customer who cancels after ten seconds isn't told until the taxi comes, or their patience runs out half an hour later.
+With the starter, a customer who cancels after ten seconds isn't told until the taxi comes, or until their patience runs out half an hour later:
+
+```text
+assertion `left == right` failed: the booking should end when the customer cancels, not when the taxi comes
+  left: 60s
+ right: 10s
+```
 
 **Waiting for whichever comes first.** `tokio::select!` waits on several futures at once and runs the branch of the first one to finish. Each branch is a pattern, `=`, a future, `=>` and what to do with its output:
 
@@ -126,7 +132,7 @@ assertion `left == right` failed: Bea's booking was lost or garbled when the tax
 
 Find out where Bea's name goes, and restructure `dispatch` so nothing is lost. Keep the shape: one loop that waits for the phone and the rank at once. A test checks that a taxi still goes out the moment it arrives, while a call is half done.
 
-`Rank::next_taxi` says in its documentation that it is *cancel safe*, and so does tokio's documentation for `mpsc::Receiver::recv`: if the future is dropped before it finishes, nothing is lost. That's worth knowing about every future you put in a `select!` that runs in a loop.
+A future is *cancel safe* if dropping it before it finishes loses nothing. That's worth knowing about every future you put in a `select!` that runs in a loop.
 
 <!-- stage: stretch3 -->
 Last, the booking office, which runs each booking on a task of its own and has to stop them all at closing time. Add `pub mod stretch3;` to `src/lib.rs`; until you do, the tests stop with E0432 as before. `src/stretch3.rs` uses `Outcome` from stretch 1, and has:
@@ -144,7 +150,7 @@ impl Office {
 
 - `book` spawns a task that waits for a taxi for up to `patience`, and returns the customer's token.
 - Cancelling the customer's token cancels that booking and no other, and doesn't shut the office.
-- Cancelling `shutdown` cancels every booking still waiting, and every customer's token too, so the customer knows.
+- Cancelling `shutdown` cancels every booking still waiting, and every customer's token too, whether their booking is still waiting or has already ended, so every customer knows.
 - A booking ends at once when it's cancelled, either way, and leaves the rank alone. Otherwise it ends with `Picked` or `GaveUp`, as in stretch 1.
 
 **A cancellation token.** `tokio_util::sync::CancellationToken` is a flag that tasks can wait on. Clones share one flag. `cancel()` sets it, `is_cancelled()` reads it, and `cancelled()` is a future that finishes once it's set, at once if it already is. `child_token()` makes a new token that is cancelled when its parent is, but whose own `cancel()` doesn't reach the parent. Here's one stopping a lighthouse's lamp, which would otherwise turn for ever:

@@ -7,7 +7,7 @@ The starter only finds out that it waited too long once `next_taxi` has finished
 
 ---
 
-In `wait_for_taxi`, the `Instant` and the check after the await both go. The call to `next_taxi` becomes the future you hand to the time limit, and `Result` has a method that turns its answer into the `Option` the function returns.
+In `wait_for_taxi`, the `Instant` and the check after the await both go. The call to `next_taxi` becomes the future you hand to the time limit.
 
 <!-- stage: stretch1 -->
 Three things can end a booking: a taxi, a cancel and the end of the customer's patience. The starter waits for them one after another. What would it take to wait for all three at once and act on whichever happens first?
