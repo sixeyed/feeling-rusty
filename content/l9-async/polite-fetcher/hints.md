@@ -1,43 +1,43 @@
 <!-- stage: core -->
-Calling an `async fn` or building an `async` block does nothing by itself; something has to drive the future. If you `.await` each request inside the loop, which requests are running at the same time?
+Calling `fetch` builds a future and starts nothing. If you await each one inside the loop, how many requests are running at once? And once several are running together, which one will you hear from first?
 
 ---
 
-`tokio::spawn` starts a future running as an independent task. `tokio::task::JoinSet` holds a group of spawned tasks and hands back their results one at a time with `join_next().await`, in the order they *finish*. That isn't the order you need, so each task should say which URL it was for.
+A `JoinSet`, from Launderette's closing time, runs a task for each future and gives back results as they finish, not in the order you spawned them. A task can't borrow from the caller, but the future `fetch` returns is already `Send + 'static`: it's what can go on the task, with something that says which URL it belongs to.
 
 ---
 
-Loop over `urls.iter().enumerate()`. For each, build the future with `fetch(url.to_string())` and `tasks.spawn(async move { (index, request.await) })`. Make `let mut results = vec![None; urls.len()];`, then `while let Some(joined) = tasks.join_next().await` and store each result at its index. Finally zip `urls` with `results` to build the `Outcome`s.
+The work is all in `fetch_all`, and the part to think about is where each result goes when it arrives out of order. What could you set up before the first result comes in, so that every URL's result has somewhere to land?
 
 <!-- stage: stretch1 -->
-Think of the limit as a bowl of `n` tokens. A request needs to be holding a token while it runs and must put it back when it is done, however it ends. Where does a task wait when the bowl is empty?
+Think of the limit as a bowl of `n` tokens. A request has to hold one while it's in flight and put it back when it's done, however it ends. When the bowl is empty, who should do the waiting: your loop, or the request's own task?
 
 ---
 
-`tokio::sync::Semaphore` is that bowl. `Semaphore::new(n)` holds `n` permits, `acquire().await` waits for one, and dropping the permit returns it. Tasks need shared ownership of the semaphore, so wrap it in an `Arc`. `Semaphore::MAX_PERMITS` is the largest count it accepts, which makes a good "no limit".
+`tokio::sync::Semaphore` is the bowl, shared between tasks through an `Arc`. The permit is only held while it's bound to a name: `let _ = ...` drops it on the spot. `Semaphore::MAX_PERMITS` is the largest count `new` accepts, which makes a good "no limit", and `usize::clamp` keeps a number between two bounds.
 
 ---
 
-Store `max_concurrent: usize` in `Fetcher` (defaulting to `Semaphore::MAX_PERMITS`, so you'll write `Default` by hand) and have the builder set `limit.clamp(1, Semaphore::MAX_PERMITS)`. In `fetch_all`, create `Arc::new(Semaphore::new(self.max_concurrent))`, clone the `Arc` into each task, and inside the task do `let _slot = slots.acquire().await.expect(..);` *before* awaiting the request. Spawn all the tasks up front as before; they queue on the semaphore, not in your loop.
+Two places. `Fetcher` gets a field for the limit, and since its default isn't zero, `Default` is written by hand rather than derived. In `fetch_all`, the waiting for a slot moves inside each spawned task, ahead of the request's own `.await`; the loop that spawns stays as quick as it was.
 
 <!-- stage: stretch2 -->
-One URL may now need several calls to `fetch`, with pauses in between. That logic belongs inside the task for that URL, which means the task needs the fetch function itself and not just one future from it.
+One URL may now need several calls to `fetch`, with pauses in between. That belongs inside the URL's own task, so the task needs the fetch function itself, not one future made from it. And is a request that's sleeping before its next try in flight?
 
 ---
 
-`tokio::time::timeout(limit, future).await` gives `Ok(output)` if the future finished in time and `Err(Elapsed)` if not, dropping the future in that case. `tokio::time::sleep` is the async pause. To call `fetch` from many tasks, put it in an `Arc`; that is why its bounds include `Send + Sync + 'static`.
+`tokio::time::timeout` gives `Err(Elapsed)` when time runs out, and drops the request. `tokio::time::sleep` is the pause. To call `fetch` from many tasks, put it in an `Arc`; that's what its `Send + Sync + 'static` bounds are for. A `Duration` multiplies by a whole number, and `saturating_mul` won't overflow.
 
 ---
 
-Split the task body into two private async methods. `attempt` acquires a slot, calls `fetch(url.to_string())`, and awaits it, through `timeout` when one is set, mapping `Err(Elapsed)` to `Err(FetchError::Timeout)`. Because the permit is a local in `attempt`, it is released when `attempt` returns. The retry loop calls `attempt`; on `Err` with retries left it decrements the count, `sleep(pause).await`s, doubles `pause` and goes round again; otherwise it returns whatever it got. Each task gets a clone of the `Fetcher` so it can read the settings.
+The task's work splits in two: a single attempt, which is where the slot's permit and the time limit belong, and a loop around it that decides whether to try again and how long to wait first. The permit has to be dropped before that wait starts, so look at which of the two scopes it lives in. Each task can take a clone of the `Fetcher` for its settings.
 
 <!-- stage: stretch3 -->
-You are now waiting for two different things at once: the next task to finish, or the shutdown signal. Whichever happens first decides what you do next, and you need to keep doing that in a loop.
+You're now waiting for two different things at once: the next task to finish, or the shutdown. Whichever comes first decides what happens next, and you keep doing that until one of them ends it.
 
 ---
 
-`tokio::select!` waits on several futures and runs the branch of the first to complete. A future polled across loop iterations has to be pinned first: `tokio::pin!(shutdown);` then use `&mut shutdown` in the branch. `JoinSet::abort_all()` asks every task to stop; an aborted task comes out of `join_next()` as an `Err` that is not a panic.
+A `select!` in a loop, as in Taxi rank's dispatcher, with `shutdown` pinned and lent to it with `&mut`, as the brief shows. `abort_all` asks every task to stop, but it doesn't wait and doesn't empty the set: `join_next` still gives back an `Err` for each task it stopped.
 
 ---
 
-Move the body of `fetch_all` into `fetch_until` and make `fetch_all` call it with `std::future::pending()`. Replace the collecting loop with `loop { tokio::select! { joined = tasks.join_next() => .., () = &mut shutdown => .. } }`. In the first branch record the result, or `break` on `None`. In the shutdown branch call `tasks.abort_all()`, then drain `join_next()` until it returns `None`, still recording any `Ok` results, and `break`. Leave unfilled slots as `None` and turn them into `Err(FetchError::Cancelled)` when building the outcomes.
+`fetch_all`'s body moves into `fetch_until`. In its loop, the shutdown branch is the one to think hardest about: what is still in the set after `abort_all`, how you know every request has been dropped before you return, and what happens to a result that came in at the same moment. The URLs that never got a result are turned into `Cancelled` where the outcomes are built.

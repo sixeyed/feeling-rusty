@@ -147,3 +147,12 @@ pub fn millis_since(start: Instant) -> u128 {
 pub fn ms(millis: u64) -> Duration {
     Duration::from_millis(millis)
 }
+
+/// Awaits `future`, and fails the test if it hasn't finished within an hour
+/// on the paused clock, which is no time at all in real time.
+pub async fn within_an_hour<F: Future>(waiting_for: &str, future: F) -> F::Output {
+    match tokio::time::timeout(Duration::from_secs(3600), future).await {
+        Ok(output) => output,
+        Err(_) => panic!("still waiting after an hour for {waiting_for} to return"),
+    }
+}

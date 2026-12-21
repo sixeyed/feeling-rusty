@@ -1,6 +1,6 @@
 mod common;
 
-use common::{body, millis_since, ms, FakeServer};
+use common::{body, millis_since, ms, within_an_hour, FakeServer};
 use l9_polite_fetcher::{FetchError, Fetcher};
 use tokio::sync::oneshot;
 use tokio::time::{sleep, Instant};
@@ -8,13 +8,15 @@ use tokio::time::{sleep, Instant};
 #[tokio::test(start_paused = true)]
 async fn a_shutdown_that_never_comes_changes_nothing() {
     let server = FakeServer::new();
-    let outcomes = Fetcher::new()
-        .fetch_until(
+    let outcomes = within_an_hour(
+        "fetch_until",
+        Fetcher::new().fetch_until(
             &["ok/300", "fail/100"],
             server.fetch(),
             std::future::pending::<()>(),
-        )
-        .await;
+        ),
+    )
+    .await;
     assert_eq!(outcomes[0].result, body("ok/300"));
     assert!(matches!(outcomes[1].result, Err(FetchError::Failed(_))));
 }
@@ -23,13 +25,15 @@ async fn a_shutdown_that_never_comes_changes_nothing() {
 async fn unfinished_requests_are_cancelled_at_shutdown() {
     let server = FakeServer::new();
     let start = Instant::now();
-    let outcomes = Fetcher::new()
-        .fetch_until(
+    let outcomes = within_an_hour(
+        "fetch_until",
+        Fetcher::new().fetch_until(
             &["ok/100", "ok/60000", "ok/200"],
             server.fetch(),
             sleep(ms(500)),
-        )
-        .await;
+        ),
+    )
+    .await;
     assert_eq!(outcomes[0].result, body("ok/100"));
     assert_eq!(outcomes[1].result, Err(FetchError::Cancelled));
     assert_eq!(outcomes[2].result, body("ok/200"));
@@ -43,9 +47,11 @@ async fn unfinished_requests_are_cancelled_at_shutdown() {
 #[tokio::test(start_paused = true)]
 async fn cancelled_requests_really_stop() {
     let server = FakeServer::new();
-    Fetcher::new()
-        .fetch_until(&["ok/100", "ok/60000"], server.fetch(), sleep(ms(500)))
-        .await;
+    within_an_hour(
+        "fetch_until",
+        Fetcher::new().fetch_until(&["ok/100", "ok/60000"], server.fetch(), sleep(ms(500))),
+    )
+    .await;
     assert_eq!(
         server.in_flight(),
         0,
@@ -60,14 +66,15 @@ async fn cancelled_requests_really_stop() {
 #[tokio::test(start_paused = true)]
 async fn requests_still_waiting_for_a_slot_are_cancelled_unsent() {
     let server = FakeServer::new();
-    let outcomes = Fetcher::new()
-        .max_concurrent(1)
-        .fetch_until(
+    let outcomes = within_an_hour(
+        "fetch_until",
+        Fetcher::new().max_concurrent(1).fetch_until(
             &["ok/300#a", "ok/300#b", "ok/300#c"],
             server.fetch(),
             sleep(ms(400)),
-        )
-        .await;
+        ),
+    )
+    .await;
     assert_eq!(outcomes[0].result, body("ok/300#a"));
     assert_eq!(outcomes[1].result, Err(FetchError::Cancelled));
     assert_eq!(outcomes[2].result, Err(FetchError::Cancelled));
@@ -83,10 +90,15 @@ async fn requests_still_waiting_for_a_slot_are_cancelled_unsent() {
 #[tokio::test(start_paused = true)]
 async fn a_request_that_is_backing_off_is_cancelled_too() {
     let server = FakeServer::new();
-    let outcomes = Fetcher::new()
-        .retries(10, ms(1000))
-        .fetch_until(&["fail/0"], server.fetch(), sleep(ms(2500)))
-        .await;
+    let outcomes = within_an_hour(
+        "fetch_until",
+        Fetcher::new().retries(10, ms(1000)).fetch_until(
+            &["fail/0"],
+            server.fetch(),
+            sleep(ms(2500)),
+        ),
+    )
+    .await;
     assert_eq!(outcomes[0].result, Err(FetchError::Cancelled));
 
     sleep(ms(60_000)).await;
@@ -106,11 +118,14 @@ async fn shutdown_can_be_any_future_such_as_a_oneshot_channel() {
         let _ = stop.send(());
     });
 
-    let outcomes = Fetcher::new()
-        .fetch_until(&["ok/100", "ok/200"], server.fetch(), async move {
-            let _ = stopped.await;
-        })
-        .await;
+    let shutdown = async move {
+        let _ = stopped.await;
+    };
+    let outcomes = within_an_hour(
+        "fetch_until",
+        Fetcher::new().fetch_until(&["ok/100", "ok/200"], server.fetch(), shutdown),
+    )
+    .await;
     assert_eq!(outcomes[0].result, body("ok/100"));
     assert_eq!(outcomes[1].result, Err(FetchError::Cancelled));
 }
@@ -118,9 +133,12 @@ async fn shutdown_can_be_any_future_such_as_a_oneshot_channel() {
 #[tokio::test(start_paused = true)]
 async fn fetch_all_still_works_alongside_fetch_until() {
     let server = FakeServer::new();
-    let outcomes = Fetcher::new()
-        .max_concurrent(2)
-        .fetch_all(&["ok/100", "ok/200", "ok/300"], server.fetch())
-        .await;
+    let outcomes = within_an_hour(
+        "fetch_all",
+        Fetcher::new()
+            .max_concurrent(2)
+            .fetch_all(&["ok/100", "ok/200", "ok/300"], server.fetch()),
+    )
+    .await;
     assert!(outcomes.iter().all(|o| o.result == body(&o.url)));
 }

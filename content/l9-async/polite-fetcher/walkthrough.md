@@ -1,5 +1,5 @@
 <!-- stage: core -->
-A future is a description of work, not work in progress. `fetch(url)` returns one and nothing happens until it is polled. Awaiting each future in a loop polls them one at a time, which is sequential fetching with extra syntax. To overlap them, hand each one to the runtime with `spawn`, then collect the results.
+A future is a description of work, not work in progress. Awaiting each request inside the loop would poll them one at a time, which is sequential fetching with extra syntax. So the loop only builds the requests and hands each to a task, and the waiting happens afterwards.
 
 ```rust
 pub async fn fetch_all<F, Fut>(&self, urls: &[&str], fetch: F) -> Vec<Outcome>
@@ -29,16 +29,16 @@ where
 }
 ```
 
-`JoinSet` is a bag of spawned tasks. `join_next` yields them as they complete, so the fastest comes out first. Each task returns its index alongside its result, and the results are slotted into a pre-sized `Vec<Option<_>>`. That is what restores input order.
+`fetch(url.to_string())` runs in the caller's loop, not inside the task. It builds the request's future and nothing more, and that future owns everything it needs, so it's `Send + 'static` and can go straight onto a task. Nothing borrows from `urls`, and `fetch` itself never leaves the function. Calling `fetch` inside the `async move` block would move the function into the first task, which is the E0382 in the brief.
 
-The alternative is a `Vec<JoinHandle<_>>` awaited in order, the async twin of joining threads in level 6. It works here. `JoinSet` earns its place later: it aborts its tasks when dropped and lets you react to whichever finishes next, both of which the cancellation stage needs.
+`F` and `Fut` are what a function that makes futures needs. The caller's closure has a type nobody can name, and so does the `async` block it returns; `F: Fn(String) -> Fut` ties them together, and the compiler builds a copy of `fetch_all` for each pair it's called with, as it does for any generic function. The tests call it with a closure returning an `async` block and with the fake server's function, whose futures are boxed, and to `fetch_all` each is just a `Fut`. Taking a `Box<dyn Fn ...>` instead would let you keep fetch functions of different types in one list, at the price of boxing every call.
 
-The trait bounds are the async version of a `move` closure for a thread. A spawned task may run on another thread and outlive the caller, so its future must be `Send + 'static`. `Fut` is a second generic parameter because every closure's future has its own unnameable type; `F: Fn(String) -> Fut` ties the two together without boxing.
+Since Rust 1.85 there are async closures and the `AsyncFn` traits, and `F: AsyncFn(String) -> Result<String, FetchError>` reads more simply. But stable Rust has no way yet to say that the future an `AsyncFn` returns is `Send`, which a spawned task needs, so code that spawns keeps the two parameters.
 
-`join_next` returns `Err` only if the task panicked or was aborted. A panic in the caller's fetch function is a bug, so passing it on is reasonable.
+The rest is Launderette's `JoinSet`. It gives results in the order they finish, so each task returns its index with its result, and a `Vec<Option<_>>` with a place for every URL puts them back in input order.
 
 <!-- stage: stretch1 -->
-The simple-looking approach is to cut the URLs into chunks of `n` and run a chunk at a time. It respects the limit, but one slow request stalls its whole chunk while other slots sit idle, which is what the `a_free_slot_is_reused_straight_away` test catches. A semaphore gives you a sliding window instead: all tasks are spawned at once and each waits its turn for a permit.
+The simple-looking approach is to cut the URLs into chunks of `n` and run a chunk at a time. It keeps to the limit, but one slow request stalls its whole chunk while other slots sit idle, which is what the `a_free_slot_is_reused_straight_away` test catches. A semaphore gives a sliding window instead: every task is spawned at once, and each waits its turn for a permit.
 
 ```rust
 #[derive(Debug, Clone)]
@@ -76,16 +76,16 @@ for (index, url) in urls.iter().enumerate() {
 }
 ```
 
-The permit is an RAII guard, like a `MutexGuard`. Binding it to `_slot` keeps it alive to the end of the block; binding it to plain `_` would drop it on the spot and the limit would silently do nothing. That one character is the classic mistake in this stage.
+The permit is a guard, like a `MutexGuard`: the slot is held for as long as the permit lives. Binding it to `_slot` keeps it alive to the end of the block; binding it to plain `_` would drop it on the spot, and the limit would silently do nothing. That one character is the classic mistake in this stage.
 
-Tokio's semaphore is fair: waiters get permits in the order they asked. Tasks therefore start in input order, and a permit freed by any task goes straight to the next in line.
+The waiting is inside the task, not in the loop. A loop that awaited a permit before each `spawn` would pass this stage too, with `acquire_owned`, which gives a permit that owns a clone of the `Arc` and can be moved into the task. But then the caller does the queueing, a task can't give its slot back between attempts in stretch 2, and in stretch 3 the caller is stuck in that loop when the shutdown comes.
 
-`acquire` only fails if the semaphore has been closed, which this code never does, hence the `expect`. `Semaphore::new(0)` would leave every task waiting forever, so the builder clamps the limit. `MAX_PERMITS` as the default means "no limit" needs no special case.
+Tokio's semaphore is fair: permits are given out in the order they were asked for. So tasks start in input order, and a permit freed by any task goes straight to the next in line.
 
-The builder takes `self` by value and returns it, so calls chain: `Fetcher::new().max_concurrent(2)`. Moving `fetch` into an `Arc` and calling it inside the task isn't required yet, but it means the request isn't even created until there is a slot for it, and the next stage needs it anyway.
+`acquire` only fails once the semaphore is closed, which this code never does, hence the `expect`. `Semaphore::new(0)` would leave every task waiting for ever, so the builder clamps the limit, and `MAX_PERMITS` as the default means "no limit" needs no special case. Moving `fetch` into an `Arc` and calling it inside the task isn't needed yet, but it means a request isn't even built until it has a slot, and the next stage needs it.
 
 <!-- stage: stretch2 -->
-Retrying means calling `fetch` again, so each task now needs the function, not a single future. The `Arc<F>` from the last stage provides that. The per-URL logic is clearer as two small async methods: one attempt, and a loop around it.
+Retrying means calling `fetch` again, so each task now needs the function, not one future. The `Arc<F>` from the last stage provides that. The work for one URL is clearer as two small async methods: one attempt, and a loop around it.
 
 ```rust
 /// Attempts one URL until it succeeds or the retries run out.
@@ -145,18 +145,16 @@ tasks.spawn(async move {
 });
 ```
 
-`Fetcher` gains `timeout: Option<Duration>`, `retries: u32` and `backoff: Duration`, each with a builder method.
+`Fetcher` gains `timeout: Option<Duration>`, `retries: u32` and `backoff: Duration`, each with a builder method. The `timeout` call is Taxi rank's core again: if the timer wins, the request's future is dropped, and `unwrap_or(Err(FetchError::Timeout))` folds `Elapsed` into the result type. The helpers' bounds are looser than `fetch_all`'s, because they only call `fetch` and await its futures; nothing in them is spawned.
 
-`timeout` races a future against a timer. If the timer wins, the future is dropped, and in async Rust dropping a future *is* cancelling it: it simply never gets polled again. `unwrap_or(Err(FetchError::Timeout))` folds the `Elapsed` case into the result type.
+Scope does the work for the slot rule. The permit lives inside `attempt`, so it's released before the retry loop sleeps. Acquire it in the outer function and a failing endpoint would hold a slot through all its backoff, with healthy requests queueing behind it, which is what the last test catches. The timeout starts after the slot is acquired, so time spent queueing doesn't count against a request.
 
-Scope does the work for the slot rule. The permit lives inside `attempt`, so it is released before the retry loop sleeps. Acquire it in the outer function and a failing endpoint would occupy a slot through all of its backoff, blocking healthy requests behind it. The timeout starts after the slot is acquired, so time spent queueing doesn't count against a request.
+The arm `Err(_) if retries_left > 0` retries, and everything else, success or final failure, is returned as it is. That gives "no sleep after the last attempt" and "report the last error" without any more branches. `saturating_mul` stops a long run of retries overflowing `Duration`, where `*` would panic.
 
-The match arm `Err(_) if retries_left > 0` retries; everything else, success or final failure, is returned as it is. That gives "no sleep after the last attempt" and "report the last error" without extra branches. `saturating_mul` stops a long retry chain overflowing `Duration`.
-
-`std::thread::sleep` here would block a runtime thread, and on the tests' single-threaded paused clock it would freeze everything for real.
+Real clients add two things the tests leave out. A ceiling on the pause, so the tenth retry doesn't wait for hours. And *jitter*, a random spread on each pause: when a server falls over, every client using it fails at the same moment, and with exact doubling they'd all come back at the same moments too. Some failures shouldn't be retried at all, such as a 404, which will be just as missing next time; a real `FetchError` would say which kind it was.
 
 <!-- stage: stretch3 -->
-Cancellation in async Rust isn't a signal you send into a task; it is the decision to stop polling it. So the job is to notice the shutdown and then make sure everything is dropped.
+Cancelling in async Rust isn't a signal sent into a task: it's the decision to stop polling it and drop it. So the job is to notice the shutdown, then make sure everything has been dropped before returning.
 
 ```rust
 pub async fn fetch_all<F, Fut>(&self, urls: &[&str], fetch: F) -> Vec<Outcome>
@@ -207,12 +205,10 @@ urls.iter()
     .collect()
 ```
 
-`select!` polls both branches and runs the body of whichever completes first; the other future is dropped. That is fine for `join_next()`, which is safe to drop and call again, but `shutdown` must survive from one loop iteration to the next. Passing `&mut shutdown` lends it to `select!` instead of giving it away, and `tokio::pin!` is what makes a `&mut` to an arbitrary future pollable.
+`join_next` is cancel safe, as tokio's documentation says, so losing the race to `shutdown` and being made again next round loses no result. `shutdown` is the opposite case: it has to be the same future every round, or a `sleep` of 500ms would start again from nothing each time a task finished. That's why it's pinned and lent with `&mut`. The `None` arm matters too: with `Some(joined)` as the pattern, an empty set disables the branch, and with `pending()` as the shutdown the loop has nothing left to wait for.
 
-`abort_all` marks the tasks for cancellation. Each one stops at its next `.await`, wherever that is: waiting for a slot, mid-request or in a backoff sleep. The task's future is then dropped, which drops the request inside it. Draining `join_next` afterwards matters for two reasons. It waits until the tasks have actually gone, so nothing is still running when the function returns. And a task that finished at the same instant as the shutdown still gets its result recorded instead of being written off.
+`abort_all` marks every task to stop. Each stops at whatever `.await` it's waiting on, for a slot, mid-request or in a backoff sleep, and its future is dropped, request and all. The drain afterwards does two jobs. It waits until the tasks have really gone, since an aborted task's future is only dropped once the runtime gets to it: return without draining and `cancelled_requests_really_stop` finds a request still in flight. And a task that finished at the same instant as the shutdown still gets its result recorded.
 
-Because every slot starts as `None`, "anything we never heard from" becomes `Cancelled` in one place, and the three kinds of unfinished work need no separate handling.
+Every slot starts as `None`, so "anything we never heard from" becomes `Cancelled` in one place, and the three kinds of unfinished work need no handling of their own.
 
-`fetch_all` is now `fetch_until` with a shutdown that never arrives. `std::future::pending()` is a future that is never ready, so that branch never fires.
-
-Two things to avoid: returning from the shutdown branch without aborting, which relies on `JoinSet`'s drop to clean up and can leave requests running a little after you return; and a shared `AtomicBool` that tasks check now and then, which can't interrupt a request that is already hanging.
+Taxi rank stopped its bookings with a `CancellationToken`, which asks a task to stop and leaves the task to decide how. Here the fetcher owns its tasks and they have nothing to tidy up, so stopping them from outside is enough. One thing to avoid is a shared `AtomicBool` that tasks check now and then: it can't interrupt a request that's already hanging.

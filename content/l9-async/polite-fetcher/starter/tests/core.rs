@@ -1,15 +1,17 @@
 mod common;
 
-use common::{body, broken, millis_since, FakeServer};
+use common::{body, broken, millis_since, within_an_hour, FakeServer};
 use l9_polite_fetcher::{FetchError, Fetcher, Outcome};
 use tokio::time::Instant;
 
 #[tokio::test(start_paused = true)]
 async fn returns_one_outcome_per_url() {
     let server = FakeServer::new();
-    let outcomes = Fetcher::new()
-        .fetch_all(&["ok/10", "ok/20"], server.fetch())
-        .await;
+    let outcomes = within_an_hour(
+        "fetch_all",
+        Fetcher::new().fetch_all(&["ok/10", "ok/20"], server.fetch()),
+    )
+    .await;
     assert_eq!(
         outcomes,
         vec![
@@ -29,7 +31,8 @@ async fn returns_one_outcome_per_url() {
 async fn outcomes_are_in_input_order_even_when_later_urls_finish_first() {
     let server = FakeServer::new();
     let urls = ["ok/300", "ok/100", "ok/200"];
-    let outcomes = Fetcher::new().fetch_all(&urls, server.fetch()).await;
+    let outcomes =
+        within_an_hour("fetch_all", Fetcher::new().fetch_all(&urls, server.fetch())).await;
     let order: Vec<&str> = outcomes.iter().map(|o| o.url.as_str()).collect();
     assert_eq!(order, urls);
     assert!(outcomes.iter().all(|o| o.result == body(&o.url)));
@@ -39,9 +42,11 @@ async fn outcomes_are_in_input_order_even_when_later_urls_finish_first() {
 async fn requests_overlap_instead_of_queueing() {
     let server = FakeServer::new();
     let start = Instant::now();
-    Fetcher::new()
-        .fetch_all(&["ok/300", "ok/100", "ok/200"], server.fetch())
-        .await;
+    within_an_hour(
+        "fetch_all",
+        Fetcher::new().fetch_all(&["ok/300", "ok/100", "ok/200"], server.fetch()),
+    )
+    .await;
     assert_eq!(
         server.max_in_flight(),
         3,
@@ -57,9 +62,11 @@ async fn requests_overlap_instead_of_queueing() {
 #[tokio::test(start_paused = true)]
 async fn each_url_is_requested_exactly_once() {
     let server = FakeServer::new();
-    Fetcher::new()
-        .fetch_all(&["ok/5#a", "ok/5#b", "fail/5"], server.fetch())
-        .await;
+    within_an_hour(
+        "fetch_all",
+        Fetcher::new().fetch_all(&["ok/5#a", "ok/5#b", "fail/5"], server.fetch()),
+    )
+    .await;
     assert_eq!(server.calls("ok/5#a"), 1);
     assert_eq!(server.calls("ok/5#b"), 1);
     assert_eq!(server.calls("fail/5"), 1);
@@ -68,9 +75,11 @@ async fn each_url_is_requested_exactly_once() {
 #[tokio::test(start_paused = true)]
 async fn one_failure_does_not_spoil_the_rest() {
     let server = FakeServer::new();
-    let outcomes = Fetcher::new()
-        .fetch_all(&["ok/50", "fail/10", "ok/20"], server.fetch())
-        .await;
+    let outcomes = within_an_hour(
+        "fetch_all",
+        Fetcher::new().fetch_all(&["ok/50", "fail/10", "ok/20"], server.fetch()),
+    )
+    .await;
     assert_eq!(outcomes[0].result, body("ok/50"));
     assert_eq!(outcomes[1].result, broken("fail/10"));
     assert_eq!(outcomes[2].result, body("ok/20"));
@@ -79,22 +88,24 @@ async fn one_failure_does_not_spoil_the_rest() {
 #[tokio::test(start_paused = true)]
 async fn no_urls_means_no_outcomes_and_no_requests() {
     let server = FakeServer::new();
-    let outcomes = Fetcher::new().fetch_all(&[], server.fetch()).await;
+    let outcomes = within_an_hour("fetch_all", Fetcher::new().fetch_all(&[], server.fetch())).await;
     assert!(outcomes.is_empty());
     assert_eq!(server.total_calls(), 0);
 }
 
 #[tokio::test(start_paused = true)]
 async fn accepts_a_plain_closure_returning_an_async_block() {
-    let outcomes = Fetcher::new()
-        .fetch_all(&["shout", "nope"], |url: String| async move {
+    let outcomes = within_an_hour(
+        "fetch_all",
+        Fetcher::new().fetch_all(&["shout", "nope"], |url: String| async move {
             if url == "nope" {
                 Err(FetchError::Failed("no".to_string()))
             } else {
                 Ok(url.to_uppercase())
             }
-        })
-        .await;
+        }),
+    )
+    .await;
     assert_eq!(outcomes[0].result, Ok("SHOUT".to_string()));
     assert_eq!(
         outcomes[1].result,
