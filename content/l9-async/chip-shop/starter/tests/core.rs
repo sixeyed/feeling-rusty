@@ -47,7 +47,13 @@ async fn the_fryer_cooks_orders_in_the_order_they_were_placed() {
     }
 }
 
-#[tokio::test(start_paused = true)]
+// `place` must stay on the test's own task, not a spawned one. On the
+// current-thread runtime the test's own future is polled before spawned tasks
+// in the same tick, so a `place` that polls `try_send` with a sleep looks
+// again just before the fryer frees a slot, and finishes late, which this
+// test catches. A `place` that waits with `send` finishes at 5 minutes
+// either way.
+#[tokio::test(flavor = "current_thread", start_paused = true)]
 async fn a_full_queue_makes_place_wait_until_the_fryer_takes_an_order() {
     let opened = Instant::now();
     let (counter, mut fryer) = open(2);
@@ -93,10 +99,10 @@ async fn place_keeps_waiting_while_the_queue_is_full() {
     .await
     .expect("the fryer is still there");
 
-    let second = timeout(minutes(60), counter.place(order(2, Dish::Chips))).await;
+    let second = timeout(minutes(10), counter.place(order(2, Dish::Chips))).await;
     assert!(
         second.is_err(),
-        "with the queue full and nobody frying, place should still be waiting an hour later, \
+        "with the queue full and nobody frying, place should still be waiting ten minutes later, \
          but it finished with {second:?}"
     );
 }

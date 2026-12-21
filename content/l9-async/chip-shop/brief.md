@@ -82,7 +82,7 @@ counter.place(Order { ticket: 2, dish: Dish::Chips }).await?;
 let cod = fryer.fry_next().await;    // Some(Cooked { ticket: 1, .. }), six minutes later
 ```
 
-The tests check that a third order in a queue of two waits in `place` until the moment the fryer takes the first, and no longer. Wait with `send`. A `place` that tries `try_send` in a loop and calls `tokio::task::yield_now()` between tries never lets the paused clock move, so the fryer never gets to its order and the test waits for ever, until the runner stops it after 30 seconds. With a `sleep` between tries it finishes, but late, and the test says so. On the starter every test fails with a message such as "not yet implemented: how long does Cod take to fry?".
+The tests check that a third order in a queue of two waits in `place` until the moment the fryer takes the first, and no longer. Wait with `send`. A `place` that tries `try_send` in a loop and calls `tokio::task::yield_now()` between tries never lets the paused clock move, so the fryer never gets to its order and the test waits for ever, until the runner stops it after 30 seconds. With a `sleep` between tries it notices the room late, and either the test says so or, with a short sleep, the wake-ups add up until the runner stops it. On the starter every test fails with a message such as "not yet implemented: how long does Cod take to fry?".
 
 <!-- stage: stretch1 -->
 The counter shouldn't need to know which order the fryer is on. Each customer should be able to place an order and wait for *their own* food, while the kitchen keeps the stock and the ticket numbers. Shared state like that could go behind an `Arc<Mutex<...>>`, as in Level 6, but here it goes to one owner: a task that holds it, and a channel that carries requests to that task. Nobody else can touch the state, so nothing is locked.
@@ -153,7 +153,22 @@ Until these exist, the stage's tests stop with **E0432** "unresolved imports `l9
 <!-- stage: stretch2 -->
 Customers want to know when to come to the counter. The shop has two ways to tell them: the board over the counter, which shows the ticket last served, and announcements called out from the kitchen. They're two different kinds of channel, each with many readers.
 
-**`watch`: the latest value.** A `watch` channel holds one value. Every `Receiver` can read the current value, and wait for it to change, but nobody sees the values in between: a reader who looks away for ten minutes sees only the latest. `watch::channel(initial)` makes a `Sender` and a `Receiver`, and `watch::Sender::new(initial)` makes a `Sender` alone. `sender.subscribe()` makes another receiver, and a receiver can be cloned. On the receiving side, `borrow()` reads the value, `has_changed()` says whether it changed since this receiver last marked it seen, `borrow_and_update()` reads it and marks it seen, `changed().await` waits for a value it hasn't seen, and `wait_for(condition).await` waits for a value that meets a condition, checking the current one first. The last two give `Err(RecvError)` once the `Sender` has gone and there's nothing more to wait for. On the sending side, `send(value)` gives an `Err` when no receiver exists, and then the value isn't kept for a receiver that subscribes later; `send_replace(value)` always keeps it.
+**`watch`: the latest value.** A `watch` channel holds one value. Every `Receiver` can read the current value, and wait for it to change, but nobody sees the values in between: a reader who looks away for ten minutes sees only the latest. `watch::channel(initial)` makes a `Sender` and a `Receiver`, and `watch::Sender::new(initial)` makes a `Sender` alone. `sender.subscribe()` makes another receiver, and a receiver can be cloned.
+
+Receiving:
+
+- `borrow()` reads the value.
+- `has_changed()` says whether it changed since this receiver last marked it seen.
+- `borrow_and_update()` reads it and marks it seen.
+- `changed().await` waits for a value it hasn't seen.
+- `wait_for(condition).await` waits for a value that meets a condition, checking the current one first.
+
+The last two give `Err(RecvError)` once the `Sender` has gone and there's nothing more to wait for.
+
+Sending:
+
+- `send(value)` gives an `Err` when no receiver exists, and then the value isn't kept for a receiver that subscribes later.
+- `send_replace(value)` always keeps it.
 
 **`broadcast`: every message, to every reader.** A `broadcast` channel delivers each message to every `Receiver` that existed when it was sent, so its messages must be `Clone`. `broadcast::channel(capacity)` makes a `Sender` and a `Receiver`; `sender.subscribe()` and `receiver.resubscribe()` make more, each hearing what's sent from then on. `send(message)` gives an `Err` when no receiver exists, and the message is gone. `recv().await` gives `Ok(message)`, or one of two errors from `tokio::sync::broadcast::error::RecvError`:
 

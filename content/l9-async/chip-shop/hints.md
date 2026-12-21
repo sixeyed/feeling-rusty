@@ -7,7 +7,7 @@ Each function is a thin layer over one end of a channel. Work out which end `Cou
 
 ---
 
-The two structs each get one field, and `open` splits a new channel between them. In `place` and `try_place`, the work is turning tokio's error into yours: `map_err`, with a `match` on `TrySendError`'s two variants for the second. In `fry_next`, the `?` from hint 2 takes care of `None`, and what's left is timed on tokio's clock, as Launderette's washes were.
+The places are the two structs' fields, `open`, the three methods and `frying_time`; most are a line or two once the fields are right. Spend the thought on `try_place`: tokio's error has two variants, each carrying the order, and each one has a counterpart in `Refused`, so the work is turning one enum into the other without losing the order.
 
 <!-- stage: stretch1 -->
 There are two sides. The kitchen's loop owns the stock and the ticket numbers and answers one request at a time; the till only sends. Think about what a request must carry so that its answer finds its way back to the customer who asked, and nobody else.
@@ -29,15 +29,15 @@ The board and the announcements both start in the kitchen, so the kitchen holds 
 
 ---
 
-`Kitchen::new` makes both channels, the broadcast one with the capacity the brief gives, and keeps the senders as fields; the `Receiver` that `broadcast::channel` gives back isn't needed. In the method that cooks one order, the sold-out announcement belongs where a count reaches zero, and the board and the ready announcement after the frying. `wait_for_ticket` turns what `wait_for` gives into the brief's `Result`.
+Three places: `Kitchen::new`, the private method that cooks one order, and `wait_for_ticket`. In the cook method, think about the moment each channel exists for: the board cares about an order coming out of the fryer, while a sold-out notice is about the stock, not the fryer.
 
 <!-- stage: stretch3 -->
 `close` can't tell the kitchen anything directly: all the kitchen ever hears is its channel closing. Count the `Sender`s that still exist at the moment `close` starts waiting, and ask which of them belong to the shop itself.
 
 ---
 
-`tokio::spawn` gives a `JoinHandle` whose output is whatever `run` returns, so `close` can await it. A value is dropped at the end of its scope, not when you stop using it, and `drop` ends it sooner. A struct pattern with `..` or `field: _` doesn't drop the fields it skips: they go with the rest of the value, at the end of the function.
+`tokio::spawn` gives a `JoinHandle` whose output is whatever `run` returns, so `close` can await it. A value is dropped at the end of its scope, not when you stop using it. A struct pattern with `..` or `field: _` doesn't drop the fields it skips: they go with the rest of the value, at the end of the function.
 
 ---
 
-In `open`, build the line and the kitchen as the stretch 1 tests do, take the board and a listener before `run` is spawned, and keep them in the `Shop` beside the till and the handle. In `run`, the cooked orders gather in a `Vec` that the loop fills. In `close`, what matters is when the shop's own till stops existing, compared with the await on the handle.
+The new `Vec` in `run` is the easy part; the fix that matters is in `close`. At the line where it awaits the kitchen's handle, list every `Sender<Request>` that still exists: the ones in customers' hands, and any the `Shop` itself still owns. The kitchen can't finish while that list has anything of the shop's on it.
