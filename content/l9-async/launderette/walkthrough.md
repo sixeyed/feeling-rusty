@@ -42,6 +42,8 @@ Apart from `async` and `.await`, that's code you could have written in Level 3, 
 
 `wash_in_turn` takes the sum of the times because each `.await` finishes one wash before the loop moves on. On the paused clock the sum is exact: tokio moves the clock to each timer in turn, and the second wash's `started` is the first's `finished` to the nanosecond.
 
+A program needs a runtime to poll its first future. `#[tokio::main]` on an `async fn main` writes an ordinary `main` that builds one and blocks on the body. Its default flavour is a thread for each core, which needs tokio's `rt-multi-thread` feature: with only `rt`, as here, the build stops with "The default runtime flavor is `multi_thread`, but the `rt-multi-thread` feature is disabled.", and `#[tokio::main(flavor = "current_thread")]` is the one-thread runtime that `#[tokio::test]` uses by default.
+
 The mistakes that matter are the silent ones. A missing `.await` on `sleep` builds a timer and throws it away; the compiler warns, and the wash takes no time at all. `std::thread::sleep` compiles without a word and blocks the thread the runtime runs on: on the paused clock it really waits, and no other future on that thread can move while it does.
 
 <!-- stage: stretch1 -->

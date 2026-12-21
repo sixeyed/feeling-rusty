@@ -1,5 +1,5 @@
 <!-- stage: core -->
-`wash` has three outcomes, and the order it decides them in matters: an empty load is a bug, found before anything else happens, and the wash's start time is read once it's running. For `wash_in_turn`, think about what one machine means for when each wash may begin.
+Read the brief's rules for `wash` as three possible endings, and ask of each what has to be known, and when. For `wash_in_turn`, think about what one machine means for when each wash may begin.
 
 ---
 
@@ -7,7 +7,7 @@
 
 ---
 
-In `wash`, `started` is read after the check and before any sleeping, and the off-balance load leaves early, after its own, shorter sleep. `wash_in_turn` is the plainest loop you can write: what makes it one machine rather than several is where the `.await` goes.
+`wash` is ordinary code with `.await` on each wait, and the thing to get right is which clock each time is read from. In `wash_in_turn`, the loop is the plainest you can write: what makes it one machine rather than several is where the `.await` goes.
 
 <!-- stage: stretch1 -->
 Neither function should finish one wash before it starts the other. Both futures need to exist, not yet awaited, and be handed over together to something that waits on both.
@@ -29,7 +29,7 @@ Two jobs: start every wash before waiting for any of them, then wait for them in
 
 ---
 
-In `wash_on_tasks`, nothing may be awaited until every task has been spawned, so the handles have to be kept somewhere first. Put the panic handling in a small private function that turns a `JoinError` into a `WashError`: stretch 3 needs it too, and the downcasting is the fiddly part, with two types to try before you give up and say the wash crashed.
+The work is in `wash_on_tasks`, and the timing test is the one to watch: if the washes start one after another, look at when each handle is awaited. For the message, the brief's downcast sketch is the place to start, and stretch 3 will want the same conversion, so it's worth keeping out of the loop.
 
 <!-- stage: stretch3 -->
 The `JoinSet` does most of the work. The questions are what to do with each kind of result `join_next` hands back, and what `close` should leave behind in the set.
@@ -40,4 +40,4 @@ The `JoinSet` does most of the work. The questions are what to do with each kind
 
 ---
 
-`next_finished` can't hand back whatever `join_next` gives, because one kind of `Err` isn't an answer the caller wants: it needs a loop that only ends on a result worth handing back, or on `None`, and stretch 2's function for crashes. In `close`, choose the method that stops the tasks without throwing away results that are already in.
+In `next_finished`, look at the brief's list of `JoinSet` methods again, at what `join_next` gives back for a task that `close` stopped, and at what the brief says the caller should see for one. In `close`, look at which of the methods leaves already finished results in the set.

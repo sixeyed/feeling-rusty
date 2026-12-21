@@ -44,16 +44,7 @@ async fn make_tea() -> String {
 }
 ```
 
-Something has to run the first future, and that's the *runtime*. In a program, `#[tokio::main]` turns an `async fn main` into an ordinary `main` that starts one and runs it:
-
-```rust
-#[tokio::main(flavor = "current_thread")]
-async fn main() {
-    println!("{}", make_tea().await);
-}
-```
-
-Without `flavor = "current_thread"` it starts a runtime with a thread for each core, which needs tokio's `rt-multi-thread` feature; here that stops the build with "The default runtime flavor is `multi_thread`, but the `rt-multi-thread` feature is disabled." The crate is a library, so it has no `main`, but every test has the same thing: `#[tokio::test]` gives each test a runtime of its own, on one thread. The tests here say `#[tokio::test(start_paused = true)]`, which stops tokio's clock: whenever every task is waiting, tokio moves the clock straight on to the next timer, so a 40-minute wash finishes at once, and to the exact minute. The tests read that clock with `tokio::time::Instant`, so your `Washed` must be timed with `Instant::now()` from `tokio::time` too, and every wait must be `tokio::time::sleep`. `std::thread::sleep` would stop the whole thread for 40 real minutes, and the runner would give up on the test after 30 seconds.
+Something has to run the first future, and that's the *runtime*: in a program, `#[tokio::main(flavor = "current_thread")]` on an `async fn main` starts one (the walkthrough has more). This crate is a library, and in the tests `#[tokio::test]` does the same job, giving each test a runtime of its own, on one thread. The tests here say `#[tokio::test(start_paused = true)]`, which stops tokio's clock: whenever every task is waiting, tokio moves the clock straight on to the next timer, so a 40-minute wash finishes at once, and to the exact minute. The tests read that clock with `tokio::time::Instant`, so your `Washed` must be timed with `Instant::now()` from `tokio::time` too, and every wait must be `tokio::time::sleep`. `std::thread::sleep` would stop the whole thread for 40 real minutes: the tests don't fail with a message, they just stop answering, and the runner ends the stage when its 30-second time limit runs out.
 
 Write these three, in `src/lib.rs`:
 
@@ -106,10 +97,10 @@ pub async fn wash_side_by_side(
 pub async fn wash_both(first: &Load, second: &Load) -> Result<(Washed, Washed), WashError>
 ```
 
-- `wash_side_by_side` runs both washes at once and waits for both, whatever happens to either. A Cotton load and a Quick one take 40 minutes, not 60.
-- `wash_both` runs both at once, and if either goes off balance, it gives back that error straight away and stops the other wash. If both go off balance, the error is from whichever does so first.
+- `wash_side_by_side` uses `tokio::join!` to run both washes at once on this one task, and waits for both, whatever happens to either. A Cotton load and a Quick one take 40 minutes, not 60.
+- `wash_both` uses `tokio::try_join!` to run both at once, and if either goes off balance, it gives back that error straight away and stops the other wash. If both go off balance, the error is from whichever does so first.
 
-The tests time both functions on the paused clock, so two awaits one after the other show up as the sum of the times, and a `wash_both` that waits for the second wash before it reports the first's error shows up as the longer time.
+The tests can't see which macro you used, only the timings: spawning tasks would pass them too, but this stage is about one task waiting on two futures, so use the macros. They time both functions on the paused clock, so two awaits one after the other show up as the sum of the times, and a `wash_both` that waits for the second wash before it reports the first's error shows up as the longer time.
 
 <!-- stage: stretch2 -->
 Concurrency on one task has a limit you can see in the macros: the number of futures is written in the code. And everything is in one place, so a wash that panics takes the function waiting on it down too. The attendant wants to start a machine for every load that comes in, and a broken machine shouldn't close the shop.
@@ -170,7 +161,7 @@ while let Some(done) = kitchen.join_next().await {
 }
 ```
 
-Write a `Launderette` that keeps its washes in a `JoinSet`:
+Write a `Launderette` that keeps its washes in a `JoinSet`. The field is private, so the tests see only what the methods do, not that a `JoinSet` is behind them; the stage asks for one all the same:
 
 ```rust
 pub struct Launderette { /* a JoinSet */ }
@@ -187,4 +178,4 @@ impl Launderette {
 - `next_finished` waits for the next wash to finish and gives back its result, in the order they finish. A wash that panicked comes back as `Crashed`, as in stretch 2. A wash that was stopped at closing time never comes back: `next_finished` passes over it. Once there's nothing left, it gives `None`.
 - `close` stops every wash that hasn't finished, and doesn't wait for anything. A wash that finished before closing but hasn't been collected yet still comes back from `next_finished`.
 
-The tests wait for `next_finished` through a helper that gives up after four hours on tokio's clock and fails with a message, so a `next_finished` that waits for ever fails at once. After closing, they also count the tasks still alive on the runtime, with `tokio::runtime::Handle::current().metrics().num_alive_tasks()`, a minute later by tokio's clock: a wash that was left running in the background is still counted. Wait with `join_next`: a loop that checks `try_join_next` and yields never lets the paused clock move on, so a test using it waits for ever, until the runner stops it.
+The tests wait for `next_finished` through a helper that gives up after four hours on tokio's clock and fails with a message, so a `next_finished` that waits for ever fails at once. After closing, they also count the tasks still alive on the runtime, with `tokio::runtime::Handle::current().metrics().num_alive_tasks()`, a minute later by tokio's clock: a wash that was left running in the background is still counted. Wait with `join_next`: a loop that checks `try_join_next` and yields never lets the paused clock move on, so the tests don't fail with a message, they just stop answering, and the runner ends the stage when its 30-second time limit runs out.
