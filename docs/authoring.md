@@ -1,6 +1,6 @@
 # Writing a challenge
 
-A challenge is a directory under `content/<level-dir>/<slug>/`. Level dirs: `l1-foundations`, `l2-ownership`, `l3-types`, `l4-traits-iterators`, `l5-lifetimes-pointers`, `l6-concurrency`, `l7-ecosystem`, `l8-libraries`, `l9-advanced`, `l10-maintainer`.
+A challenge is a directory under `content/<level-dir>/<slug>/`. Level dirs: `l1-foundations`, `l2-ownership`, `l3-types`, `l4-traits-iterators`, `l5-lifetimes-pointers`, `l6-concurrency`, `l7-ecosystem`, `l8-libraries`, `l9-async`, `l10-advanced`, `l11-maintainer`.
 
 ```
 content/l1-foundations/parking-meter/
