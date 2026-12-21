@@ -1,5 +1,5 @@
 //! These tests don't use `#[tokio::test]`. Each one builds a current-thread
-//! runtime on a thread of its own and waits up to five real seconds for it,
+//! runtime on a thread of its own and waits up to two real seconds for it,
 //! so a test whose runtime's only thread is stuck fails with a message
 //! instead of waiting for ever.
 
@@ -14,7 +14,7 @@ use tokio::runtime::{Builder, Handle};
 use tokio::sync::mpsc;
 
 /// Runs `test` on a current-thread runtime, on a thread of its own, and
-/// fails if it hasn't finished within five seconds.
+/// fails if it hasn't finished within two seconds.
 fn on_one_thread<F>(waiting_for: &str, test: impl FnOnce() -> F + Send + 'static)
 where
     F: Future<Output = ()>,
@@ -28,10 +28,10 @@ where
         runtime.block_on(test());
         let _ = done.send(());
     });
-    match finished.recv_timeout(Duration::from_secs(5)) {
+    match finished.recv_timeout(Duration::from_secs(2)) {
         Ok(()) => {}
         Err(std_mpsc::RecvTimeoutError::Timeout) => panic!(
-            "still waiting after 5 seconds for {waiting_for}: \
+            "still waiting after 2 seconds for {waiting_for}: \
              the attendant never answered the gantry"
         ),
         Err(std_mpsc::RecvTimeoutError::Disconnected) => {

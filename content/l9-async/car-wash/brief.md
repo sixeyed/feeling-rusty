@@ -126,7 +126,7 @@ note: future is not `Send` as this value is used across an await
 note: required by a bound in `tokio::spawn`
 ```
 
-A `std::sync::MutexGuard` isn't `Send`: a lock taken on one thread must be released on the same thread. The compiler works out what a future holds at each `.await` from scopes. A value that has been borrowed, as a guard is whenever you use what's inside it, counts as held until the end of the block it was declared in, even if you `drop` it before then.
+A `std::sync::MutexGuard` isn't `Send`: a lock taken on one thread must be released on the same thread. Dropping the guard with `drop(book)` before the `.await` still gives the same error, and Clippy still reports it.
 
 Not every lock across an await stops the build: only one in a future that has to be `Send`. For the rest there's Clippy. `src/lib.rs` starts with `#![deny(clippy::await_holding_lock)]`, and this stage has a `clippy` check, which runs `cargo clippy --all-targets -- -D warnings` once the tests pass. That lint reports a `std::sync` guard held across an `.await` as "this `MutexGuard` is held across an await point". The tests also look at the ledger with `try_lock` while the receipt is printing, and while the figures are on their way to head office, and fail with "the ledger was still locked while ..." if it's locked.
 
@@ -160,10 +160,10 @@ pub async fn wash_in_gantry(gantry: Gantry, booking: Booking) -> (Gantry, Gantry
 - `Gantry::wash` is synchronous: before each step it calls `all_clear` with the plate and the step, and doesn't move until that returns. It blocks the thread it runs on until the car is done. Don't change it.
 - `wash_in_gantry` washes the car in the gantry, and hands the gantry back with its log, so the next car can use it. Two gantries washing at once, from one task with `tokio::join!`, work side by side.
 
-The tests give each gantry an `all_clear` that asks the attendant, an async task on the same runtime, and waits for the answer. These tests don't use `#[tokio::test]`. Each one builds a runtime with `tokio::runtime::Builder::new_current_thread()`, the flavour `#[tokio::test]` gives you, so the runtime has one thread for every task, the attendant's included. It runs that runtime on a thread of its own, and waits up to five real seconds for it. With the starter, every test fails after five seconds:
+The tests give each gantry an `all_clear` that asks the attendant, an async task on the same runtime, and waits for the answer. These tests don't use `#[tokio::test]`. Each one builds a runtime with `tokio::runtime::Builder::new_current_thread()`, the flavour `#[tokio::test]` gives you, so the runtime has one thread for every task, the attendant's included. It runs that runtime on a thread of its own, and waits up to two real seconds for it. With the starter, every test fails after two seconds:
 
 ```text
-still waiting after 5 seconds for a Quick wash in the gantry: the attendant never answered the gantry
+still waiting after 2 seconds for a Quick wash in the gantry: the attendant never answered the gantry
 ```
 
 **Blocking work.** `tokio::task::spawn_blocking(closure)` runs a synchronous closure on a thread from the runtime's pool for blocking work, and returns a `JoinHandle` for its result, which you await like a task's. The closure is `FnOnce() -> R + Send + 'static`, so it owns what it uses. Even a current-thread runtime starts extra threads for this. On a checksum that reads a big file with `std::fs`:
@@ -173,7 +173,7 @@ let path = backup.clone();
 let sum = tokio::task::spawn_blocking(move || checksum(&path)).await?;   // Result<u64, JoinError>
 ```
 
-Use it for `wash_in_gantry`. A thread of your own from `std::thread::spawn` isn't the lesson, and a test checks that the gantry ran on one of the runtime's threads. `tokio::task::block_in_place` is for multi-thread runtimes only, and here it panics with "cannot call `block_in_place` from a `current_thread` runtime or from within a `LocalSet`".
+Use it for `wash_in_gantry`. A thread of your own from `std::thread::spawn` isn't the lesson, and a test checks that the gantry ran on one of the runtime's threads. `tokio::task::block_in_place` is for multi-thread runtimes only. This crate doesn't turn on tokio's `rt-multi-thread` feature, so it doesn't exist here: rustc stops with **E0425** "cannot find function `block_in_place` in module `tokio::task`", labelled "not found in `tokio::task`", with a note that "the item is gated behind the `rt-multi-thread` feature".
 
 <!-- stage: stretch3 -->
 The forecourt's tablet books cars in, gives each a ticket, and keeps track of every car on the premises. Add `pub mod stretch3;` to `src/lib.rs`; until you do, the tests stop with E0432 as before. `src/stretch3.rs` builds as it is, and has:

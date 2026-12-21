@@ -40,4 +40,4 @@ A `tokio::sync::Mutex` guard can be held across an `.await`, but that doesn't me
 
 ---
 
-In `CarWash::wash`, the lock is taken once and held through the call to the core's `wash`. That call should run with no lock held. The work before it and the work after it each take the yard briefly, and the ticket is the only thing that has to be carried from one to the other.
+In `CarWash::wash`, the lock is taken once and held through the call to the core's `wash`. That call should run with no lock held. The work before it and the work after it each take the yard briefly.

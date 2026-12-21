@@ -26,7 +26,7 @@ pub async fn wash(booking: Booking) -> Receipt {
 
 The note is the part to read. "has type `Rc<Vec<Step>>` which is not `Send`" names the value, and "await occurs here, with `steps` maybe used later" names the moment it's held. In a bigger function, that's the line to look at, however far it is from the `spawn`.
 
-tokio can run futures that aren't `Send`: `tokio::task::spawn_local` doesn't ask for it, and keeps the task on the thread that spawned it. It only works inside a `tokio::task::LocalSet`, and panics anywhere else, so it's for code that's built around one, not a way to quiet this error.
+tokio can run futures that aren't `Send`: `tokio::task::spawn_local` doesn't ask for it, and keeps the task on the thread that spawned it. It only works inside a `tokio::task::LocalSet` or on a `LocalRuntime`, and panics anywhere else, so it's for code that's built around one, not a way to quiet this error.
 
 <!-- stage: stretch1 -->
 `pay` only needs the ledger for two lines, so the guard gets a block of its own that ends before the printer:
@@ -61,7 +61,7 @@ Why not `drop(book)` before the `.await`? It unlocks the ledger, but the compile
 When a lock really must be held across an `.await`, as with one modem shared by several tasks, `tokio::sync::Mutex` is built for it: waiting for it gives the thread back, and its guard is `Send`. For plain data like a ledger, tokio's own documentation recommends the standard library's mutex, locked briefly, as here.
 
 <!-- stage: stretch2 -->
-A current-thread runtime runs every task on one thread, taking turns at each `.await`. `Gantry::wash` never reaches an `.await`. It sits in `all_clear`, waiting for the attendant, and the attendant is a task that needs that same thread to run. So nothing moves, and nothing ever will: the test's five-second limit is the only way out.
+A current-thread runtime runs every task on one thread, taking turns at each `.await`. `Gantry::wash` never reaches an `.await`. It sits in `all_clear`, waiting for the attendant, and the attendant is a task that needs that same thread to run. So nothing moves, and nothing ever will: the test's two-second limit is the only way out.
 
 `spawn_blocking` moves the call to a thread where waiting is all right:
 
@@ -80,7 +80,7 @@ The closure owns the gantry and the booking, since it runs on another thread for
 
 The blocking threads are a pool the runtime manages, up to 512 by default, and they inherit the runtime's context, which is how a test can tell. `std::thread::spawn` with a `oneshot` to carry the answer back works too, but the runtime knows nothing about that thread. tokio's documentation draws the line: `spawn_blocking` for blocking work that finishes, a thread of your own for work that runs for the life of the program. Two cautions come with it. `abort` can't stop a blocking task once it has started, and a runtime that's shutting down waits for every one that has.
 
-On a multi-thread runtime the starter would have seemed to work, with the attendant on another worker. It would only be using up a worker, and enough blocked gantries would stall the lot. `block_in_place` is the multi-thread runtime's other answer: it hands the worker's other tasks to another thread and blocks where it stands.
+On a multi-thread runtime the starter would have seemed to work, with the attendant on another worker. It would only be using up a worker, and enough blocked gantries would stall the lot. `block_in_place` is the multi-thread runtime's other answer: it hands the worker's other tasks to another thread and blocks where it stands. It needs tokio's `rt-multi-thread` feature, and panics if it's called on a current-thread runtime.
 
 <!-- stage: stretch3 -->
 The starter took the yard's lock, handed out the ticket, and then held the guard right through the 17-minute wash. A `tokio::sync::Mutex` guard is allowed to cross an `.await`, so it built, and every other booking, and every look at the yard, queued behind it. tokio's mutex is fair, first come first served, so the queue was orderly, one car at a time.
