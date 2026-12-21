@@ -1,0 +1,25 @@
+id = "l9-chip-shop"
+title = "Chip shop"
+level = 9
+order = 40
+kind = "write"
+summary = "Orders go from the counter at the Golden Plaice to the fryer and back. Build a queue that pushes back when it's full, an answer for each order from a kitchen that one task owns, a board and announcements that everyone reads, and a closing time that finishes the queue."
+estimate_minutes = 45
+topics = ["tokio-channels"]
+prerequisites = ["l9-polite-fetcher"]
+
+[[stage]]
+id = "core"
+title = "A queue for the fryer"
+
+[[stage]]
+id = "stretch1"
+title = "Your order, and nobody else's"
+
+[[stage]]
+id = "stretch2"
+title = "Now serving"
+
+[[stage]]
+id = "stretch3"
+title = "Last orders"
