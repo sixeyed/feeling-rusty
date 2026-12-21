@@ -1,0 +1,25 @@
+id = "l9-egg-timer"
+title = "Egg timer"
+level = 9
+order = 70
+kind = "write"
+summary = "Find out what .await is made of. Write a future by hand, wake it from another thread, wrap one future in another with Pin, and run them all on a block_on of your own, with no tokio at all."
+estimate_minutes = 45
+topics = ["futures-and-polling", "pin-and-unpin", "async-runtimes"]
+prerequisites = ["l9-bus-tracker"]
+
+[[stage]]
+id = "core"
+title = "A future by hand"
+
+[[stage]]
+id = "stretch1"
+title = "Rung from another thread"
+
+[[stage]]
+id = "stretch2"
+title = "One future inside another"
+
+[[stage]]
+id = "stretch3"
+title = "An executor of your own"
