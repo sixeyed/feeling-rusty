@@ -1,6 +1,6 @@
 # Plan: Level 9, "Async"
 
-Status: proposed 2026-12-21, awaiting review.
+Status: approved 2026-12-21, with every proposal under "Open questions" accepted as written.
 
 ## Goal
 
