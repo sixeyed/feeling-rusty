@@ -1,0 +1,25 @@
+id = "l9-taxi-rank"
+title = "Taxi rank"
+level = 9
+order = 20
+kind = "fix-bug"
+summary = "The dispatcher for the taxis outside the station waits for ever, ignores customers who cancel, and loses a booking now and then. Give waiting a time limit, race a taxi against a cancel with select!, make the dispatcher's loop safe to cancel, and tell every booking task to stop with a CancellationToken."
+estimate_minutes = 45
+topics = ["timeout", "select", "cancellation"]
+prerequisites = ["l9-launderette"]
+
+[[stage]]
+id = "core"
+title = "Only so much patience"
+
+[[stage]]
+id = "stretch1"
+title = "Whichever comes first"
+
+[[stage]]
+id = "stretch2"
+title = "The booking that went missing"
+
+[[stage]]
+id = "stretch3"
+title = "Closing time"
