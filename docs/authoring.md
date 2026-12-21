@@ -209,6 +209,16 @@ From Level 8 a challenge is a library, and some stages check tests the learner w
 - In a challenge with a member crate, verify's clippy runs from the root, so it lints the member's library, which the root package builds, but not the member's own unit tests. Lint those yourself with `cargo clippy --workspace --all-targets -- -D warnings` on the solution.
 - Where a check can't tell the lesson from a shortcut that passes it, the brief says plainly what is taught but not checked, so the learner knows the stage asks for more than the runner can see.
 
+### Tests in an async challenge
+
+From Level 9 the tests run on tokio. The rules in *Tests that involve crates* and *Tests that involve threads* still apply, and these come on top:
+
+- Time is paused. Any test with a sleep or a timeout in it runs under `#[tokio::test(start_paused = true)]`, so durations are exact and nothing waits in real time. A paused clock needs the current-thread runtime, which is `#[tokio::test]`'s default, and the `test-util` feature as a dev-dependency. Measure with `tokio::time::Instant`, never assert that something was fast, and don't assume which of two tasks runs first when both wake at the same instant.
+- A hang fails, it doesn't stall. Wrap anything that could wait for ever in `tokio::time::timeout`: under a paused clock the runtime moves time on whenever every task is waiting, so the timeout fires at once; the test then fails with a message that says what it was waiting for. A test on real threads (a blocking call, a waker fired from another thread) gets a real bound of five seconds, which only a hang can reach. The runner's 30-second stop is a last resort, not a test: it reports the stage as failed with no test's output, and every test in the file shows as not run.
+- The runtime's flavour is stated. A test that depends on one thread or on several says so in its attribute (`flavor = "current_thread"` or `flavor = "multi_thread"`), and the brief says why.
+- Servers are local. A test that needs HTTP starts its own listener on `127.0.0.1:0` and reads the port back with `local_addr`. Nothing leaves the machine, and no port number is fixed.
+- "Not Send" is a compile error. A future that can't cross threads stops `tokio::spawn` from building, so it can't be a test that fails. That lesson is a `fix-compile` stage: the starter doesn't build, and the tests spawn the fixed code.
+
 ### Conventions that come up often
 
 - **Stretches of `fix-compile` and `fix-bug` challenges.** Later stages' broken code can't be live from the start, or it would break core. Ship each stretch's code as `src/stretch1.rs` (and so on) *without* declaring the module, and have that stage's brief say "add `pub mod stretch1;` to `lib.rs`". Until the learner adds the line the stage's tests fail with an unresolved import; once they add it, earlier stages stop compiling until the new module is fixed. Say so in the brief. `cargo fmt` doesn't reach undeclared modules, so format them by hand with `rustfmt`.
