@@ -1,0 +1,25 @@
+id = "l9-launderette"
+title = "Launderette"
+level = 9
+order = 10
+kind = "write"
+summary = "A launderette whose washing machines run on tokio's clock. Write your first async function, run washes one after another and then side by side, put each on a task of its own, and close the shop with a JoinSet."
+estimate_minutes = 45
+topics = ["async-await", "tokio", "join-set"]
+prerequisites = ["l8-shipping-rates"]
+
+[[stage]]
+id = "core"
+title = "One machine, one wash at a time"
+
+[[stage]]
+id = "stretch1"
+title = "Two machines at once"
+
+[[stage]]
+id = "stretch2"
+title = "A task for every load"
+
+[[stage]]
+id = "stretch3"
+title = "Closing time"
