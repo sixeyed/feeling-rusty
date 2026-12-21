@@ -71,7 +71,7 @@ with `impl From<Position> for Late`, which moves the stop's `String` across rath
 
 None of this does anything when `late_buses` is called. Each adapter wraps the one before in a new struct, and the whole thing only pulls reports from the depots when the controller's code awaits the next alert. That's why the function isn't `async`: it builds a stream and returns it, and the reading happens later. A spawned task that read the depots and forwarded alerts down a channel would give the same alerts, but it would take reports off the depots' channels as they arrive, whether anyone is listening or not.
 
-Two cautions. `tokio-stream`'s documentation warns that chaining `merge` calls to join many streams breaks its fairness, and points to `StreamMap` for that. And `futures`' `StreamExt` has adapters with the same names whose closures give back a future, so `filter` there wants `|p| async move { .. }`.
+Two cautions. `tokio-stream`'s documentation warns that chaining `merge` calls to join many streams breaks its fairness, and points to `StreamMap` for that. And `futures`' `StreamExt` has adapters with the same names whose closures give back a future: its `filter` gets `&item` and returns a future of `bool`. An `async move` block can't keep that reference, and the compiler says "lifetime may not live long enough", so work the answer out in the closure and hand back `futures::future::ready(answer)`.
 
 <!-- stage: stretch2 -->
 Each report becomes a lookup future, and `buffer_unordered` runs them:

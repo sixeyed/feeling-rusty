@@ -51,7 +51,7 @@ where
 }
 ```
 
-Without `use tokio_stream::StreamExt`, `next` is **E0599** "no method named `next` found for type parameter `S` in the current scope". The `Unpin` in the bound is because `next` borrows the stream for as long as its future lives, and that's only allowed for a stream that's `Unpin`; leave it out and it's **E0277** "`S` cannot be unpinned". The channel streams and adapters in this challenge are all `Unpin`, and Egg timer, later in this level, explains what it means.
+Without `use tokio_stream::StreamExt`, `next` is **E0599** "no method named `next` found for type parameter `S` in the current scope". The `Unpin` in the bound is there because of how the future `next` gives back works. Each time it's polled, it asks the stream for its next item, and asking needs the stream *pinned*: promised to stay put in memory. That future holds only a `&mut` to the stream, and it can only make that promise for a stream that's `Unpin`, which means one that doesn't mind being moved. Leave the bound out and it's **E0277** "`S` cannot be unpinned". The channel streams and adapters in this challenge are all `Unpin`, and Egg timer, next in this level, explains pinning.
 
 `tokio_stream::iter(vec)` makes a stream from anything you can iterate over, and `tokio_stream::empty()` makes one that has already ended; the tests use both. A `tokio::sync::mpsc::Receiver` isn't a stream, but `tokio_stream::wrappers::ReceiverStream::new(receiver)` wraps one into a stream that ends when every sender has gone.
 
@@ -142,7 +142,7 @@ let meals = orders
     .buffer_unordered(4);
 ```
 
-`tokio-stream` has no `buffer_unordered`, and its `StreamExt` has many of the same method names as `futures`' `StreamExt`. With both traits in scope, `stream.map(..)` is **E0034** "multiple applicable items in scope", "multiple `map` found". Use one trait in each module, or call the other by its full path. `futures::Stream` is the same trait as `tokio_stream::Stream`, so streams pass freely between the two.
+`tokio-stream` has no `buffer_unordered`, and both crates call their extension trait `StreamExt`, with many of the same method names. Import both into one module and it's **E0252** "the name `StreamExt` is defined multiple times". Import one of them `as _` to get round that, and every method the two share, `map` included, is **E0034** "multiple applicable items in scope". The way out is a module for this stage that imports only `futures::StreamExt`, as each stage so far has had a module of its own. `futures::Stream` is the same trait as `tokio_stream::Stream`, so streams pass freely between the two.
 
 Add a type and a function:
 

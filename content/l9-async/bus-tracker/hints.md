@@ -25,7 +25,7 @@ Each report has to become a piece of work that hasn't started yet, and something
 
 ---
 
-`futures::StreamExt::map` can turn each report into a future, and `buffer_unordered(limit)` runs those futures. An `async move` block can own the report and await the lookup, so the sighting comes out with both. Keep `futures::StreamExt` out of the module where `tokio_stream::StreamExt` is, or every shared method name is ambiguous.
+`futures::StreamExt::map` can turn each report into a future, and `buffer_unordered(limit)` runs those futures. An `async move` block can own the report and await the lookup, so the sighting comes out with both. Put this stage in a module that imports only `futures::StreamExt`, so the two crates' traits don't clash.
 
 ---
 
@@ -36,7 +36,7 @@ Write the trait as the brief shows first, and get `track_feed` working. Then rea
 
 ---
 
-`async fn` in a trait is the same as `fn` returning `impl Future<Output = ..>`, and the written-out form can say `+ Send`. That's a promise every `impl` has to keep, and the compiler checks it there, while an `impl` can still write the method as `async fn`. The `help` under the compiler's error about `spawn_tracker` points the same way.
+`async fn` in a trait is the same as `fn` returning `impl Future<Output = ..>`, and the written-out form can say `+ Send`. That's a promise every `impl` has to keep, and the compiler checks it there, while an `impl` can still write the method as `async fn`. The notes under the compiler's error about `spawn_tracker` show which `.await` in `track_feed` stops its future being `Send`, and which method's future that is.
 
 ---
 
