@@ -93,7 +93,7 @@ let fetcher = Fetcher::new().max_concurrent(2);
 // six 100ms requests now take 300ms, two at a time
 ```
 
-You will need somewhere to keep the setting, so `Fetcher` grows its first field. It derives `Clone`, which is handy for getting settings into tasks.
+You will need somewhere to keep the setting, so `Fetcher` grows its first field. It derives `Clone`, which is handy for getting settings into tasks. The field's default must mean no limit, not zero: keep the starter's `#[derive(Default)]` and a `usize` starts at 0, and every test without a limit fails with "still waiting after an hour for fetch_all to return".
 
 Each stretch adds methods, and until a method exists the stage's tests stop with **E0599**, such as "no method named `max_concurrent` found for struct `Fetcher` in the current scope".
 
@@ -155,7 +155,7 @@ let outcomes = fetcher
 
 `shutdown` can be any future: a sleep, a `oneshot` receiver wrapped in an `async` block, Ctrl-C. You'll wait on it and on the next task in a `select!` loop, as Taxi rank's dispatcher did, and stop the tasks with `abort_all`, as Launderette closed its shop.
 
-**Lending a future to every round.** The loop needs the same `shutdown` future in every round of `select!`, so lend it with `&mut` rather than moving it in. A `&mut` to a future is itself a future only if the future is `Unpin`, free to move in memory, or *pinned*, promised never to move again. Taxi rank's `oneshot::Receiver` is `Unpin`, so it could be lent as it was; a `Sleep` or an `async` block isn't, and `S` could be either. `tokio::pin!` pins a future where it stands:
+**Lending a future to every round.** The loop needs the same `shutdown` future in every round of `select!`, so lend it with `&mut` rather than moving it in. A `&mut` to a future is itself a future only if the future is `Unpin`, free to move in memory, or *pinned*, promised never to move again. A `oneshot::Receiver`, like Taxi rank's, is `Unpin`, so `&mut` of one is already a future; a `Sleep` or an `async` block isn't, and `S` could be either. `tokio::pin!` pins a future where it stands:
 
 ```rust
 let alarm = tokio::time::sleep(Duration::from_secs(60));
@@ -168,6 +168,6 @@ loop {
 }
 ```
 
-Without it, rustc stops with **E0277** "`S` cannot be unpinned" and "`&mut S` is not a future", and suggests adding `Unpin` to `S`'s bound. Don't: the tests pass a `sleep` and an `async` block, neither is `Unpin`, and they stop building with "`PhantomPinned` cannot be unpinned".
+Without it, rustc stops with **E0277** "`S` cannot be unpinned" and "`&mut S` is not a future", and suggests the `pin!` macro, which in `std::pin` works as well as `tokio::pin!` (`let mut shutdown = std::pin::pin!(shutdown);`). It also suggests adding `Unpin` to `S`'s bound. Don't: the tests pass a `sleep` and an `async` block, neither is `Unpin`, and they stop building with "`PhantomPinned` cannot be unpinned".
 
 If the branch for the tasks has the pattern `Some(joined)`, `select!` disables it once the set is empty, and with a shutdown that never comes there's nothing left to wait for: the tests fail with "still waiting after an hour for fetch_until to return", or `fetch_all`.
