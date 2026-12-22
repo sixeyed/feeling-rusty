@@ -2,6 +2,8 @@ Spotless is the car wash behind the petrol station on Wakefield Road: a row of b
 
 `Cargo.toml` already has what every stage needs: `tokio` with the `macros`, `rt`, `sync` and `time` features, and tokio's `test-util` for the paused clock in the tests.
 
+**The tests.** As in the earlier challenges, the tests for the core and for stretches 1 and 3 run under `#[tokio::test(start_paused = true)]` and check times exactly. A Works wash takes 17 minutes and some tests run several washes one after another, so they wait for your code with a two-hour limit rather than an hour: if your code would wait for ever, the paused clock jumps straight to two hours and the test fails at once with "still waiting after two hours for ...", saying what it was waiting for. Stretch 2's tests run in real time, and its brief says how.
+
 <!-- stage: core -->
 `src/lib.rs` has the car wash's data and two functions:
 

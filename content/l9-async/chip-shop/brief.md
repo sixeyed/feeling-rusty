@@ -146,7 +146,7 @@ impl Kitchen {
 - A customer who stops waiting doesn't stop the kitchen. Their dish has already gone in, so it's still fried, and the kitchen carries on with the next.
 - `Till::order` sends a request and waits for its answer. It gives `Err(OrderError::Closed)` if the kitchen has gone before the request is sent, or goes while it has the request.
 
-The tests make the channel themselves, start `Kitchen::new(stock).run(requests)` on a task with `tokio::spawn`, and make tills from the sender with `Till::new`, sometimes two from separate clones of it. So whatever the stock and the ticket numbers are, they can only live in the kitchen's task. One test sends a `Request` of its own straight down the channel. To stop the kitchen, the tests keep the `AbortHandle` that `JoinHandle::abort_handle()` gives, which stops the task as `JoinHandle::abort` from Launderette does.
+The tests make the channel themselves, start `Kitchen::new(stock).run(requests)` on a task with `tokio::spawn`, and make tills from the sender with `Till::new`, sometimes two from separate clones of it. So whatever the stock and the ticket numbers are, they can only live in the kitchen's task. One test sends a `Request` of its own straight down the channel. To stop the kitchen, the tests keep the `AbortHandle` that `JoinHandle::abort_handle()` gives, which stops the task, as `abort_all` stopped every wash in Launderette.
 
 Until these exist, the stage's tests stop with **E0432** "unresolved imports `l9_chip_shop::Kitchen`, `l9_chip_shop::OrderError`, `l9_chip_shop::Request`, `l9_chip_shop::Till`".
 

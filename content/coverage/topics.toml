@@ -1812,58 +1812,6 @@ links = [
 ]
 
 [[topic]]
-id = "const-generics"
-level = 10
-
-[[topic]]
-id = "const-fn"
-level = 10
-
-[[topic]]
-id = "unsafe-basics"
-level = 10
-
-[[topic]]
-id = "static-mut"
-level = 10
-
-[[topic]]
-id = "miri"
-level = 10
-
-[[topic]]
-id = "declarative-macros"
-level = 10
-
-[[topic]]
-id = "reading-macros"
-level = 10
-
-[[topic]]
-id = "attributes"
-level = 10
-
-[[topic]]
-id = "cfg"
-level = 10
-
-[[topic]]
-id = "ffi-strings"
-level = 10
-
-[[topic]]
-id = "panic-hooks-and-backtraces"
-level = 10
-
-[[topic]]
-id = "fuzzing"
-level = 10
-
-[[topic]]
-id = "profiling"
-level = 10
-
-[[topic]]
 id = "http-service"
 level = 9
 title = "An HTTP service with axum"
@@ -1882,26 +1830,6 @@ links = [
   { title = "Serve::with_graceful_shutdown (docs.rs)", url = "https://docs.rs/axum/latest/axum/serve/struct.Serve.html#method.with_graceful_shutdown" },
   { title = "tokio::signal::ctrl_c (docs.rs)", url = "https://docs.rs/tokio/latest/tokio/signal/fn.ctrl_c.html" },
 ]
-
-[[topic]]
-id = "higher-ranked-trait-bounds"
-level = 10
-
-[[topic]]
-id = "unsafe-invariants-and-safety-docs"
-level = 10
-
-[[topic]]
-id = "raw-pointers"
-level = 10
-
-[[topic]]
-id = "undefined-behaviour"
-level = 10
-
-[[topic]]
-id = "maybeuninit"
-level = 10
 
 [[topic]]
 id = "pin-and-unpin"
@@ -1963,11 +1891,85 @@ links = [
   { title = "Message passing (docs.rs)", url = "https://docs.rs/tokio/latest/tokio/sync/index.html#message-passing" },
 ]
 
+# ---- Level 10 ----
+# not yet covered
+[[topic]]
+id = "const-generics"
+level = 10
+
+[[topic]]
+id = "const-fn"
+level = 10
+
+[[topic]]
+id = "unsafe-basics"
+level = 10
+
+[[topic]]
+id = "static-mut"
+level = 10
+
+[[topic]]
+id = "miri"
+level = 10
+
+[[topic]]
+id = "declarative-macros"
+level = 10
+
+[[topic]]
+id = "reading-macros"
+level = 10
+
+[[topic]]
+id = "attributes"
+level = 10
+
+[[topic]]
+id = "cfg"
+level = 10
+
+[[topic]]
+id = "ffi-strings"
+level = 10
+
+[[topic]]
+id = "panic-hooks-and-backtraces"
+level = 10
+
+[[topic]]
+id = "fuzzing"
+level = 10
+
+[[topic]]
+id = "profiling"
+level = 10
+
+[[topic]]
+id = "higher-ranked-trait-bounds"
+level = 10
+
+[[topic]]
+id = "unsafe-invariants-and-safety-docs"
+level = 10
+
+[[topic]]
+id = "raw-pointers"
+level = 10
+
+[[topic]]
+id = "undefined-behaviour"
+level = 10
+
+[[topic]]
+id = "maybeuninit"
+level = 10
+
 [[topic]]
 id = "procedural-macros"
 level = 10
 
-# ---- Level 10 ----
+# ---- Level 11 ----
 [[topic]]
 id = "debugging"
 level = 11

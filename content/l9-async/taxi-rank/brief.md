@@ -1,6 +1,6 @@
 Taxis queue on the rank outside Sowerby Bridge station, and a small async library dispatches them: customers wait for a taxi, some cancel, and bookings come in by phone. It nearly works. Customers wait for ever, a cancel is only noticed when a taxi turns up, and every so often a booking vanishes. Over four stages you'll fix it with the tools tokio gives you for waiting on more than one thing: a time limit, `select!`, and a token that tells tasks to stop. The tests are right; the code is wrong.
 
-`Cargo.toml` already has what every stage needs: `tokio` with the `macros`, `rt`, `sync` and `time` features, `tokio-util` for the last stage, and tokio's `test-util` for the paused clock in the tests.
+`Cargo.toml` already has what every stage needs: `tokio` with the `macros`, `rt`, `sync` and `time` features, `tokio-util` for the last stage, and tokio's `test-util` for the paused clock in the tests. Until stretch 3 uses it, cargo warns "unused dependency `tokio-util`". Leave it in.
 
 **The rank.** `src/lib.rs` has the taxis and the rank, and you won't need to change either:
 
