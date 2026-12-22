@@ -1771,7 +1771,6 @@ links = [
   { title = "AsyncFn (std docs)", url = "https://doc.rust-lang.org/std/ops/trait.AsyncFn.html" },
 ]
 
-# not yet covered
 [[topic]]
 id = "futures-and-polling"
 level = 9

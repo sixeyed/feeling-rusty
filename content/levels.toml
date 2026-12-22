@@ -48,6 +48,7 @@ description = "Writing a library someone else will depend on. API design, compat
 
 [[level]]
 level = 9
+ready = true
 title = "Async"
 description = "Async and await on tokio: tasks, timeouts, cancellation, channels and streams, the rules the compiler adds for futures, and an HTTP client and service."
 
