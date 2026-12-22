@@ -16,11 +16,12 @@ fn block_on_gives_back_the_future_s_output() {
 
 #[test]
 fn block_on_runs_a_countdown_one_poll_per_wake() {
-    let (output, polls) =
-        within_five_seconds("block_on of a Timed Countdown of 5 to return", || {
-            block_on(Timed::new(Countdown::new(5)))
-        });
-    assert_eq!((output, polls), ((), 6));
+    let (output, polls) = within_five_seconds(
+        "block_on of a Timed Countdown of 10,000 to return; a block_on that sleeps between polls \
+         instead of parking takes far longer",
+        || block_on(Timed::new(Countdown::new(10_000))),
+    );
+    assert_eq!((output, polls), ((), 10_001));
 }
 
 #[test]

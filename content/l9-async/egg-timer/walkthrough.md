@@ -158,7 +158,9 @@ pub struct Timed<F> {
 // in poll: let this = self.project(); this.inner is a Pin<&mut F>
 ```
 
-So there are two ways to wrap a future that isn't `Unpin` without `unsafe`: box it, as `timed` does, at the cost of an allocation, or pin it on the stack with `pin!`, which costs nothing but can't leave the function it was pinned in. That's the choice you made without knowing it in Polite fetcher, where `tokio::pin!(shutdown)` let `select!` poll `&mut shutdown` round a loop, and the reason Bus tracker's streams had to be `Unpin` for `next` to borrow them.
+So there are two ways to wrap a future that isn't `Unpin` without `unsafe`: box it, as `timed` does, at the cost of an allocation, or pin it on the stack with `pin!`, which costs nothing but can't leave the function it was pinned in. That's the choice you made in Polite fetcher, where `tokio::pin!(shutdown)` let `select!` poll `&mut shutdown` round a loop, and the reason Bus tracker's streams had to be `Unpin` for `next` to borrow them.
+
+Holding a `Pin<Box<F>>` inside `Timed` for every `F` would be the other way to write it, boxing every future, `Unpin` or not.
 
 The counts in the tests show what an `async` block is: `async { Countdown::new(2).await; Countdown::new(1).await; "toast" }` takes four polls, not five, because the poll in which the first countdown finishes goes straight on to the second one's first poll, all in one call.
 
@@ -195,8 +197,10 @@ pub fn block_on<F: Future>(future: F) -> F::Output {
 }
 ```
 
-The park token is what makes this right. `Countdown` wakes itself inside `poll`, before `park` is reached; the unpark sets the token, and `park` returns at once. An `EggTimer` rung from another thread unparks whenever it likes, before or after the park. And if `park` returns for no reason, the loop just polls once more and gets `Pending`. The `std::task::Wake` docs have almost this function as their example.
+The park token is what makes this right. `Countdown` wakes itself inside `poll`, before `park` is reached; the unpark sets the token, and `park` returns at once. An `EggTimer` rung from another thread unparks whenever it likes, before or after the park. And if `park` returns for no reason, the loop just polls once more and gets `Pending`. The `std::task::Wake` docs have much the same example.
 
-It has a weakness the `park` docs point out: any code that parks the same thread, such as a lock inside the future's `poll`, can use up the token meant for `block_on`. The `futures` crate's executor keeps a flag of its own beside the park, and `pollster` waits on a `Mutex` and `Condvar` instead, so neither depends on the token alone.
+`Waker::from_raw`, the other way to make a waker, is `unsafe`: **E0133** "call to unsafe function `Waker::from_raw` is unsafe and requires unsafe function or block", and inside an `unsafe` block the crate's `forbid` gives "usage of an `unsafe` block".
 
-What a runtime adds is everything this one leaves out. Many tasks, not one, each with its own waker that puts it back on a run queue. A reactor, the "driver" in tokio's docs, that asks the operating system (epoll, kqueue) which sockets are ready and wakes their tasks, so I/O needs no thread of its own. A timer driver, in place of a thread for each sleep. And a pool for `spawn_blocking`. tokio's current-thread runtime runs all of that on the thread that calls its `block_on`, which is what `#[tokio::test]` gives you. The multi-thread runtime starts a worker for each core and lets idle workers steal tasks from busy ones, which is why spawned futures must be `Send`. `async-std` and `smol` are other runtimes with the same parts and different trade-offs, and a future that only uses `std`, like every one here, runs on any of them.
+It has a weakness the `park` docs point out: any code that parks the same thread, such as a `println!` inside the future's `poll` (the docs' own example), can use up the token meant for `block_on`. The `futures` crate's executor keeps a flag of its own beside the park, and `pollster` waits on a `Mutex` and `Condvar` instead, so neither depends on the token alone.
+
+What a runtime adds is everything this one leaves out. Many tasks, not one, each with its own waker that puts it back on a run queue. A reactor, the "driver" in tokio's docs, that asks the operating system (epoll, kqueue) which sockets are ready and wakes their tasks, so I/O needs no thread of its own. A timer driver, in place of a thread for each sleep. And a pool for `spawn_blocking`. tokio's current-thread runtime runs all of that but the `spawn_blocking` pool, which always has threads of its own, on the thread that calls its `block_on`, which is what `#[tokio::test]` gives you. The multi-thread runtime starts a worker for each core and lets idle workers steal tasks from busy ones, which is why spawned futures must be `Send`. `async-std` and `smol` are other runtimes with the same parts, and a future that only uses `std`, like these, runs on any of them.

@@ -102,14 +102,14 @@ impl Future for EggTimer {
 
 The timer and its ringer share some state, and one of them may be on another thread, so it's the `Arc<Mutex<..>>` of Level 6. Since a ringer could ring at any moment, check whether it has rung and keep the waker under one lock, so a ring can't fall between them.
 
-Three of these tests are by hand, with `poll_once` and the ringer rung from a thread of the test's own. One polls with one waker and then with a second, rings, and checks that only the second is woken. Two tests await timers on tokio, on spawned tasks, to show that your timer works on a real runtime. They say `#[tokio::test(flavor = "multi_thread", worker_threads = 2)]`, so a task may be polled on one thread and woken from another, and your `EggTimer` must be `Send` to be spawned. Their clock isn't paused, unlike every other test in this level: these timers sleep in real time on their own threads, and a paused clock would jump straight past the five-second limit while they slept. The times are a few milliseconds.
+Three of these tests are by hand, with `poll_once` and the ringer rung from a thread of the test's own. One polls with one waker and then with a second, rings, and checks that only the second is woken. Two tests await timers on tokio, on spawned tasks, to show that your timer works on a real runtime. They say `#[tokio::test(flavor = "multi_thread", worker_threads = 2)]`, so a task may be polled on one thread and woken from another, and your `EggTimer` must be `Send` to be spawned. Their clock isn't paused, unlike the other tokio tests in this challenge: these timers sleep in real time on their own threads, and a paused clock would jump straight past the five-second limit while they slept. The times are a few milliseconds.
 
 <!-- stage: stretch2 -->
 The kitchen wants to know how hard each timer works: how many times it was polled before it was done.
 
 **Polling a future inside a future.** A future that wraps another polls it from its own `poll`, passing on the same `Context`, so that whatever wakes the inner future wakes the task. To call the inner future's `poll`, you need it as a `Pin<&mut F>`. That's where pinning comes in.
 
-**Why `Pin`.** An `async` block compiles to a hidden type that holds its local variables while it waits, and one of them may borrow another. If that struct were moved after it had been polled, the borrow would point at where it used to be. So once a future has been polled, it mustn't move, and `Pin<&mut F>` is a `&mut F` that promises exactly that: through it you can't move the value out or swap it for another, and in safe code you can't get the `&mut F` back.
+**Why `Pin`.** An `async` block compiles to a hidden type that holds its local variables while it waits, and one of them may borrow another. If that struct were moved after it had been polled, the borrow would point at where it used to be. So once a future has been polled, it mustn't move, and `Pin<&mut F>` is a `&mut F` that promises exactly that: through it you can't move the value out or swap it for another, and in safe code you can't get the `&mut F` back, unless `F: Unpin`.
 
 Most types have no borrows into themselves, so moving them is always fine. They implement `Unpin`, an auto trait the compiler adds when every field is `Unpin`, and it means pinning makes no difference to them. Numbers, `String`, `Box<T>` and `Countdown` are all `Unpin`; an `async` block isn't. For an `Unpin` type, pinning costs nothing:
 
@@ -149,7 +149,7 @@ pub fn timed<F: Future>(future: F) -> Timed<Pin<Box<F>>>
 - `Timed` wakes nothing itself: the future inside decides that.
 - `timed` wraps any future, `Unpin` or not, by pinning it in a box first.
 
-Without the `Unpin` bound on the `Future` impl, `Pin::new(&mut self.inner)` is **E0277** "`F` cannot be unpinned". With it, `Timed::new(async { 1 })` is the same error at the call, "`{async block@...}` cannot be unpinned", with the note "consider using the `pin!` macro": the tests pass `Timed::new` a `Countdown`, an `EggTimer`, a `Pin<Box<dyn Future>>` and a future pinned with `pin!`, and pass `timed` an `async` block. Holding a `Pin<Box<F>>` inside `Timed` for every `F` would be the other way to write it, but the signatures above are the ones the tests use. One test awaits a `Timed` on tokio.
+Without the `Unpin` bound on the `Future` impl, `Pin::new(&mut self.inner)` is **E0277** "`F` cannot be unpinned". With it, `Timed::new(async { 1 })` is the same error at the call, "`{async block@...}` cannot be unpinned", with the note "consider using the `pin!` macro": the tests pass `Timed::new` a `Countdown`, an `EggTimer`, a `Pin<Box<dyn Future>>` and a future pinned with `pin!`, and pass `timed` an `async` block. One test awaits a `Timed` on tokio.
 
 <!-- stage: stretch3 -->
 The last piece is the one tokio has been doing all along: something that polls the first future, and sleeps until it's woken.
@@ -174,8 +174,6 @@ let waker = Waker::from(Arc::clone(&bell));
 let mut cx = Context::from_waker(&waker);
 ```
 
-`Waker::from_raw`, the other way, takes a table of function pointers and is `unsafe`: called as it is, it's **E0133** "call to unsafe function `Waker::from_raw` is unsafe and requires unsafe function or block", and in an `unsafe` block the crate's `forbid` stops it with "usage of an `unsafe` block".
-
 **Parking a thread.** `std::thread::park()` puts the current thread to sleep until another thread unparks it. `std::thread::current()` gives a `Thread` handle for the current thread, which can be sent to other threads, and `handle.unpark()` wakes it. An unpark that comes before the park isn't lost: each thread has a token that `unpark` sets, and `park` returns at once if it's set. `park` can also return for no reason at all, now and then, so a thread that parks checks again after it wakes.
 
 Write two functions:
@@ -196,4 +194,4 @@ let egg = block_on(async {
 });
 ```
 
-The tests run each `block_on` on a thread of its own with a five-second limit, so one that parks and is never unparked fails with "still waiting after 5 seconds for ...". One runs a `Timed` 20ms timer and checks it took no more than three polls: a `block_on` that polls in a loop instead of parking takes thousands. The tests can't tell your `block_on` from one borrowed from another crate, such as `futures::executor::block_on`; `Cargo.toml` has no dependencies, and the stage asks you to keep it that way. That part is taught, not checked.
+The tests run each `block_on` on a thread of its own with a five-second limit, so one that parks and is never unparked fails with "still waiting after 5 seconds for ...". One runs a `Timed` 20ms timer and checks it took no more than three polls: a `block_on` that polls in a loop instead of parking takes thousands. Another runs a countdown of 10,000 ticks, which wakes itself each time: when each wake makes the next `park` return at once, that takes a moment, but a `block_on` that sleeps or waits a fixed time between polls doesn't finish inside the five seconds. The tests can't tell your `block_on` from one borrowed from another crate, such as `futures::executor::block_on`; `Cargo.toml` has no dependencies, and the stage asks you to keep it that way. That part is taught, not checked.

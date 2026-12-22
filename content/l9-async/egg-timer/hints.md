@@ -18,7 +18,7 @@ An `Arc<Mutex<..>>` of a small struct, with a `bool` and an `Option<Waker>`, sha
 
 ---
 
-The shared struct sits behind both `EggTimer` and `Ringer`. The care goes in `EggTimer::poll`: what it reads and what it keeps happen under one lock, and what it keeps is from this poll, never an older one. `start` needs nothing new: it's built on `new`.
+The shared struct sits behind both `EggTimer` and `Ringer`. The care goes in `EggTimer::poll`: what it reads and what it keeps happen under one lock, and what it keeps is from this poll, never an older one; `Ringer::ring` works the same state from the other side. `start` needs nothing new: it's built on `new`.
 
 <!-- stage: stretch2 -->
 `Timed` is ready exactly when the future inside it is. So its `poll` is mostly the inner future's `poll`, with one number to keep up to date on the way through.

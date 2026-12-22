@@ -25,6 +25,7 @@ impl Future for Countdown {
     type Output = ();
 
     fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
-        todo!("tick once, and say whether the countdown is ready: {cx:?}")
+        let _ = cx;
+        todo!("tick once, and say whether the countdown is ready")
     }
 }
