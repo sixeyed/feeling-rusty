@@ -176,6 +176,17 @@ async fn main() -> Result<()> {
             static_only,
             strict,
         } => {
+            // cargo runs in a process group of its own, out of reach of the terminal's signals,
+            // so on any of these the engine stops every running check itself before it exits.
+            #[cfg(unix)]
+            {
+                use tokio::signal::unix::SignalKind;
+                checks::exit_on(&[
+                    SignalKind::interrupt(),
+                    SignalKind::terminate(),
+                    SignalKind::hangup(),
+                ])?;
+            }
             let ok = verify::run(
                 &content,
                 &data_dir,
@@ -276,9 +287,18 @@ async fn main() -> Result<()> {
             if !no_open {
                 let _ = open::that(&url);
             }
+            // cargo runs in a process group of its own, out of reach of the terminal's signals,
+            // so the engine stops every running check itself: before it exits on a hang-up or a
+            // SIGTERM, and when Ctrl+C starts the graceful shutdown.
+            #[cfg(unix)]
+            {
+                use tokio::signal::unix::SignalKind;
+                checks::exit_on(&[SignalKind::terminate(), SignalKind::hangup()])?;
+            }
             axum::serve(listener, api::router(app))
                 .with_graceful_shutdown(async {
                     let _ = tokio::signal::ctrl_c().await;
+                    checks::kill_running();
                 })
                 .await?;
             Ok(())

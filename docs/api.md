@@ -67,7 +67,7 @@ interface CheckItem {
   title: string;            // human label, e.g. "Tests", "Tests with the serde feature", "Clippy is clean", "tests/regression.rs fails on the original code"
   status: "passed" | "failed" | "build-error";
   tests: TestResult[];      // empty for non-test checks
-  output: string;           // raw compiler / tool output, plain text, may be long
+  output: string;           // raw compiler / tool output, plain text, may be long; past 8 MB a stream keeps its first and last 4 MB, with a line saying how much was cut
 }
 
 interface CheckResult {
