@@ -1,0 +1,25 @@
+id = "l9-status-page"
+title = "Status page"
+level = 9
+order = 80
+kind = "extend"
+summary = "The status page Polite fetcher was written for. Check real endpoints over HTTP with reqwest, check them all in the background on a schedule, serve the results with axum, and stop without dropping a request."
+estimate_minutes = 50
+topics = ["reqwest-and-http", "http-service", "graceful-shutdown"]
+prerequisites = ["l9-egg-timer"]
+
+[[stage]]
+id = "core"
+title = "Ask one endpoint"
+
+[[stage]]
+id = "stretch1"
+title = "Every endpoint, every so often"
+
+[[stage]]
+id = "stretch2"
+title = "Show the board"
+
+[[stage]]
+id = "stretch3"
+title = "Stop without dropping a request"
