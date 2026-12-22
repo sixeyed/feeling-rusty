@@ -60,10 +60,7 @@ impl App {
         std::fs::create_dir_all(&cfg.workspace_root)?;
         std::fs::create_dir_all(&cfg.data_dir)?;
         let progress = ProgressStore::open(&cfg.data_dir.join("progress.json"));
-        let env = CheckEnv {
-            target_dir: cfg.data_dir.join("target"),
-            scratch_dir: cfg.data_dir.join("scratch"),
-        };
+        let env = CheckEnv::new(cfg.data_dir.join("target"), cfg.data_dir.join("scratch"));
         Ok(App {
             content,
             progress: Mutex::new(progress),

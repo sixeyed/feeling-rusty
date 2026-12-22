@@ -59,6 +59,7 @@ interface ChallengeDetail extends ChallengeSummary {
 
 type CheckStatus = "running" | "passed" | "failed" | "build-error";
 
+// "not-run": the build failed, or the tests were stopped for taking too long before this one finished.
 interface TestResult { name: string; status: "passed" | "failed" | "ignored" | "not-run"; output: string | null; }
 
 interface CheckItem {
