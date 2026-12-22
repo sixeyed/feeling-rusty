@@ -160,6 +160,8 @@ struct Kept {
     head: Vec<u8>,
     tail: std::collections::VecDeque<u8>,
     dropped: usize,
+    /// The last byte dropped, which says whether the tail starts on a whole line.
+    last_dropped: u8,
     head_limit: usize,
     tail_limit: usize,
 }
@@ -170,6 +172,7 @@ impl Kept {
             head: Vec::new(),
             tail: std::collections::VecDeque::new(),
             dropped: 0,
+            last_dropped: 0,
             head_limit,
             tail_limit,
         }
@@ -183,13 +186,17 @@ impl Kept {
         if bytes.len() > self.tail_limit {
             let skip = bytes.len() - self.tail_limit;
             self.dropped += skip + self.tail.len();
+            self.last_dropped = bytes[skip - 1];
             self.tail.clear();
             bytes = &bytes[skip..];
         }
         self.tail.extend(bytes);
         let over = self.tail.len().saturating_sub(self.tail_limit);
-        self.tail.drain(..over);
-        self.dropped += over;
+        if over > 0 {
+            self.last_dropped = self.tail[over - 1];
+            self.tail.drain(..over);
+            self.dropped += over;
+        }
     }
 
     /// The output as text. Where some was dropped, the cut is moved out to whole lines and
@@ -206,7 +213,11 @@ impl Kept {
             .iter()
             .rposition(|&b| b == b'\n')
             .map_or(0, |at| at + 1);
-        let tail_start = tail.iter().position(|&b| b == b'\n').map_or(0, |at| at + 1);
+        let tail_start = if self.last_dropped == b'\n' {
+            0
+        } else {
+            tail.iter().position(|&b| b == b'\n').map_or(0, |at| at + 1)
+        };
         let dropped = self.dropped + (self.head.len() - head_end) + tail_start;
         format!(
             "{}[{dropped} bytes of output were cut here]\n{}",
@@ -281,8 +292,13 @@ pub fn kill_running() {
 /// place when it returns.
 #[cfg(unix)]
 pub fn exit_on(signals: &[tokio::signal::unix::SignalKind]) -> std::io::Result<()> {
+    use tokio::signal::unix::SignalKind;
+    // Under `nohup`, SIGHUP is ignored, and a handler would undo that: the engine would stop
+    // when the terminal closed. So a hang-up that is ignored stays ignored.
+    let leave_alone = signals.contains(&SignalKind::hangup()) && hangup_is_ignored();
     let mut streams = signals
         .iter()
+        .filter(|&&kind| !(leave_alone && kind == SignalKind::hangup()))
         .map(|&kind| Ok((kind, tokio::signal::unix::signal(kind)?)))
         .collect::<std::io::Result<Vec<_>>>()?;
     tokio::spawn(async move {
@@ -297,6 +313,23 @@ pub fn exit_on(signals: &[tokio::signal::unix::SignalKind]) -> std::io::Result<(
         std::process::exit(128 + kind.as_raw_value());
     });
     Ok(())
+}
+
+/// Is SIGHUP ignored in this process, as `nohup` leaves it? An ignored signal stays ignored
+/// across `exec`, and a shell can't reset one it was started with, so a shell that sends itself
+/// SIGHUP survives it only if it was ignored here. (Reading the disposition directly takes
+/// `sigaction`, which is `unsafe`.) Ask before installing any handler for it: a handler isn't
+/// inherited, so after that the shell would see the default. If the shell can't be run, the
+/// answer is no.
+#[cfg(unix)]
+fn hangup_is_ignored() -> bool {
+    std::process::Command::new("sh")
+        .args(["-c", "kill -HUP $$"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
 }
 
 /// Stopping cargo's process group, and reaping what was in it.
@@ -2119,6 +2152,16 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
         let mut kept = Kept::new(4, 4);
         kept.push(b"ab\ncdefghijklmnop\nqr\n");
         assert_eq!(kept.text(), "ab\n[15 bytes of output were cut here]\nqr\n");
+        // The kept tail starts exactly on a line: that line stays.
+        let mut kept = Kept::new(4, 4);
+        kept.push(b"aaa\nbbb\nccc\nddd\n");
+        assert_eq!(kept.text(), "aaa\n[8 bytes of output were cut here]\nddd\n");
+        // The same, a line at a time.
+        let mut kept = Kept::new(4, 4);
+        for line in [b"aaa\n", b"bbb\n", b"ccc\n", b"ddd\n"] {
+            kept.push(line);
+        }
+        assert_eq!(kept.text(), "aaa\n[8 bytes of output were cut here]\nddd\n");
     }
 
     /// Run in a process of its own by `a_signal_to_the_engine_stops_its_running_checks`: the
@@ -2174,35 +2217,15 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
     #[tokio::test]
     async fn a_signal_to_the_engine_stops_its_running_checks() {
         use rustix::process::Signal;
+        // Where no init reaps orphans (a container running the tests as PID 1), the killed test
+        // binary must be reaped here, as the engine would reap it as PID 1.
+        adopt_orphans();
         let work = tempfile::tempdir().unwrap();
         let pid_file = work.path().join("stuck.pid");
         let source = stuck_test(&pid_file).replace("\n    ", "\n");
         crate_with_tests(&work.path().join("crate"), &[("core", source.trim_start())]);
         for (signal, number) in [(Signal::INT, 2), (Signal::TERM, 15), (Signal::HUP, 1)] {
-            let _ = std::fs::remove_file(&pid_file);
-            let mut engine = tokio::process::Command::new(std::env::current_exe().unwrap())
-                .args([
-                    "checks::tests::hangs_until_signalled",
-                    "--exact",
-                    "--ignored",
-                    "--test-threads=1",
-                ])
-                .env("RUSTY_TEST_SIGNAL_WORK", work.path())
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .kill_on_drop(true)
-                .spawn()
-                .unwrap();
-            // The test binary is running once it has written its pid (the first time round
-            // includes the build).
-            for _ in 0..1200 {
-                if std::fs::read_to_string(&pid_file).is_ok_and(|p| !p.is_empty()) {
-                    break;
-                }
-                tokio::time::sleep(Duration::from_millis(100)).await;
-            }
-            let stuck = pid_in(&pid_file);
+            let (mut engine, stuck) = start_a_hung_check(work.path(), false).await;
             let engine_pid = i32::try_from(engine.id().unwrap()).unwrap();
             rustix::process::kill_process(
                 rustix::process::Pid::from_raw(engine_pid).unwrap(),
@@ -2219,6 +2242,62 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
                 "after {signal:?} the hung test binary is still there"
             );
         }
+        // Started with SIGHUP ignored, as under `nohup`: a hang-up changes nothing.
+        let (mut engine, stuck) = start_a_hung_check(work.path(), true).await;
+        let engine_pid =
+            rustix::process::Pid::from_raw(i32::try_from(engine.id().unwrap()).unwrap()).unwrap();
+        rustix::process::kill_process(engine_pid, Signal::HUP).unwrap();
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert!(
+            engine.try_wait().unwrap().is_none(),
+            "an ignored SIGHUP stopped the engine"
+        );
+        rustix::process::kill_process(engine_pid, Signal::TERM).unwrap();
+        let status = tokio::time::timeout(Duration::from_secs(20), engine.wait())
+            .await
+            .expect("the engine didn't exit on SIGTERM")
+            .unwrap();
+        assert_eq!(status.code(), Some(143));
+        assert!(
+            gone_reaping_if_ours(stuck).await,
+            "the hung test binary is still there"
+        );
+    }
+
+    /// Start `hangs_until_signalled` in a process of its own, with SIGHUP ignored or not, and
+    /// wait until its hung test binary is running: the engine and the binary's pid.
+    #[cfg(unix)]
+    async fn start_a_hung_check(work: &Path, ignore_hangup: bool) -> (tokio::process::Child, i32) {
+        let pid_file = work.join("stuck.pid");
+        let _ = std::fs::remove_file(&pid_file);
+        let trap = if ignore_hangup { "trap '' HUP; " } else { "" };
+        // The shell sets the disposition, then becomes the test binary, keeping its pid.
+        let mut engine = tokio::process::Command::new("sh");
+        engine
+            .arg("-c")
+            .arg(format!("{trap}exec \"$0\" \"$@\""))
+            .arg(std::env::current_exe().unwrap())
+            .args([
+                "checks::tests::hangs_until_signalled",
+                "--exact",
+                "--ignored",
+                "--test-threads=1",
+            ])
+            .env("RUSTY_TEST_SIGNAL_WORK", work)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .kill_on_drop(true);
+        let engine = engine.spawn().unwrap();
+        // The test binary is running once it has written its pid (the first time round
+        // includes the build).
+        for _ in 0..1200 {
+            if std::fs::read_to_string(&pid_file).is_ok_and(|p| !p.is_empty()) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        (engine, pid_in(&pid_file))
     }
 
     #[test]
