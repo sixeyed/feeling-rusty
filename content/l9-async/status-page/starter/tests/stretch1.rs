@@ -1,6 +1,6 @@
 mod common;
 
-use common::{eventually, ms, nobody_listening, secs, within_five_seconds, Fakes};
+use common::{eventually, ms, nobody_listening, secs, within_two_seconds, Fakes};
 use l9_status_page::{client, Board, Check, Checker, Problem, Status};
 use tokio::time::{sleep, Instant};
 
@@ -31,7 +31,7 @@ async fn check_all_records_every_endpoint_on_the_board() {
     let board = Board::new(&endpoints);
     let checker = Checker::new(client(secs(2)), endpoints);
 
-    within_five_seconds("check_all to finish", checker.check_all(&board)).await;
+    within_two_seconds("check_all to finish", checker.check_all(&board)).await;
 
     assert_eq!(
         board.all(),
@@ -69,7 +69,7 @@ async fn check_all_keeps_to_its_limit() {
     );
 
     fakes.open_gate();
-    within_five_seconds("check_all to finish once the gate opened", round)
+    within_two_seconds("check_all to finish once the gate opened", round)
         .await
         .expect("check_all panicked");
     assert_eq!(
@@ -78,6 +78,33 @@ async fn check_all_keeps_to_its_limit() {
         "with a limit of 2, this many checks were in flight at once"
     );
     assert!(board.all().iter().all(|check| check.status.is_up()));
+}
+
+#[tokio::test]
+async fn a_slow_check_holds_one_slot_not_the_round() {
+    let fakes = Fakes::start().await;
+    let endpoints = vec![
+        fakes.endpoint("slow", "/held/slow"),
+        fakes.endpoint("shop", "/up/1.0.0"),
+        fakes.endpoint("search", "/up/2.0.0"),
+    ];
+    let board = Board::new(&endpoints);
+    let checker = Checker::new(client(secs(5)), endpoints).max_concurrent(2);
+
+    let round = tokio::spawn({
+        let board = board.clone();
+        async move { checker.check_all(&board).await }
+    });
+    eventually(
+        "both quick endpoints to be checked while the slow one holds one of the 2 slots",
+        || fakes.hits("/up/1.0.0") == 1 && fakes.hits("/up/2.0.0") == 1,
+    )
+    .await;
+
+    fakes.open_gate();
+    within_two_seconds("check_all to finish once the gate opened", round)
+        .await
+        .expect("check_all panicked");
 }
 
 #[tokio::test]
@@ -102,7 +129,7 @@ async fn check_all_records_each_result_as_it_comes_in() {
     assert_eq!(board.get("slow").unwrap().status, Status::Unchecked);
 
     fakes.open_gate();
-    within_five_seconds("check_all to finish once the gate opened", round)
+    within_two_seconds("check_all to finish once the gate opened", round)
         .await
         .expect("check_all panicked");
     assert_eq!(board.get("slow"), Some(up("slow", "1.0.0")));

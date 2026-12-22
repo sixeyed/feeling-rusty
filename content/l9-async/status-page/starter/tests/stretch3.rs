@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use axum::routing::get;
 use axum::Router;
-use common::{eventually, http, ms, secs, within_five_seconds, Fakes};
+use common::{eventually, http, ms, secs, within_two_seconds, Fakes};
 use l9_status_page::{client, router, run, Board, Checker};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Notify;
@@ -49,7 +49,7 @@ async fn the_checker_stops_when_its_token_is_cancelled() {
     .await;
 
     stop.cancel();
-    within_five_seconds(
+    within_two_seconds(
         "the checker's task to end, after its token was cancelled",
         checker,
     )
@@ -66,28 +66,33 @@ async fn the_checker_stops_when_its_token_is_cancelled() {
 }
 
 #[tokio::test]
-async fn the_checker_stops_in_the_middle_of_a_check() {
+async fn the_checker_stops_in_the_middle_of_a_check_and_drops_it() {
     let fakes = Fakes::start().await;
-    let endpoints = vec![fakes.endpoint("reports", "/silent")];
+    let endpoints = vec![fakes.endpoint("reports", "/held/reports")];
     let board = Board::new(&endpoints);
     let stop = CancellationToken::new();
 
-    // The client would wait a minute for an answer that never comes.
+    // The gate stays shut, and the client would wait a minute for it.
     let checker = Checker::new(client(secs(60)), endpoints)
         .stop_on(stop.clone())
         .spawn(board);
-    eventually("the checker to start checking", || {
-        fakes.hits("/silent") >= 1
+    eventually("the checker's check to be in flight", || {
+        fakes.in_flight() >= 1
     })
     .await;
 
     stop.cancel();
-    within_five_seconds(
+    within_two_seconds(
         "the checker's task to end, after its token was cancelled while a check was in flight",
         checker,
     )
     .await
     .expect("the checker's task panicked");
+    eventually(
+        "the check in flight to be dropped, after the checker's task ended",
+        || fakes.in_flight() == 0,
+    )
+    .await;
 }
 
 #[tokio::test]
@@ -103,7 +108,7 @@ async fn run_returns_once_shutdown_is_cancelled() {
 
     // An answered request leaves its connection open for the next one.
     let client = http();
-    let response = within_five_seconds(
+    let response = within_two_seconds(
         "the status page to answer",
         client.get(format!("http://{address}/status")).send(),
     )
@@ -111,7 +116,7 @@ async fn run_returns_once_shutdown_is_cancelled() {
     assert!(response.is_ok(), "GET /status failed: {response:?}");
 
     shutdown.cancel();
-    within_five_seconds("run to return, after shutdown was cancelled", page)
+    within_two_seconds("run to return, after shutdown was cancelled", page)
         .await
         .expect("run panicked")
         .expect("run returned an error");
@@ -147,7 +152,7 @@ async fn run_lets_a_request_in_flight_finish_before_it_returns() {
     });
 
     let request = tokio::spawn(http().get(format!("http://{address}/slow")).send());
-    within_five_seconds(
+    within_two_seconds(
         "the slow request to reach the status page",
         started.notified(),
     )
@@ -158,7 +163,7 @@ async fn run_lets_a_request_in_flight_finish_before_it_returns() {
     let returned_early = tokio::time::timeout(ms(300), &mut page).await.ok();
     finish.notify_one();
 
-    let response = within_five_seconds("the request in flight to be answered", request)
+    let response = within_two_seconds("the request in flight to be answered", request)
         .await
         .expect("the request's task panicked")
         .unwrap_or_else(|error| panic!("the request in flight lost its answer: {error}"));
@@ -167,7 +172,7 @@ async fn run_lets_a_request_in_flight_finish_before_it_returns() {
 
     let result = match returned_early {
         Some(result) => result,
-        None => within_five_seconds("run to return", &mut page).await,
+        None => within_two_seconds("run to return", &mut page).await,
     };
     result
         .expect("run panicked")
@@ -189,7 +194,7 @@ async fn run_refuses_new_connections_once_it_has_returned() {
         idle_checker(&shutdown),
         shutdown.clone(),
     ));
-    let response = within_five_seconds(
+    let response = within_two_seconds(
         "the status page to answer",
         http().get(format!("http://{address}/status")).send(),
     )
@@ -197,12 +202,12 @@ async fn run_refuses_new_connections_once_it_has_returned() {
     assert!(response.is_ok(), "GET /status failed: {response:?}");
 
     shutdown.cancel();
-    within_five_seconds("run to return, after shutdown was cancelled", page)
+    within_two_seconds("run to return, after shutdown was cancelled", page)
         .await
         .expect("run panicked")
         .expect("run returned an error");
 
-    let connected = within_five_seconds(
+    let connected = within_two_seconds(
         "a connection to the stopped status page",
         TcpStream::connect(address),
     )
@@ -236,12 +241,41 @@ async fn run_waits_for_the_checker_to_stop() {
     ));
 
     shutdown.cancel();
-    within_five_seconds("run to return, after shutdown was cancelled", page)
+    within_two_seconds("run to return, after shutdown was cancelled", page)
         .await
         .expect("run panicked")
         .expect("run returned an error");
     assert!(
         checker_ended.load(Ordering::SeqCst),
         "run returned before the checker's task had ended"
+    );
+}
+
+#[tokio::test]
+async fn run_reports_a_checker_that_panicked() {
+    let (listener, _) = listener().await;
+    let shutdown = CancellationToken::new();
+
+    let checker = tokio::spawn({
+        let shutdown = shutdown.clone();
+        async move {
+            shutdown.cancelled().await;
+            panic!("the checker fell over on its way out");
+        }
+    });
+    let page = tokio::spawn(run(
+        listener,
+        router(Board::default()),
+        checker,
+        shutdown.clone(),
+    ));
+
+    shutdown.cancel();
+    let result = within_two_seconds("run to return, after shutdown was cancelled", page)
+        .await
+        .expect("run itself panicked, rather than returning an error");
+    assert!(
+        result.is_err(),
+        "the checker's task panicked, but run returned Ok"
     );
 }

@@ -7,10 +7,11 @@ use reqwest::Client;
 use crate::{Check, Endpoint, Health, Problem, Status};
 
 /// An HTTP client that gives up on any request that hasn't finished within
-/// `timeout`.
+/// `timeout`, and asks every endpoint directly, never through a proxy.
 pub fn client(timeout: Duration) -> Client {
     Client::builder()
         .timeout(timeout)
+        .no_proxy()
         .build()
         .expect("a client with no TLS has nothing to fail on")
 }

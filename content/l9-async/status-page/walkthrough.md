@@ -5,6 +5,7 @@ Put the request in a helper that can use `?` all the way through, and let `check
 pub fn client(timeout: Duration) -> Client {
     Client::builder()
         .timeout(timeout)
+        .no_proxy()
         .build()
         .expect("a client with no TLS has nothing to fail on")
 }
@@ -47,6 +48,8 @@ The lesson of the stage is the line in `health`. To HTTP, a 503 is an answer lik
 `?` does the rest. Each of the three calls fails with a `reqwest::Error`, and the `From` impl turns it into a `Problem` on the way out. Only an error that came from `error_for_status` has a `status()`, so it goes first.
 
 The client's timeout covers the whole request, from connecting until the body has been read. `tokio::time::timeout` round `send` would also stop a request that never answers, but only that one call: a body that trickles in slowly would get past it, and every caller would have to remember it. On the client, every request made with it has the limit. `ClientBuilder` also has `connect_timeout` and `read_timeout`, for a limit on one part of a request.
+
+`no_proxy` is there because reqwest reads `HTTP_PROXY`, `http_proxy` and `ALL_PROXY` from the environment even with its default features off, and a status page that asks a proxy how a service is finds out how the proxy is.
 
 `Client::new()` in `check` would work, and would throw away a pool of open connections on every call. Build one client and pass it round; cloning it is cloning an `Arc`.
 
@@ -182,8 +185,8 @@ pub async fn run(
 }
 ```
 
-`new` gives the checker a token of its own that nobody cancels, so a checker without `stop_on` runs until it's aborted, as before. When the token wins the race, `select!` drops the round's future, and with it the `JoinSet`, which aborts every check still in it. A check between rounds is the easy case; checking `is_cancelled()` once per loop passes that and fails the test where the token is cancelled while a check waits a minute for an answer. `self.stop.run_until_cancelled(..)`, from `tokio-util`, is the same race in one call.
+`new` gives the checker a token of its own that nobody cancels, so a checker without `stop_on` runs until it's aborted, as before. When the token wins the race, `select!` drops the round's future, and with it the `JoinSet`, which aborts every check still in it. That's why the round keeps its checks in a `JoinSet`: a `Vec` of `JoinHandle`s from `tokio::spawn` passes every earlier test, but dropping a handle detaches its task, so the checks carry on after the checker has stopped, and the test that watches the held check sees its connection stay open. A check between rounds is the easy case; checking `is_cancelled()` once per loop passes that and fails the test where the token is cancelled while a check waits a minute for an answer. `self.stop.run_until_cancelled(..)`, from `tokio-util`, is the same race in one call.
 
-`run` awaits the server first because nothing is served while it waits on anything else. `with_graceful_shutdown` is axum's whole lesson here: when the signal completes it closes the listener, asks each connection to finish its request and close (an idle connection closes at once), and completes only when the last one has. It has no deadline of its own, so a request that never ends holds `run` up for ever; a real service puts a `tokio::time::timeout` round that wait. Cancelling the token after the server is done covers a server that stopped for some other reason.
+`run` awaits the server first because nothing is served while it waits on anything else. `with_graceful_shutdown` is axum's whole lesson here: when the signal completes it closes the listener, asks each connection to finish its request and close (an idle connection closes at once), and completes only when the last one has. It has no deadline of its own, so a request that never ends holds `run` up for ever; a real service puts a `tokio::time::timeout` round that wait. A checker's panic comes back from its handle as a `JoinError`, which `run` passes on as an error rather than unwrapping. Cancelling the token after the server is done covers a server that stopped for some other reason.
 
 In `main`, the Ctrl-C task is a few lines, and in a container you'd listen for `SIGTERM` as well, with `tokio::signal::unix`, since that's what `docker stop` sends. `shutdown.child_token()` for the checker would let something stop the checker alone, as Taxi rank's customers could cancel one booking. Whichever, `main` returns only after `run` has, so the runtime is dropped with nothing left mid-request.

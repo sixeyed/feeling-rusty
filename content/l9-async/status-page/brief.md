@@ -34,7 +34,7 @@ impl Board {
 
 **The crates.** `Cargo.toml` has everything the challenge needs. `reqwest` is the HTTP client, with its default features off and `json` on: that leaves out TLS, so it can only speak plain `http://`, which is all a status page on 127.0.0.1 needs, and nothing has to link OpenSSL. `axum` is the web framework from the tokio project, with `http1`, `json`, `macros` and `tokio`. tokio has `net` for `TcpListener`, `signal` for Ctrl-C, `rt-multi-thread` for `#[tokio::main]`, and `sync` and `time`. `tokio-util` brings `CancellationToken`, from Taxi rank, and `serde` its derives; `serde_json` is for the tests. That's about 85 crates, the most of any challenge so far, so the first build takes a minute or two. Until the core uses it, cargo warns "unused dependency `reqwest`", and the same for `tokio-util` until stretch 3. Leave them in.
 
-**The tests.** This is the one challenge in the level whose tests run in real time, on real sockets. A paused clock moves time on whenever every task is waiting, and a task waiting for a socket counts as waiting, so reqwest's timeout would fire before a server had the chance to answer. Every test that needs a server starts its own on `127.0.0.1:0`, a port the system picks, so nothing leaves the machine. The endpoints your code checks are fakes, from `Fakes` in `tests/common/mod.rs`, a small axum server where the path says how each behaves: `/up/2.4.1` answers `200 OK` with `{"version": "2.4.1", "uptime_secs": 86400}`, `/answers/503` answers with that status and the same healthy body, `/silent` never answers at all, and `/held/...` waits until the test opens a gate. It counts the requests to each path. Real waits are tens of milliseconds, and anything that could wait for ever is cut off after five seconds with "still waiting after 5 seconds for ...", saying what it was waiting for; a correct answer takes a fraction of that. Every test runs on `#[tokio::test]`'s one thread, and nothing depends on it.
+**The tests.** This is the one challenge in the level whose tests run in real time, on real sockets. A paused clock moves time on whenever every task is waiting, and a task waiting for a socket counts as waiting, so reqwest's timeout would fire before a server had the chance to answer. Every test that needs a server starts its own on `127.0.0.1:0`, a port the system picks, so nothing leaves the machine. The endpoints your code checks are fakes, from `Fakes` in `tests/common/mod.rs`, a small axum server where the path says how each behaves: `/up/2.4.1` answers `200 OK` with `{"version": "2.4.1", "uptime_secs": 86400}`, `/answers/503` answers with that status and the same healthy body, `/silent` never answers at all, and `/held/...` waits until the test opens a gate. It counts the requests to each path. Real waits are tens of milliseconds, and anything that could wait for ever is cut off after two seconds with "still waiting after 2 seconds for ...", saying what it was waiting for; a correct answer takes a fraction of that. Every test runs on `#[tokio::test]`'s one thread, and nothing depends on it.
 
 <!-- stage: core -->
 Ask one endpoint how it is.
@@ -66,7 +66,7 @@ pub async fn check(client: &reqwest::Client, endpoint: &Endpoint) -> Check
 
 `Duration` is `std::time::Duration`.
 
-- `client` builds a client that gives up on any request that hasn't finished within `timeout`, with `ClientBuilder::timeout`.
+- `client` builds a client that gives up on any request that hasn't finished within `timeout`, with `ClientBuilder::timeout`, and that never uses a proxy, with `ClientBuilder::no_proxy`. A status page asks each service directly. reqwest otherwise sends requests through any proxy named in `HTTP_PROXY`, `http_proxy` or `ALL_PROXY` in your environment, and doesn't count `NO_PROXY=localhost` as covering 127.0.0.1, so on a machine with a proxy set the tests would fail. Without a proxy set you won't see a difference, but leave it in.
 - `check` asks the endpoint's `url` how it is, and gives back a `Check` with the endpoint's `name`. It never fails: every way an endpoint can let you down is a `Status::Down` with its `Problem`.
 - `Up { version }` when the endpoint answers with a status below 400 and a body that reads as `Health`.
 - `Down { problem: HttpStatus(code) }` when it answers 400 or more, whatever its body says. A service in maintenance answers 503 with its usual body.
@@ -125,7 +125,7 @@ let checker = Checker::new(client(Duration::from_secs(5)), endpoints)
 
 The board is a handle, so a clone of it in each task records on the one board. A check that borrows `self` inside a spawned task stops with **E0521** "borrowed data escapes outside of method", as in Polite fetcher: each task owns what it uses.
 
-The tests count the checks in flight at a gate the test holds closed, so they see the limit but not how you keep it. A pool of worker tasks would pass them too; this stage is about using the semaphore again in a new place, so use one.
+The tests count the checks in flight at a gate the test holds closed, so they see the limit but not how you keep it. They also check that one slow endpoint holds one slot and not the whole round, which rules out checking in fixed batches. A pool of worker tasks would still pass them; this stage is about using the semaphore again in a new place, so use one.
 
 <!-- stage: stretch2 -->
 Now the page itself. Fill in `router` in `src/service.rs`.
@@ -182,8 +182,8 @@ pub async fn run(
 ) -> std::io::Result<()>
 ```
 
-- Once `stop` is cancelled, the checker's task ends: at once, even in the middle of a round, dropping any check in flight, and with nothing left behind that's still checking. A `Checker` without `stop_on` behaves as before.
-- `run` serves `app` on `listener` until `shutdown` is cancelled. Then it lets every request in flight finish, waits for the `checker` task to end, and returns `Ok(())`. It returns only once both have stopped. If the checker's task panicked, return an `Err`; `std::io::Error::other(error)` makes one from a `JoinError`.
+- Once `stop` is cancelled, the checker's task ends: at once, even in the middle of a round, dropping any check in flight, and with nothing left behind that's still checking. A check spawned with `tokio::spawn` and only remembered by its `JoinHandle` carries on when the handle is dropped, so the tests watch the check in flight itself, and expect its connection to be dropped once the task has ended. A `Checker` without `stop_on` behaves as before.
+- `run` serves `app` on `listener` until `shutdown` is cancelled. Then it lets every request in flight finish, waits for the `checker` task to end, and returns `Ok(())`. It returns only once both have stopped. If the checker's task panicked, return an `Err`, not a panic of `run`'s own; `std::io::Error::other(error)` makes one from a `JoinError`. The test for that prints the checker's panic message in its output, which is expected.
 - Change `main` to build the checker with `stop_on`, cancel the token from a task of its own when `tokio::signal::ctrl_c().await` completes, and call `run`.
 
 `run` takes the checker's task rather than a `Checker`, so it waits for whatever it's given: the tests hand it a task that takes a moment to stop. They also give it a router with a route of their own, `/slow`, that answers only when the test says so, and check the order things happen in: that request is answered before `run` returns, and once `run` has returned, nothing at the address takes connections.

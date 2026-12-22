@@ -30,10 +30,15 @@ async fn main() -> std::io::Result<()> {
         let shutdown = shutdown.clone();
         async move {
             match tokio::signal::ctrl_c().await {
-                Ok(()) => println!("Stopping: finishing the requests in flight"),
-                Err(error) => eprintln!("Can't listen for Ctrl-C, so stopping now: {error}"),
+                Ok(()) => {
+                    println!("Stopping: finishing the requests in flight");
+                    shutdown.cancel();
+                }
+                // Stay up: the page can still be stopped the hard way.
+                Err(error) => {
+                    eprintln!("Can't listen for Ctrl-C, so it won't stop the page: {error}")
+                }
             }
-            shutdown.cancel();
         }
     });
 

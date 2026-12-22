@@ -2,7 +2,7 @@
 
 //! Helpers for the tests. Everything here runs in real time on real sockets,
 //! all on 127.0.0.1, so every wait is short and every wait that could last
-//! for ever is bounded.
+//! for ever is cut off after two seconds.
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -32,22 +32,22 @@ pub fn secs(n: u64) -> Duration {
     Duration::from_secs(n)
 }
 
-/// Awaits `future`, and fails the test if it hasn't finished within five
+/// Awaits `future`, and fails the test if it hasn't finished within two
 /// seconds. Only something that waits for ever takes that long here.
-pub async fn within_five_seconds<F: Future>(waiting_for: &str, future: F) -> F::Output {
-    match timeout(secs(5), future).await {
+pub async fn within_two_seconds<F: Future>(waiting_for: &str, future: F) -> F::Output {
+    match timeout(secs(2), future).await {
         Ok(output) => output,
-        Err(_) => panic!("still waiting after 5 seconds for {waiting_for}"),
+        Err(_) => panic!("still waiting after 2 seconds for {waiting_for}"),
     }
 }
 
 /// Waits until `done` says yes, looking every 10ms, and fails the test if it
-/// still says no after five seconds.
+/// still says no after two seconds.
 pub async fn eventually(waiting_for: &str, mut done: impl FnMut() -> bool) {
-    let deadline = Instant::now() + secs(5);
+    let deadline = Instant::now() + secs(2);
     while !done() {
         if Instant::now() > deadline {
-            panic!("still waiting after 5 seconds for {waiting_for}");
+            panic!("still waiting after 2 seconds for {waiting_for}");
         }
         sleep(ms(10)).await;
     }

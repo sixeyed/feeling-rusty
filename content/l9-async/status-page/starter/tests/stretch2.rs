@@ -2,7 +2,7 @@ mod common;
 
 use std::net::SocketAddr;
 
-use common::{http, serve_app, within_five_seconds};
+use common::{http, serve_app, within_two_seconds};
 use l9_status_page::{router, Board, Check, Endpoint, Problem, Status};
 use reqwest::StatusCode;
 
@@ -45,7 +45,7 @@ fn board() -> Board {
 
 /// Asks the status page at `address` for `path`.
 async fn get(address: SocketAddr, path: &str) -> reqwest::Response {
-    within_five_seconds(
+    within_two_seconds(
         &format!("the status page to answer GET {path}"),
         http().get(format!("http://{address}{path}")).send(),
     )
