@@ -181,7 +181,7 @@ Where the level differs from the design above. The design expected no engine cha
     - The engine gains `rustix`, with its `process` feature and on Unix only, for the group signals and the reaping, since the workspace forbids `unsafe`.
   - What it doesn't do:
     - It can't keep any test's printed output, the hung test's or a finished one's: libtest prints a failure's details only once every test has finished.
-    - `doctest`, `clippy` and `fmt` checks still run under the 10-minute build limit and ignore a stop.
+    - `doctest`, `clippy` and `fmt` checks still run under the 10-minute build limit; when that limit stops one, there is no special message and no results so far.
     - The image still has no init process: the engine is PID 1 and reaps only what was in a check's group.
     - On Windows it compiles, and Clippy is clean for `x86_64-pc-windows-gnu`, but nothing runs there. It keeps the old behaviour, stopping cargo only.
     - A SIGTERM, such as `docker stop`'s, now exits at once (before, PID 1 ignored it until Docker's SIGKILL), so a file save in flight is not waited for.
