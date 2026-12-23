@@ -68,7 +68,8 @@ pub unsafe fn total() -> u64 {
 pub unsafe fn tariff() -> &'static Tariff {
     // `TARIFF.get_or_insert_with(Tariff::load)` stopped compiling in the 2024
     // edition, so this goes through a raw pointer instead.
+    let tariff = &raw mut TARIFF;
     // SAFETY: the caller promises nothing else is reading or writing the
     // tariff.
-    unsafe { (*&raw mut TARIFF).get_or_insert_with(Tariff::load) }
+    unsafe { (*tariff).get_or_insert_with(Tariff::load) }
 }

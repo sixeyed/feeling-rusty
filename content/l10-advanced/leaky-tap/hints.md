@@ -32,12 +32,12 @@ A `static` without `mut` is only ever reached through a shared `&`, so it's safe
 In `src/usage.rs`, the two `static mut`s become plain `static`s of those two types, made with their `const` constructors, and the `unsafe` goes from all three functions, signatures, `# Safety` sections and blocks alike. The only design choice left is in `tariff`: which `OnceLock` method takes the loader, so that whichever thread asks first loads it.
 
 <!-- stage: stretch3 -->
-Read each of Miri's reports for the line, then for the test that was running. What do `nothing_above_the_level_is_none` and `swapping_a_reading_with_itself_changes_nothing` give these two methods that the other tests don't?
+Read each of Miri's reports for the line, then down its backtrace for the test that called it. What do `nothing_above_the_level_is_none` and `swapping_a_reading_with_itself_changes_nothing` give these two methods that the other tests don't?
 
 ---
 
-`sub` is only allowed to land inside the allocation or one past its end: moving one before the start is UB even if you never read there. And two `&mut` to the same reading can't both be alive at once, which is what `swap(1, 1)` makes. Slices have `swap`, and their iterators have `rposition`, a search from the back that gives a position.
+`sub` is only allowed to land inside the allocation or one past its end: moving one before the start is UB even if you never read there. And two `&mut` to the same reading can't both be alive at once, which is what `swap(1, 1)` makes. Safe Rust has a method for each job that keeps to both rules for you.
 
 ---
 
-In `last_above`, the pointer walk and its loop go, and what replaces them searches `self.litres` from the newest end for the first reading above the level. In `swap`, keep the `assert!`, since the test checks its message, and hand the swap itself to the vector instead of making two references by hand. Then `src/history.rs` has no `unsafe` left.
+In `last_above`, the pointer walk and its loop go, and what replaces them searches `self.litres` from the newest end with the slice iterator's `rposition`. In `swap`, keep the `assert!`, since the test checks its message, and hand the swap itself to the slice's own `swap` instead of making two references by hand. Then `src/history.rs` has no `unsafe` left.

@@ -24,7 +24,7 @@ checks = [
   { kind = "test" },
   { kind = "miri", starter_fails = true },
   { kind = "clippy" },
-  { kind = "source", file = "src/fill.rs", needs = ["MaybeUninit"], forbids = ["uninit().assume_init()", "uninit() .assume_init()"], message = "Keep MaybeUninit, and assume the array is initialised only once it is" },
+  { kind = "source", file = "src/fill.rs", needs = ["MaybeUninit::"], forbids = ["uninit().assume_init()", "uninit() .assume_init()", "zeroed().assume_init()", "zeroed() .assume_init()", "mem::zeroed"], message = "Use MaybeUninit, with no uninit().assume_init(), zeroed().assume_init() or mem::zeroed" },
 ]
 
 [[stage]]

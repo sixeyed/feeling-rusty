@@ -1,4 +1,4 @@
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Barrier, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
 use l10_leaky_tap::usage::{Tariff, record, tariff, total};
@@ -25,16 +25,20 @@ fn recording_adds_to_the_total() {
 fn meters_on_eight_threads_lose_nothing() {
     let _turn = one_at_a_time();
     let before = total();
+    // Every thread waits here until all eight are ready, so they all record
+    // at the same time rather than one after another.
+    let start = Barrier::new(8);
     thread::scope(|s| {
         for _ in 0..8 {
             s.spawn(|| {
-                for _ in 0..1000 {
+                start.wait();
+                for _ in 0..100_000 {
                     record(1);
                 }
             });
         }
     });
-    assert_eq!(total() - before, 8000);
+    assert_eq!(total() - before, 800_000);
 }
 
 #[test]
