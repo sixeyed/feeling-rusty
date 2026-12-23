@@ -1,0 +1,46 @@
+id = "l10-smoke-alarm"
+title = "Smoke alarm"
+level = 10
+order = 20
+kind = "extend"
+summary = "The library inside a smoke alarm. Make the compiler warn its users, give it an optional Celsius feature, build it differently for debug and test, and write a crash report from a panic hook."
+estimate_minutes = 45
+topics = ["attributes", "cfg", "panic-hooks-and-backtraces"]
+prerequisites = ["l10-seating-plan"]
+
+[[stage]]
+id = "core"
+title = "Tell the compiler what you mean"
+checks = [
+  { kind = "test" },
+  { kind = "clippy" },
+]
+
+[[stage]]
+id = "stretch1"
+title = "An optional feature"
+checks = [
+  { kind = "test" },
+  { kind = "test", target = "stretch1_celsius", features = ["celsius"] },
+  { kind = "clippy" },
+]
+
+[[stage]]
+id = "stretch2"
+title = "One crate, several builds"
+checks = [
+  { kind = "test" },
+  { kind = "test", target = "stretch2_celsius", features = ["celsius"] },
+  { kind = "unit" },
+  { kind = "source", file = "src/reading.rs", needs = ["cfg_attr"], message = "Make the dead_code expectation on celsius_tenths depend on the feature with cfg_attr" },
+  { kind = "clippy" },
+]
+
+[[stage]]
+id = "stretch3"
+title = "Write down what went wrong"
+checks = [
+  { kind = "test" },
+  { kind = "source", file = "src/crash.rs", needs = ["Backtrace::capture"], message = "Take the backtrace with Backtrace::capture" },
+  { kind = "clippy" },
+]
