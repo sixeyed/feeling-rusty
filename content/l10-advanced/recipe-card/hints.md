@@ -40,4 +40,4 @@ Three ideas, one per macro. An `expr` capture stays one expression when it's put
 
 ---
 
-For `half_batch!`, write the expansion with the capture in brackets before you divide. For `count_steps!`, count the trees in the call, not the words, since each call peels one tree off the front. For `season!`, write down which `salt` each `salt` in the expansion is: one was written by the caller, one by the macro.
+For `half_batch!`, write out the expansion and mark where the capture begins and ends before you work anything out. For `count_steps!`, write each call the macro makes on its own line, until one matches the first arm. For `season!`, write out the expansion and label each `salt` in it with the line of code that wrote it, the macro's or the caller's, and look each one up from there.

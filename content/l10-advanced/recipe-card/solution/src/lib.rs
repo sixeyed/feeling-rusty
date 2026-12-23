@@ -1,9 +1,19 @@
 //! Recipe card: the Larder Lane cookery school's recipes, written as
 //! macros that read like the cards on the kitchen wall.
 //!
-//! A unit `recipe!` doesn't know is a mistake it catches while the code
-//! compiles, not one it finds when the program runs. This doc test is for
-//! stretch 2, so leave it here:
+//! A card `recipe!` understands builds a `Recipe`:
+//!
+//! ```
+//! let bread = l10_recipe_card::recipe! {
+//!     title: "Bread",
+//!     serves: 8,
+//!     flour => 1000 g,
+//! };
+//! assert_eq!(bread.lines[0].amount, l10_recipe_card::Amount::Grams(1000));
+//! ```
+//!
+//! A unit it doesn't know is a mistake it catches while the code compiles,
+//! not one it finds when the program runs:
 //!
 //! ```compile_fail
 //! let bread = l10_recipe_card::recipe! {
@@ -12,8 +22,13 @@
 //!     flour => 1 kg,
 //! };
 //! ```
+//!
+//! Both doc tests are for stretch 2, so leave them here.
 
 #![forbid(unsafe_code)]
+
+#[cfg(test)]
+mod from_inside;
 
 /// Reads one field from a recipe card held as text.
 ///

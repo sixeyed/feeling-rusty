@@ -21,6 +21,7 @@ id = "stretch2"
 title = "A whole card, from any crate"
 checks = [
   { kind = "test" },
+  { kind = "unit" },
   { kind = "doctest" },
 ]
 
