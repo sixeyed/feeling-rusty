@@ -1,0 +1,34 @@
+id = "l10-recipe-card"
+title = "Recipe card"
+level = 10
+order = 30
+kind = "write"
+summary = "A cookery school keeps its recipes in Rust that reads like the cards on the kitchen wall. Write macro_rules! macros with fragment specifiers, repetition, several arms, $crate and hygiene, then read three macros you didn't write and say what each call comes to."
+estimate_minutes = 45
+topics = ["declarative-macros", "reading-macros"]
+prerequisites = ["l10-smoke-alarm"]
+
+[[stage]]
+id = "core"
+title = "A word, an expression and a type"
+
+[[stage]]
+id = "stretch1"
+title = "As many as you like"
+
+[[stage]]
+id = "stretch2"
+title = "A whole card, from any crate"
+checks = [
+  { kind = "test" },
+  { kind = "doctest" },
+]
+
+[[stage]]
+id = "stretch3"
+title = "Reading someone else's macros"
+checks = [
+  { kind = "answer", file = "HALF_BATCH.txt", expect = "200" },
+  { kind = "answer", file = "COUNT_STEPS.txt", expect = "6" },
+  { kind = "answer", file = "SEASON.txt", expect = "52" },
+]
