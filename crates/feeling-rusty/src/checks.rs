@@ -68,6 +68,9 @@ pub struct CheckEnv {
     pub miri_toolchain: String,
     /// How long the tests may run under Miri, which is many times slower than a normal run.
     pub miri_timeout: Duration,
+    /// Variables set for every cargo run on top of the engine's own environment: none, except in
+    /// tests that need cargo to see another home or no network.
+    pub cargo_env: Vec<(String, String)>,
 }
 
 impl CheckEnv {
@@ -78,6 +81,7 @@ impl CheckEnv {
             test_timeout: TEST_TIMEOUT,
             miri_toolchain: pinned_miri_toolchain().to_string(),
             miri_timeout: MIRI_TIMEOUT,
+            cargo_env: Vec::new(),
         }
     }
 }
@@ -153,6 +157,7 @@ async fn cargo_on(
         .env("CARGO_TARGET_DIR", &env.target_dir)
         .env("CARGO_TERM_COLOR", "never")
         .env_remove("RUSTFLAGS")
+        .envs(env.cargo_env.iter().map(|(k, v)| (k, v)))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -801,7 +806,49 @@ async fn miri_missing(dir: &Path, env: &CheckEnv) -> Option<String> {
         && Path::new(String::from_utf8_lossy(&out.stdout).trim())
             .join("lib/rustlib/src/rust/library")
             .is_dir());
-    (!has_source).then_some(message)
+    // A prebuilt standard library for Miri (the image's) needs no source: with MIRI_SYSROOT set,
+    // cargo-miri uses it as it is and never builds one.
+    (!has_source && !prebuilt_miri_sysroot(env)).then_some(message)
+}
+
+/// Is `MIRI_SYSROOT` set, for cargo, to a directory that exists?
+fn prebuilt_miri_sysroot(env: &CheckEnv) -> bool {
+    let set = env
+        .cargo_env
+        .iter()
+        .rev()
+        .find(|(k, _)| k == "MIRI_SYSROOT")
+        .map(|(_, v)| std::ffi::OsString::from(v))
+        .or_else(|| std::env::var_os("MIRI_SYSROOT"));
+    set.is_some_and(|dir| Path::new(&dir).is_dir())
+}
+
+/// cargo-miri builds Miri's own copy of the standard library the first time it runs for a
+/// toolchain, and that needs the crates the standard library uses: offline, with none cached, it
+/// fails before anything of the learner's is built.
+fn miri_setup_failed(stderr: &str) -> bool {
+    stderr.contains("failed to build sysroot")
+}
+
+/// The skipped row for a Miri that couldn't build its standard library; `output` is what it said,
+/// tidied: a "fatal error" line, the cargo command it ran (long, and left out here), and cargo's
+/// own errors after "stderr:".
+fn miri_setup_message(toolchain: &str, output: &str) -> String {
+    let fatal = output
+        .lines()
+        .find_map(|l| l.find("fatal error").map(|at| &l[at..]))
+        .unwrap_or("fatal error: failed to build sysroot");
+    let cargo_said = output
+        .lines()
+        .skip_while(|l| l.trim() != "stderr:")
+        .skip(1)
+        .filter(|l| !l.trim().is_empty())
+        .take(4);
+    let said: Vec<&str> = std::iter::once(fatal).chain(cargo_said).collect();
+    format!(
+        "Miri didn't run: it couldn't build its own copy of the standard library, which it does once for each toolchain and which needs a network connection that first time. The stage's other checks decide whether it passes. To run Miri too, run this once while online, then run the checks again:\n\n    cargo +{toolchain} miri setup\n\nWhat Miri said:\n\n{}",
+        said.join("\n")
+    )
 }
 
 /// A `miri` check: the stage's tests under Miri, once the checks before it pass. Skipped when
@@ -813,8 +860,17 @@ async fn run_miri(
     features: &[String],
     expected: Option<&[String]>,
     title: String,
-    ready: bool,
+    earlier: &[CheckItem],
 ) -> CheckItem {
+    let ready = earlier.iter().all(|i| ran_clean(i.status));
+    // An earlier check that built and passed shows the code builds on stable.
+    let built_on_stable = earlier.iter().any(|i| {
+        i.status == Outcome::Passed
+            && matches!(
+                i.kind,
+                "test" | "unit" | "doctest" | "regression" | "clippy"
+            )
+    });
     if let Some(message) = miri_missing(dir, env).await {
         return CheckItem {
             kind: "miri",
@@ -834,9 +890,24 @@ async fn run_miri(
             output: "Runs once the checks above pass.".into(),
         };
     }
-    run_tests_noting_a_stop(Under::Miri, dir, env, target, features, expected, title)
-        .await
-        .0
+    let mut item =
+        run_tests_noting_a_stop(Under::Miri, dir, env, target, features, expected, title)
+            .await
+            .0;
+    if item.status == Outcome::BuildError {
+        if miri_setup_failed(&item.output) {
+            item.status = Outcome::Skipped;
+            item.tests.clear();
+            item.output = miri_setup_message(&env.miri_toolchain, &item.output);
+        } else if built_on_stable {
+            // A feature the nightly has changed or dropped, say: still the learner's to fix.
+            item.output = format!(
+                "This builds with the stable toolchain but not with {}, which Miri needs.\n\n{}",
+                env.miri_toolchain, item.output
+            );
+        }
+    }
+    item
 }
 
 /// Miri stops the whole test binary at the first undefined behaviour it finds, so libtest never
@@ -1524,8 +1595,8 @@ pub async fn run_stage(
                 let target = target.as_deref().unwrap_or(&stage.id);
                 let expected =
                     (!stage.learner_writes(target)).then(|| stage.test_names[target].as_slice());
-                let ready = items.iter().all(|i: &CheckItem| ran_clean(i.status));
-                items.push(run_miri(dir, env, target, features, expected, title, ready).await);
+                let item = run_miri(dir, env, target, features, expected, title, &items).await;
+                items.push(item);
             }
             CheckSpec::Clippy => {
                 // No point linting code that doesn't build or pass yet.
@@ -2732,6 +2803,108 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
         // A skipped check doesn't hold up clippy, and doesn't fail the stage.
         assert_eq!(r.items[2].status, Outcome::Passed, "{}", r.items[2].output);
         assert_eq!(r.status, Outcome::Passed);
+    }
+
+    /// rustup's home for this machine, so a test can give cargo an empty home and still find the
+    /// installed toolchains.
+    fn rustup_home() -> String {
+        std::env::var("RUSTUP_HOME")
+            .unwrap_or_else(|_| format!("{}/.rustup", std::env::var("HOME").expect("HOME is set")))
+    }
+
+    #[tokio::test]
+    async fn a_miri_check_is_skipped_when_miri_cannot_build_its_standard_library() {
+        let work = tempfile::tempdir().unwrap();
+        let dir = work.path().join("crate");
+        crate_with_tests(&dir, &[("core", UB_TESTS)]);
+        std::fs::write(dir.join("src/lib.rs"), READS_PAST_THE_END).unwrap();
+        let env = CheckEnv::new(work.path().join("target"), work.path().join("scratch"));
+        assert_miri_installed(&env).await;
+        // A first run offline: an empty home, so no standard library built for Miri and no crates
+        // cached to build one from.
+        let home = work.path().join("home");
+        std::fs::create_dir_all(&home).unwrap();
+        let home = home.display().to_string();
+        let env = CheckEnv {
+            cargo_env: vec![
+                ("RUSTUP_HOME".into(), rustup_home()),
+                ("HOME".into(), home.clone()),
+                ("CARGO_HOME".into(), format!("{home}/.cargo")),
+                ("XDG_CACHE_HOME".into(), format!("{home}/.cache")),
+                ("CARGO_NET_OFFLINE".into(), "true".into()),
+            ],
+            ..env
+        };
+        let stage = miri_stage(
+            vec![CheckSpec::default_test(), miri_check()],
+            &["a_first", "b_reads", "c_last"],
+        );
+        let challenge = challenge_in(&dir, vec![stage.clone()]);
+        let r = run_stage(&challenge, &stage, &dir, &dir, &env).await;
+        assert_eq!(r.items[0].status, Outcome::Passed, "{}", r.items[0].output);
+        let miri = &r.items[1];
+        assert_eq!(miri.status, Outcome::Skipped, "{}", miri.output);
+        assert!(miri.tests.is_empty());
+        assert!(
+            miri.output.starts_with(
+                "Miri didn't run: it couldn't build its own copy of the standard library"
+            ),
+            "{}",
+            miri.output
+        );
+        assert!(
+            miri.output
+                .contains(&format!("cargo +{} miri setup", env.miri_toolchain)),
+            "{}",
+            miri.output
+        );
+        assert!(
+            miri.output.contains("failed to build sysroot"),
+            "{}",
+            miri.output
+        );
+        assert_eq!(r.status, Outcome::Passed);
+    }
+
+    #[test]
+    fn only_a_failed_sysroot_build_counts_as_miri_being_unable_to_set_up() {
+        assert!(miri_setup_failed(
+            "Preparing a sysroot for Miri (target: aarch64-unknown-linux-gnu)... fatal error: failed to build sysroot: detected a concurrent sysroot build with different settings"
+        ));
+        assert!(!miri_setup_failed(
+            "error[E0658]: use of unstable library feature"
+        ));
+    }
+
+    #[tokio::test]
+    async fn a_miri_build_error_after_a_stable_build_says_it_is_the_nightly() {
+        let work = tempfile::tempdir().unwrap();
+        let dir = work.path().join("crate");
+        crate_with_tests(&dir, &[("core", "#[test]\nfn fine() {}\n")]);
+        // Builds on stable; a compile_error! that only Miri's build sees stands in for a change
+        // only the nightly has, so the Miri build fails while the ordinary one passes.
+        std::fs::write(
+            dir.join("src/lib.rs"),
+            "#[cfg(not(miri))]\npub fn one() -> u32 {\n    1\n}\n\n#[cfg(miri)]\ncompile_error!(\"only under Miri\");\n",
+        )
+        .unwrap();
+        let env = CheckEnv::new(work.path().join("target"), work.path().join("scratch"));
+        assert_miri_installed(&env).await;
+        let stage = miri_stage(vec![CheckSpec::default_test(), miri_check()], &["fine"]);
+        let challenge = challenge_in(&dir, vec![stage.clone()]);
+        let r = run_stage(&challenge, &stage, &dir, &dir, &env).await;
+        assert_eq!(r.items[0].status, Outcome::Passed, "{}", r.items[0].output);
+        let miri = &r.items[1];
+        assert_eq!(miri.status, Outcome::BuildError);
+        assert!(
+            miri.output.starts_with(&format!(
+                "This builds with the stable toolchain but not with {}, which Miri needs.",
+                env.miri_toolchain
+            )),
+            "{}",
+            miri.output
+        );
+        assert!(miri.output.contains("only under Miri"), "{}", miri.output);
     }
 
     #[test]

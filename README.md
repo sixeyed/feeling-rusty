@@ -30,7 +30,7 @@ That installs the `rusty` command, which starts the app on http://127.0.0.1:7878
 
 ### Or run it in a container
 
-No Rust install needed; the image has the toolchain, clippy, rustfmt and Claude Code in it, for amd64 and arm64:
+No Rust install needed; the image has the toolchain, clippy, rustfmt and Claude Code in it, for amd64 and arm64. It also carries a pinned nightly with Miri, which some Level 10 stages run:
 
 ```
 docker run -d -p 7878:7878 -v feeling-rusty:/data -e RUSTY_ALLOWED_HOSTS=localhost ghcr.io/sixeyed/feeling-rusty:0.1

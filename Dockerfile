@@ -21,20 +21,31 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     cargo build --release --locked && cp target/release/rusty /usr/local/bin/rusty
 
 FROM rust:${RUST_VERSION}-slim-${DEBIAN}
-ARG CLAUDE_CODE_VERSION=2.1.333
 
-# The nightly the miri check runs Miri with, pinned in miri-toolchain (its first line that isn't
-# a comment). It goes beside the stable toolchain, with the standard library's source that Miri
-# builds its own copy of the standard library from.
-COPY --chown=10001:10001 miri-toolchain /tmp/miri-toolchain
 RUN apt-get update \
  && apt-get install -y --no-install-recommends git ca-certificates curl \
  && rm -rf /var/lib/apt/lists/* \
  && rustup component add clippy rustfmt \
- && rustup toolchain install "$(grep -m1 -v -E '^[[:space:]]*(#|$)' /tmp/miri-toolchain | tr -d '[:space:]')" \
-      --profile minimal --component miri,rust-src \
  && useradd --create-home --uid 10001 --shell /bin/bash rusty \
  && mkdir -p /data && chown rusty:rusty /data
+
+# The nightly the miri check runs Miri with, pinned in miri-toolchain (its first line that isn't
+# a comment), beside the stable toolchain, and Miri's own copy of the standard library, built
+# now into a fixed place any user can read. With MIRI_SYSROOT set, cargo-miri uses that copy as
+# it is and never tries to build one, so a check needs no network, no home directory and no
+# cache. (Left to find its own, it looks in ~/.cache/miri and rebuilds whenever the hash of the
+# library source's file times changes, and an image layer keeps those times only to the second:
+# the copy built here was always stale at run time, and the rebuild couldn't replace it.) The
+# library source is only needed for that build, so it goes again, and so do the crates the
+# build downloaded.
+ENV MIRI_SYSROOT=/usr/local/lib/miri-sysroot
+COPY miri-toolchain /tmp/miri-toolchain
+RUN toolchain=$(grep -m1 -v -E '^[[:space:]]*(#|$)' /tmp/miri-toolchain | tr -d '[:space:]') \
+ && rustup toolchain install "$toolchain" --profile minimal --component miri,rust-src \
+ && CARGO_HOME=/tmp/miri-cargo cargo "+$toolchain" miri setup \
+ && rustup component remove --toolchain "$toolchain" rust-src \
+ && chmod -R a+rX "$MIRI_SYSROOT" \
+ && rm -rf /tmp/miri-cargo /tmp/miri-toolchain
 
 USER rusty
 WORKDIR /home/rusty
@@ -44,13 +55,11 @@ ENV CARGO_HOME=/home/rusty/.cargo \
     PATH=/home/rusty/.local/bin:/home/rusty/.cargo/bin:/usr/local/cargo/bin:$PATH \
     DISABLE_AUTOUPDATER=1
 
+# Declared here, not at the top of the stage: every RUN after an ARG is rebuilt when it changes,
+# so a new Claude Code version doesn't rebuild the layers above.
+ARG CLAUDE_CODE_VERSION=2.1.333
 RUN curl -fsSL https://claude.ai/install.sh | bash -s ${CLAUDE_CODE_VERSION} \
  && claude --version
-
-# Build Miri's standard library now, as this user, into ~/.cache/miri where Miri looks for it, so
-# a miri check needs no network and doesn't spend its first run building it.
-RUN cargo "+$(grep -m1 -v -E '^[[:space:]]*(#|$)' /tmp/miri-toolchain | tr -d '[:space:]')" miri setup \
- && rm /tmp/miri-toolchain
 
 # Download the crates the challenges use, so the first check of a Level 7 or
 # later challenge doesn't wait on serde, proptest and tokio. A solution can

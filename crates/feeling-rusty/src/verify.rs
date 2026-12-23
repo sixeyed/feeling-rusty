@@ -226,15 +226,21 @@ async fn dynamic_problems(c: &Challenge, env: &CheckEnv) -> Dynamic {
     let dir = work.path().join(&c.id);
     let starter = c.starter_dir();
 
-    // 1. The starter, with only the core tests, must not already pass.
+    // 1. The starter, with only the core tests, must not already pass, with its miri checks
+    // left out: they're skipped where Miri isn't installed, so they can't be what fails.
     if let Err(e) = copy_tree(&starter, &dir, &|rel| {
         c.stage_of_test_file(rel).is_some_and(|s| s.id != core.id)
     }) {
         return failed(format!("could not copy the starter: {e:#}"));
     }
+    let core = &without_miri(core);
     let r = checks::run_stage(c, core, &dir, &starter, env).await;
     if r.status == Outcome::Passed {
-        problems.push("the starter already passes the core stage".into());
+        problems.push(if has_miri(&c.stages[0]) {
+            format!("the starter already passes the core stage's checks other than miri. {NEEDS_AN_ORDINARY_CHECK}")
+        } else {
+            "the starter already passes the core stage".into()
+        });
     }
     let build_output: Vec<&str> = r
         .items
@@ -249,7 +255,8 @@ async fn dynamic_problems(c: &Challenge, env: &CheckEnv) -> Dynamic {
     }
     problems.extend(core_problem);
 
-    // 1b. Each miri check with starter_fails must fail on the starter.
+    // 1b. Every later stage with a miri check must also fail on the starter without it, and each
+    // miri check with starter_fails must find undefined behaviour there.
     let on_starter = miri_on_starter(c, &work.path().join(format!("{}-starter", c.id)), env).await;
     problems.extend(on_starter.problems);
     miri_skipped += on_starter.miri_skipped;
@@ -342,12 +349,69 @@ async fn solution_lint_problems(dir: &Path, env: &CheckEnv) -> Vec<String> {
     problems
 }
 
-/// Each `miri` check with `starter_fails` must find undefined behaviour in the starter, with all
-/// its test files in `dir`, wherever Miri is installed. It runs alone, not after the stage's other
-/// checks, so it runs even where the starter's tests fail.
+const NEEDS_AN_ORDINARY_CHECK: &str = "A stage needs an ordinary check its starter fails: a miri check is skipped where Miri isn't installed, so a stage only Miri fails on the starter could be passed without changing anything.";
+
+fn has_miri(stage: &Stage) -> bool {
+    stage
+        .checks
+        .iter()
+        .any(|c| matches!(c, CheckSpec::Miri { .. }))
+}
+
+/// The stage with its `miri` checks left out.
+fn without_miri(stage: &Stage) -> Stage {
+    Stage {
+        checks: stage
+            .checks
+            .iter()
+            .filter(|c| !matches!(c, CheckSpec::Miri { .. }))
+            .cloned()
+            .collect(),
+        ..stage.clone()
+    }
+}
+
+/// Did a `miri` check fail because Miri found something, rather than for a failed assertion, an
+/// operation Miri doesn't support or the time limit? Miri reports undefined behaviour (data races
+/// and Stacked or Tree Borrows violations included) as "Undefined Behavior", and a leak as
+/// "memory leaked".
+fn miri_found_something(output: &str) -> bool {
+    output.contains("Undefined Behavior") || output.contains("memory leaked")
+}
+
+/// On the starter, with all its test files in `dir`: every stage after the core that has a `miri`
+/// check must fail its other checks (the core is checked that way in step 1), and each `miri`
+/// check with `starter_fails` must find undefined behaviour wherever Miri is installed. That one
+/// runs alone, not after the stage's other checks, so it runs even where the starter's tests fail.
 async fn miri_on_starter(c: &Challenge, dir: &Path, env: &CheckEnv) -> Dynamic {
     let mut found = Dynamic::default();
-    for stage in &c.stages {
+    for (i, stage) in c.stages.iter().enumerate() {
+        let starter_fails = stage.checks.iter().any(|c| {
+            matches!(
+                c,
+                CheckSpec::Miri {
+                    starter_fails: true,
+                    ..
+                }
+            )
+        });
+        if !has_miri(stage) || (i == 0 && !starter_fails) {
+            continue;
+        }
+        if !dir.exists()
+            && let Err(e) = copy_tree(&c.starter_dir(), dir, &|_| false)
+        {
+            return failed(format!("could not copy the starter: {e:#}"));
+        }
+        if i > 0 {
+            let r = checks::run_stage(c, &without_miri(stage), dir, &c.starter_dir(), env).await;
+            if r.status == Outcome::Passed {
+                found.problems.push(format!(
+                    "{}: the starter already passes this stage's checks other than miri. {NEEDS_AN_ORDINARY_CHECK}",
+                    stage.id
+                ));
+            }
+        }
         for check in &stage.checks {
             let CheckSpec::Miri {
                 starter_fails: true,
@@ -356,11 +420,6 @@ async fn miri_on_starter(c: &Challenge, dir: &Path, env: &CheckEnv) -> Dynamic {
             else {
                 continue;
             };
-            if !dir.exists()
-                && let Err(e) = copy_tree(&c.starter_dir(), dir, &|_| false)
-            {
-                return failed(format!("could not copy the starter: {e:#}"));
-            }
             let alone = Stage {
                 checks: vec![check.clone()],
                 ..stage.clone()
@@ -368,11 +427,11 @@ async fn miri_on_starter(c: &Challenge, dir: &Path, env: &CheckEnv) -> Dynamic {
             let r = checks::run_stage(c, &alone, dir, &c.starter_dir(), env).await;
             let item = &r.items[0];
             match item.status {
-                Outcome::Failed => {}
+                Outcome::Failed if miri_found_something(&item.output) => {}
                 Outcome::Skipped => found.miri_skipped += 1,
                 status => {
                     let problem = format!(
-                        "{}: {} has starter_fails, so Miri should find undefined behaviour in the starter, but it is {status:?}\n{}",
+                        "{}: {} has starter_fails, so Miri should find undefined behaviour in the starter, but it is {status:?} with no \"Undefined Behavior\" or \"memory leaked\" from Miri\n{}",
                         stage.id,
                         item.title,
                         item.output.lines().take(8).collect::<Vec<_>>().join("\n")
@@ -1272,6 +1331,42 @@ checks = [
                 "stretch2: the test target \"ub.rs\" must be a file name in tests/ without .rs, such as stretch2_serde"
             ]
         );
+    }
+
+    #[test]
+    fn starter_fails_wants_a_finding_from_miri_not_any_failure() {
+        // As nightly-2026-12-23 prints them.
+        for found in [
+            "error: Undefined Behavior: memory access failed: attempting to access 4 bytes",
+            "error: Undefined Behavior: Data race detected between (1) non-atomic write on thread `race` and (2) non-atomic read on thread `unnamed-2` at alloc37",
+            "error: Undefined Behavior: attempting a write access using <134705> at alloc42173[0x0], but that tag does not exist in the borrow stack for this location",
+            "error: Undefined Behavior: write access through <131826> at alloc41318[0x0] is forbidden",
+            "error: memory leaked: alloc42630 (Rust heap, size: 4, align: 4), allocated here:",
+        ] {
+            assert!(miri_found_something(found), "{found}");
+        }
+        for not_found in [
+            "error: unsupported operation: `open` not available when isolation is enabled",
+            "assertion `left == right` failed",
+            "Miri was stopped after 300 seconds.",
+        ] {
+            assert!(!miri_found_something(not_found), "{not_found}");
+        }
+    }
+
+    #[test]
+    fn a_stage_without_miri_keeps_its_other_checks_in_order() {
+        let stage = stage_with(
+            vec![CheckSpec::default_test(), miri(), CheckSpec::Clippy],
+            &[],
+        );
+        assert!(has_miri(&stage));
+        let rest = without_miri(&stage);
+        assert!(!has_miri(&rest));
+        assert!(matches!(
+            rest.checks.as_slice(),
+            [CheckSpec::Test { .. }, CheckSpec::Clippy]
+        ));
     }
 
     #[test]
