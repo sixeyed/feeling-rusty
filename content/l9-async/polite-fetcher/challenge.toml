@@ -1,0 +1,25 @@
+id = "l9-polite-fetcher"
+title = "Polite fetcher"
+level = 9
+order = 30
+kind = "write"
+summary = "Fetch many URLs at once through a function that makes futures, then make it polite: a semaphore that caps how many are in flight, retries with exponential backoff, and a clean stop when a shutdown future completes."
+estimate_minutes = 50
+topics = ["semaphore", "retry-backoff", "generic-futures"]
+prerequisites = ["l9-taxi-rank"]
+
+[[stage]]
+id = "core"
+title = "Fetch everything at once"
+
+[[stage]]
+id = "stretch1"
+title = "Only so many at a time"
+
+[[stage]]
+id = "stretch2"
+title = "Time out, back off, try again"
+
+[[stage]]
+id = "stretch3"
+title = "Stop when you're told"

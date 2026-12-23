@@ -48,10 +48,16 @@ description = "Writing a library someone else will depend on. API design, compat
 
 [[level]]
 level = 9
-title = "Advanced Rust"
-description = "Async, macros, unsafe and the sharper corners of the type system."
+ready = true
+title = "Async"
+description = "Async and await on tokio: tasks, timeouts, cancellation, channels and streams, the rules the compiler adds for futures, and an HTTP client and service."
 
 [[level]]
 level = 10
+title = "Advanced Rust"
+description = "Unsafe, macros and the sharper corners of the type system."
+
+[[level]]
+level = 11
 title = "Maintainer track"
 description = "Real issues in realistic repositories: reproduce, investigate, fix, test, and finish the way a maintainer would."

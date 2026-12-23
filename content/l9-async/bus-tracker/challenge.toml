@@ -1,0 +1,25 @@
+id = "l9-bus-tracker"
+title = "Bus tracker"
+level = 9
+order = 60
+kind = "extend"
+summary = "The control room's board for a bus company, which today only reads yesterday's positions. Read them live as a stream, turn two depots' feeds into one stream of late buses, look up routes several at a time, and take positions from any source through an async trait."
+estimate_minutes = 45
+topics = ["streams", "async-fn-in-traits"]
+prerequisites = ["l9-car-wash"]
+
+[[stage]]
+id = "core"
+title = "An iterator you await"
+
+[[stage]]
+id = "stretch1"
+title = "Late buses from both depots"
+
+[[stage]]
+id = "stretch2"
+title = "Several lookups at once"
+
+[[stage]]
+id = "stretch3"
+title = "A feed from anywhere"

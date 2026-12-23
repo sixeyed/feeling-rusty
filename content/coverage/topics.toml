@@ -1686,274 +1686,399 @@ links = [
 [[topic]]
 id = "async-await"
 level = 9
+title = "async and await"
+links = [
+  { title = "Futures and the async syntax (The Rust Book)", url = "https://doc.rust-lang.org/book/ch17-01-futures-and-syntax.html" },
+  { title = "Using async/await (Tokio tutorial)", url = "https://tokio.rs/tokio/tutorial/hello-tokio#using-asyncawait" },
+  { title = "Async functions (The Async Book)", url = "https://rust-lang.github.io/async-book/part-guide/async-await.html#async-functions" },
+]
 
 [[topic]]
 id = "tokio"
 level = 9
+title = "Tokio"
+links = [
+  { title = "Async main function (Tokio tutorial)", url = "https://tokio.rs/tokio/tutorial/hello-tokio#async-main-function" },
+  { title = "Cargo features (Tokio tutorial)", url = "https://tokio.rs/tokio/tutorial/hello-tokio#cargo-features" },
+  { title = "Starting #[tokio::test] with time paused (docs.rs)", url = "https://docs.rs/tokio/latest/tokio/attr.test.html#configure-the-runtime-to-start-with-time-paused" },
+]
 
 [[topic]]
 id = "join-set"
 level = 9
+title = "Tasks and JoinSet"
+links = [
+  { title = "Tasks (Tokio tutorial)", url = "https://tokio.rs/tokio/tutorial/spawning#tasks" },
+  { title = "Joining tasks (The Async Book)", url = "https://rust-lang.github.io/async-book/part-guide/async-await.html#joining-tasks" },
+  { title = "JoinSet (docs.rs)", url = "https://docs.rs/tokio/latest/tokio/task/struct.JoinSet.html" },
+]
 
 [[topic]]
 id = "semaphore"
 level = 9
+title = "Semaphores"
+links = [
+  { title = "Limiting outgoing requests with a Semaphore (docs.rs)", url = "https://docs.rs/tokio/latest/tokio/sync/struct.Semaphore.html#limit-the-number-of-outgoing-requests-being-sent-at-the-same-time" },
+  { title = "Semaphore::acquire_owned (docs.rs)", url = "https://docs.rs/tokio/latest/tokio/sync/struct.Semaphore.html#method.acquire_owned" },
+]
 
 [[topic]]
 id = "timeout"
 level = 9
+title = "Timeouts"
+links = [
+  { title = "Pausing and resuming time in tests (Tokio topics)", url = "https://tokio.rs/tokio/topics/testing#pausing-and-resuming-time-in-tests" },
+  { title = "tokio::time::timeout (docs.rs)", url = "https://docs.rs/tokio/latest/tokio/time/fn.timeout.html" },
+]
 
 [[topic]]
 id = "retry-backoff"
 level = 9
+title = "Retries and backoff"
+links = [
+  { title = "Exponential backoff (Google Cloud documentation)", url = "https://docs.cloud.google.com/storage/docs/retry-strategy#exponential-backoff" },
+  { title = "Exponential backoff (Wikipedia)", url = "https://en.wikipedia.org/wiki/Exponential_backoff" },
+  { title = "tokio::time::sleep (docs.rs)", url = "https://docs.rs/tokio/latest/tokio/time/fn.sleep.html" },
+]
 
 [[topic]]
 id = "select"
 level = 9
+title = "select!"
+links = [
+  { title = "tokio::select! (Tokio tutorial)", url = "https://tokio.rs/tokio/tutorial/select#tokioselect" },
+  { title = "Race/select (The Async Book)", url = "https://rust-lang.github.io/async-book/part-guide/concurrency-primitives.html#raceselect" },
+  { title = "tokio::select! (docs.rs)", url = "https://docs.rs/tokio/latest/tokio/macro.select.html" },
+]
 
 [[topic]]
 id = "cancellation"
 level = 9
+title = "Cancellation"
+links = [
+  { title = "Cancellation (Tokio tutorial)", url = "https://tokio.rs/tokio/tutorial/select#cancellation" },
+  { title = "Cancellation safety in select! (docs.rs)", url = "https://docs.rs/tokio/latest/tokio/macro.select.html#cancellation-safety" },
+  { title = "CancellationToken (docs.rs)", url = "https://docs.rs/tokio-util/latest/tokio_util/sync/struct.CancellationToken.html" },
+]
 
 [[topic]]
 id = "generic-futures"
 level = 9
+title = "Functions generic over futures"
+links = [
+  { title = "Building our own async abstractions (The Rust Book)", url = "https://doc.rust-lang.org/book/ch17-03-more-futures.html#building-our-own-async-abstractions" },
+  { title = "Async closures (The Rust Reference)", url = "https://doc.rust-lang.org/reference/expressions/closure-expr.html#async-closures" },
+  { title = "AsyncFn (std docs)", url = "https://doc.rust-lang.org/std/ops/trait.AsyncFn.html" },
+]
 
-# not yet covered
 [[topic]]
 id = "futures-and-polling"
 level = 9
+title = "Futures and polling"
+links = [
+  { title = "The Future trait (The Rust Book)", url = "https://doc.rust-lang.org/book/ch17-05-traits-for-async.html#the-future-trait" },
+  { title = "Implementing Future (Tokio tutorial)", url = "https://tokio.rs/tokio/tutorial/async#implementing-future" },
+  { title = "The poll method (std docs)", url = "https://doc.rust-lang.org/std/future/trait.Future.html#the-poll-method" },
+]
 
 [[topic]]
 id = "async-runtimes"
 level = 9
+title = "Async runtimes"
+links = [
+  { title = "Executors (Tokio tutorial)", url = "https://tokio.rs/tokio/tutorial/async#executors" },
+  { title = "A block_on built on Wake (std docs)", url = "https://doc.rust-lang.org/std/task/trait.Wake.html#examples" },
+  { title = "Runtime configurations (docs.rs)", url = "https://docs.rs/tokio/latest/tokio/runtime/index.html#runtime-configurations" },
+]
 
 [[topic]]
 id = "streams"
 level = 9
+title = "Streams"
+links = [
+  { title = "Streams (Tokio tutorial)", url = "https://tokio.rs/tokio/tutorial/streams" },
+  { title = "Streams: futures in sequence (The Rust Book)", url = "https://doc.rust-lang.org/book/ch17-04-streams.html" },
+  { title = "StreamExt::buffer_unordered (docs.rs)", url = "https://docs.rs/futures/latest/futures/stream/trait.StreamExt.html#method.buffer_unordered" },
+]
 
 [[topic]]
 id = "reqwest-and-http"
 level = 9
-
-[[topic]]
-id = "const-generics"
-level = 9
-
-[[topic]]
-id = "const-fn"
-level = 9
-
-[[topic]]
-id = "unsafe-basics"
-level = 9
-
-[[topic]]
-id = "static-mut"
-level = 9
-
-[[topic]]
-id = "miri"
-level = 9
-
-[[topic]]
-id = "declarative-macros"
-level = 9
-
-[[topic]]
-id = "reading-macros"
-level = 9
-
-[[topic]]
-id = "attributes"
-level = 9
-
-[[topic]]
-id = "cfg"
-level = 9
-
-[[topic]]
-id = "ffi-strings"
-level = 9
-
-[[topic]]
-id = "panic-hooks-and-backtraces"
-level = 9
-
-[[topic]]
-id = "fuzzing"
-level = 9
-
-[[topic]]
-id = "profiling"
-level = 9
+title = "HTTP requests with reqwest"
+links = [
+  { title = "Making a GET request (docs.rs)", url = "https://docs.rs/reqwest/latest/reqwest/#making-a-get-request" },
+  { title = "Response::error_for_status (docs.rs)", url = "https://docs.rs/reqwest/latest/reqwest/struct.Response.html#method.error_for_status" },
+  { title = "ClientBuilder::timeout (docs.rs)", url = "https://docs.rs/reqwest/latest/reqwest/struct.ClientBuilder.html#method.timeout" },
+]
 
 [[topic]]
 id = "http-service"
 level = 9
+title = "An HTTP service with axum"
+links = [
+  { title = "Routing (docs.rs)", url = "https://docs.rs/axum/latest/axum/#routing" },
+  { title = "Extractors (docs.rs)", url = "https://docs.rs/axum/latest/axum/#extractors" },
+  { title = "Sharing state with handlers (docs.rs)", url = "https://docs.rs/axum/latest/axum/#sharing-state-with-handlers" },
+]
 
 [[topic]]
 id = "graceful-shutdown"
 level = 9
-
-[[topic]]
-id = "higher-ranked-trait-bounds"
-level = 9
-
-[[topic]]
-id = "unsafe-invariants-and-safety-docs"
-level = 9
-
-[[topic]]
-id = "raw-pointers"
-level = 9
-
-[[topic]]
-id = "undefined-behaviour"
-level = 9
-
-[[topic]]
-id = "maybeuninit"
-level = 9
+title = "Graceful shutdown"
+links = [
+  { title = "Graceful shutdown (Tokio topics)", url = "https://tokio.rs/tokio/topics/shutdown" },
+  { title = "Serve::with_graceful_shutdown (docs.rs)", url = "https://docs.rs/axum/latest/axum/serve/struct.Serve.html#method.with_graceful_shutdown" },
+  { title = "tokio::signal::ctrl_c (docs.rs)", url = "https://docs.rs/tokio/latest/tokio/signal/fn.ctrl_c.html" },
+]
 
 [[topic]]
 id = "pin-and-unpin"
 level = 9
+title = "Pin and Unpin"
+links = [
+  { title = "The Pin type and the Unpin trait (The Rust Book)", url = "https://doc.rust-lang.org/book/ch17-05-traits-for-async.html#the-pin-type-and-the-unpin-trait" },
+  { title = "Unpin (std docs)", url = "https://doc.rust-lang.org/std/pin/index.html#unpin" },
+  { title = "Polling a future with pin! (std docs)", url = "https://doc.rust-lang.org/std/pin/macro.pin.html#manually-polling-a-future-without-unpin-bounds" },
+]
 
 [[topic]]
 id = "send-futures"
 level = 9
+title = "Futures that are Send"
+links = [
+  { title = "Send bound (Tokio tutorial)", url = "https://tokio.rs/tokio/tutorial/spawning#send-bound" },
+  { title = "Send (std docs)", url = "https://doc.rust-lang.org/std/marker/trait.Send.html" },
+  { title = "Using Send values from a task (docs.rs)", url = "https://docs.rs/tokio/latest/tokio/task/fn.spawn.html#using-send-values-from-a-task" },
+]
 
 [[topic]]
 id = "locks-across-await"
 level = 9
+title = "Locks across .await"
+links = [
+  { title = "Holding a MutexGuard across an .await (Tokio tutorial)", url = "https://tokio.rs/tokio/tutorial/shared-state#holding-a-mutexguard-across-an-await" },
+  { title = "Which kind of mutex should you use? (docs.rs)", url = "https://docs.rs/tokio/latest/tokio/sync/struct.Mutex.html#which-kind-of-mutex-should-you-use" },
+  { title = "await_holding_lock (Clippy lint list)", url = "https://rust-lang.github.io/rust-clippy/master/index.html#await_holding_lock" },
+]
 
 [[topic]]
 id = "spawn-blocking"
 level = 9
+title = "Blocking code and spawn_blocking"
+links = [
+  { title = "Blocking computation (The Async Book)", url = "https://rust-lang.github.io/async-book/part-guide/more-async-await.html#blocking-computation" },
+  { title = "Blocking and yielding (docs.rs)", url = "https://docs.rs/tokio/latest/tokio/task/index.html#blocking-and-yielding" },
+  { title = "When to use spawn_blocking (docs.rs)", url = "https://docs.rs/tokio/latest/tokio/task/fn.spawn_blocking.html#when-to-use-spawn_blocking-vs-dedicated-threads" },
+]
 
 [[topic]]
 id = "async-fn-in-traits"
 level = 9
+title = "async fn in traits"
+links = [
+  { title = "async fn in public traits (Rust Blog)", url = "https://blog.rust-lang.org/2023/12/21/async-fn-rpit-in-traits/#async-fn-in-public-traits" },
+  { title = "Dynamic dispatch (Rust Blog)", url = "https://blog.rust-lang.org/2023/12/21/async-fn-rpit-in-traits/#dynamic-dispatch" },
+  { title = "Dyn compatibility (The Rust Reference)", url = "https://doc.rust-lang.org/reference/items/traits.html#dyn-compatibility" },
+]
 
 [[topic]]
 id = "tokio-channels"
 level = 9
+title = "Tokio's channels"
+links = [
+  { title = "Tokio's channel primitives (Tokio tutorial)", url = "https://tokio.rs/tokio/tutorial/channels#tokios-channel-primitives" },
+  { title = "Backpressure and bounded channels (Tokio tutorial)", url = "https://tokio.rs/tokio/tutorial/channels#backpressure-and-bounded-channels" },
+  { title = "Message passing (docs.rs)", url = "https://docs.rs/tokio/latest/tokio/sync/index.html#message-passing" },
+]
+
+# ---- Level 10 ----
+# not yet covered
+[[topic]]
+id = "const-generics"
+level = 10
+
+[[topic]]
+id = "const-fn"
+level = 10
+
+[[topic]]
+id = "unsafe-basics"
+level = 10
+
+[[topic]]
+id = "static-mut"
+level = 10
+
+[[topic]]
+id = "miri"
+level = 10
+
+[[topic]]
+id = "declarative-macros"
+level = 10
+
+[[topic]]
+id = "reading-macros"
+level = 10
+
+[[topic]]
+id = "attributes"
+level = 10
+
+[[topic]]
+id = "cfg"
+level = 10
+
+[[topic]]
+id = "ffi-strings"
+level = 10
+
+[[topic]]
+id = "panic-hooks-and-backtraces"
+level = 10
+
+[[topic]]
+id = "fuzzing"
+level = 10
+
+[[topic]]
+id = "profiling"
+level = 10
+
+[[topic]]
+id = "higher-ranked-trait-bounds"
+level = 10
+
+[[topic]]
+id = "unsafe-invariants-and-safety-docs"
+level = 10
+
+[[topic]]
+id = "raw-pointers"
+level = 10
+
+[[topic]]
+id = "undefined-behaviour"
+level = 10
+
+[[topic]]
+id = "maybeuninit"
+level = 10
 
 [[topic]]
 id = "procedural-macros"
-level = 9
+level = 10
 
-# ---- Level 10 ----
+# ---- Level 11 ----
 [[topic]]
 id = "debugging"
-level = 10
+level = 11
 
 [[topic]]
 id = "reading-code"
-level = 10
+level = 11
 
 [[topic]]
 id = "bug-reports"
-level = 10
+level = 11
 
 [[topic]]
 id = "regression-tests"
-level = 10
+level = 11
 
 [[topic]]
 id = "state-machines"
-level = 10
+level = 11
 
 [[topic]]
 id = "buffered-io"
-level = 10
+level = 11
 
 [[topic]]
 id = "changelog"
-level = 10
+level = 11
 
 [[topic]]
 id = "contributing-guides"
-level = 10
+level = 11
 
 [[topic]]
 id = "minimal-repro"
-level = 10
+level = 11
 
 # not yet covered
 [[topic]]
 id = "ci-conventions"
-level = 10
+level = 11
 
 [[topic]]
 id = "bisecting"
-level = 10
+level = 11
 
 [[topic]]
 id = "api-compatible-changes"
-level = 10
+level = 11
 
 [[topic]]
 id = "pr-descriptions"
-level = 10
+level = 11
 
 [[topic]]
 id = "review-feedback"
-level = 10
+level = 11
 
 [[topic]]
 id = "choosing-an-issue"
-level = 10
+level = 11
 
 [[topic]]
 id = "large-codebase-navigation"
-level = 10
+level = 11
 
 [[topic]]
 id = "git-contribution-workflow"
-level = 10
+level = 11
 
 [[topic]]
 id = "rebasing-and-conflicts"
-level = 10
+level = 11
 
 [[topic]]
 id = "ci-lint-gates"
-level = 10
+level = 11
 
 [[topic]]
 id = "static-analysis-in-ci"
-level = 10
+level = 11
 
 [[topic]]
 id = "secret-scanning"
-level = 10
+level = 11
 
 [[topic]]
 id = "dependency-audit"
-level = 10
+level = 11
 
 [[topic]]
 id = "supply-chain-review"
-level = 10
+level = 11
 
 [[topic]]
 id = "cargo-deny"
-level = 10
+level = 11
 
 [[topic]]
 id = "unsafe-in-dependencies"
-level = 10
+level = 11
 
 [[topic]]
 id = "semver-checks"
-level = 10
+level = 11
 
 [[topic]]
 id = "feature-matrix-testing"
-level = 10
+level = 11
 
 [[topic]]
 id = "msrv-ci"
-level = 10
+level = 11

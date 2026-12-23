@@ -4,7 +4,10 @@ use crate::content::{Challenge, CheckSpec, Stage};
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::process::Command;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -56,6 +59,18 @@ pub struct CheckEnv {
     pub target_dir: PathBuf,
     /// Scratch space for baseline copies (regression checks).
     pub scratch_dir: PathBuf,
+    /// How long the learner's tests may run once they are built.
+    pub test_timeout: Duration,
+}
+
+impl CheckEnv {
+    pub fn new(target_dir: PathBuf, scratch_dir: PathBuf) -> CheckEnv {
+        CheckEnv {
+            target_dir,
+            scratch_dir,
+            test_timeout: TEST_TIMEOUT,
+        }
+    }
 }
 
 struct Ran {
@@ -68,36 +83,352 @@ struct Ran {
 /// Building may download and compile dependencies; running the learner's tests should be quick.
 const BUILD_TIMEOUT: Duration = Duration::from_secs(600);
 const TEST_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long to go on reading cargo's output once it has finished or been stopped. The pipes close
+/// as soon as the last process writing to them is gone; only a stray process the learner's code
+/// started in a group of its own can keep them open, and the check doesn't wait for that.
+const DRAIN_LIMIT: Duration = Duration::from_secs(2);
+/// How much of each of cargo's pipes is kept: the start and the end, so a test that writes in a
+/// loop can't fill the engine's memory, and libtest's list of tests and its summary both survive.
+const KEEP_HEAD: usize = 4 << 20;
+const KEEP_TAIL: usize = 4 << 20;
 
 async fn cargo(dir: &Path, env: &CheckEnv, args: &[&str], limit: Duration) -> Ran {
-    let child = Command::new("cargo")
+    let mut command = Command::new("cargo");
+    command
         .args(args)
         .current_dir(dir)
         .env("CARGO_TARGET_DIR", &env.target_dir)
         .env("CARGO_TERM_COLOR", "never")
         .env_remove("RUSTFLAGS")
-        .kill_on_drop(true)
-        .output();
-    match tokio::time::timeout(limit, child).await {
-        Ok(Ok(o)) => Ran {
-            success: o.status.success(),
-            timed_out: false,
-            stdout: String::from_utf8_lossy(&o.stdout).into_owned(),
-            stderr: String::from_utf8_lossy(&o.stderr).into_owned(),
-        },
-        Ok(Err(e)) => Ran {
-            success: false,
-            timed_out: false,
-            stdout: String::new(),
-            stderr: format!("could not run cargo: {e}"),
-        },
-        // Dropping the future kills cargo (kill_on_drop).
-        Err(_) => Ran {
-            success: false,
-            timed_out: true,
-            stdout: String::new(),
-            stderr: String::new(),
-        },
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
+    // A group of its own, so stopping it stops the test binary cargo started too. Out of the
+    // engine's group, a terminal's signals no longer reach it: the engine's signal handlers
+    // stop every live group instead (`exit_on`).
+    #[cfg(unix)]
+    command.process_group(0);
+    let mut child = match command.spawn() {
+        Ok(child) => child,
+        Err(e) => {
+            return Ran {
+                success: false,
+                timed_out: false,
+                stdout: String::new(),
+                stderr: format!("could not run cargo: {e}"),
+            };
+        }
+    };
+    let group = group::Group::led_by(&child);
+    let stdout = Collected::from(child.stdout.take(), KEEP_HEAD, KEEP_TAIL);
+    let stderr = Collected::from(child.stderr.take(), KEEP_HEAD, KEEP_TAIL);
+    let finished = tokio::time::timeout(limit, child.wait()).await;
+    let (success, timed_out, failure) = match &finished {
+        Ok(Ok(status)) => (status.success(), false, None),
+        Ok(Err(e)) => (false, false, Some(format!("could not run cargo: {e}"))),
+        Err(_) => (false, true, None),
+    };
+    if !matches!(finished, Ok(Ok(_))) {
+        // Stop the whole group while cargo is still unreaped, so its id can't have been reused,
+        // then reap cargo.
+        group.kill();
+        let _ = child.kill().await;
+    }
+    // Stop and reap whatever is left in cargo's group: the test binary of a stopped run, or a
+    // process a passing test left running. While anything is left in it, the group's id can't
+    // be given to another.
+    group.finish().await;
+    let deadline = tokio::time::Instant::now() + DRAIN_LIMIT;
+    let (stdout, mut stderr) = tokio::join!(stdout.until(deadline), stderr.until(deadline));
+    if let Some(failure) = failure {
+        if !stderr.is_empty() && !stderr.ends_with('\n') {
+            stderr.push('\n');
+        }
+        stderr.push_str(&failure);
+    }
+    Ran {
+        success,
+        timed_out,
+        stdout,
+        stderr,
+    }
+}
+
+/// The start and the end of a stream of output, with what's between them counted and dropped.
+struct Kept {
+    head: Vec<u8>,
+    tail: std::collections::VecDeque<u8>,
+    dropped: usize,
+    /// The last byte dropped, which says whether the tail starts on a whole line.
+    last_dropped: u8,
+    head_limit: usize,
+    tail_limit: usize,
+}
+
+impl Kept {
+    fn new(head_limit: usize, tail_limit: usize) -> Kept {
+        Kept {
+            head: Vec::new(),
+            tail: std::collections::VecDeque::new(),
+            dropped: 0,
+            last_dropped: 0,
+            head_limit,
+            tail_limit,
+        }
+    }
+
+    fn push(&mut self, mut bytes: &[u8]) {
+        let room = self.head_limit - self.head.len();
+        let (to_head, rest) = bytes.split_at(room.min(bytes.len()));
+        self.head.extend_from_slice(to_head);
+        bytes = rest;
+        if bytes.len() > self.tail_limit {
+            let skip = bytes.len() - self.tail_limit;
+            self.dropped += skip + self.tail.len();
+            self.last_dropped = bytes[skip - 1];
+            self.tail.clear();
+            bytes = &bytes[skip..];
+        }
+        self.tail.extend(bytes);
+        let over = self.tail.len().saturating_sub(self.tail_limit);
+        if over > 0 {
+            self.last_dropped = self.tail[over - 1];
+            self.tail.drain(..over);
+            self.dropped += over;
+        }
+    }
+
+    /// The output as text. Where some was dropped, the cut is moved out to whole lines and
+    /// marked with a line that says how much is missing.
+    fn text(&self) -> String {
+        let tail: Vec<u8> = self.tail.iter().copied().collect();
+        if self.dropped == 0 {
+            let mut all = self.head.clone();
+            all.extend_from_slice(&tail);
+            return String::from_utf8_lossy(&all).into_owned();
+        }
+        let head_end = self
+            .head
+            .iter()
+            .rposition(|&b| b == b'\n')
+            .map_or(0, |at| at + 1);
+        let tail_start = if self.last_dropped == b'\n' {
+            0
+        } else {
+            tail.iter().position(|&b| b == b'\n').map_or(0, |at| at + 1)
+        };
+        let dropped = self.dropped + (self.head.len() - head_end) + tail_start;
+        format!(
+            "{}[{dropped} bytes of output were cut here]\n{}",
+            String::from_utf8_lossy(&self.head[..head_end]),
+            String::from_utf8_lossy(&tail[tail_start..])
+        )
+    }
+}
+
+/// One of cargo's output pipes, read to the end on a task of its own so cargo never blocks on a
+/// full pipe. What has been read so far is still there if the end never comes. Dropping it
+/// stops the reading.
+struct Collected {
+    kept: Arc<Mutex<Kept>>,
+    task: Option<tokio::task::JoinHandle<()>>,
+}
+
+impl Collected {
+    fn from(
+        pipe: Option<impl AsyncRead + Unpin + Send + 'static>,
+        head_limit: usize,
+        tail_limit: usize,
+    ) -> Collected {
+        let kept = Arc::new(Mutex::new(Kept::new(head_limit, tail_limit)));
+        let task = pipe.map(|mut pipe| {
+            let kept = kept.clone();
+            tokio::spawn(async move {
+                let mut chunk = [0u8; 8192];
+                while let Ok(n @ 1..) = pipe.read(&mut chunk).await {
+                    kept.lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
+                        .push(&chunk[..n]);
+                }
+            })
+        });
+        Collected { kept, task }
+    }
+
+    /// Everything kept by the time the pipe closes, or by `deadline` if it doesn't.
+    async fn until(mut self, deadline: tokio::time::Instant) -> String {
+        if let Some(task) = self.task.as_mut() {
+            let _ = tokio::time::timeout_at(deadline, &mut *task).await;
+        }
+        // Stop reading before taking the text, so nothing more arrives (`Drop` aborts too).
+        if let Some(task) = self.task.take() {
+            task.abort();
+        }
+        self.kept
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .text()
+    }
+}
+
+impl Drop for Collected {
+    fn drop(&mut self) {
+        if let Some(task) = &self.task {
+            task.abort();
+        }
+    }
+}
+
+/// Stop every check's processes that are still running. The engine's signal handlers call it
+/// before the engine exits, since cargo runs in a group of its own that a terminal's signals
+/// don't reach.
+pub fn kill_running() {
+    group::kill_all();
+}
+
+/// On the first of these signals, stop every check's processes and exit with the usual status
+/// for the signal (128 plus its number). Call it from inside the runtime; the handlers are in
+/// place when it returns.
+#[cfg(unix)]
+pub fn exit_on(signals: &[tokio::signal::unix::SignalKind]) -> std::io::Result<()> {
+    use tokio::signal::unix::SignalKind;
+    // Under `nohup`, SIGHUP is ignored, and a handler would undo that: the engine would stop
+    // when the terminal closed. So a hang-up that is ignored stays ignored.
+    let leave_alone = signals.contains(&SignalKind::hangup()) && hangup_is_ignored();
+    let mut streams = signals
+        .iter()
+        .filter(|&&kind| !(leave_alone && kind == SignalKind::hangup()))
+        .map(|&kind| Ok((kind, tokio::signal::unix::signal(kind)?)))
+        .collect::<std::io::Result<Vec<_>>>()?;
+    tokio::spawn(async move {
+        let waits = streams.iter_mut().map(|(kind, stream)| {
+            Box::pin(async move {
+                stream.recv().await;
+                *kind
+            })
+        });
+        let (kind, _, _) = futures::future::select_all(waits).await;
+        kill_running();
+        std::process::exit(128 + kind.as_raw_value());
+    });
+    Ok(())
+}
+
+/// Is SIGHUP ignored in this process, as `nohup` leaves it? An ignored signal stays ignored
+/// across `exec`, and a shell can't reset one it was started with, so a shell that sends itself
+/// SIGHUP survives it only if it was ignored here. (Reading the disposition directly takes
+/// `sigaction`, which is `unsafe`.) Ask before installing any handler for it: a handler isn't
+/// inherited, so after that the shell would see the default. If the shell can't be run, the
+/// answer is no.
+#[cfg(unix)]
+fn hangup_is_ignored() -> bool {
+    std::process::Command::new("sh")
+        .args(["-c", "kill -HUP $$"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
+/// Stopping cargo's process group, and reaping what was in it.
+#[cfg(unix)]
+mod group {
+    use rustix::io::Errno;
+    use rustix::process::{Pid, Signal, WaitOptions, kill_process_group, waitpgid};
+    use std::sync::{Mutex, PoisonError};
+    use std::time::Duration;
+
+    /// The groups of the checks running now, for the signal handlers.
+    static LIVE: Mutex<Vec<Pid>> = Mutex::new(Vec::new());
+
+    fn live() -> std::sync::MutexGuard<'static, Vec<Pid>> {
+        LIVE.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(super) fn kill_all() {
+        for &pid in live().iter() {
+            let _ = kill_process_group(pid, Signal::KILL);
+        }
+    }
+
+    /// The group cargo leads, listed as live until `finish`. Dropping it before then (a check
+    /// abandoned part way) stops everything in the group; `kill_on_drop` alone would stop only
+    /// cargo.
+    pub(super) struct Group(Option<Pid>);
+
+    impl Group {
+        pub(super) fn led_by(child: &tokio::process::Child) -> Group {
+            let pid = child
+                .id()
+                .and_then(|id| i32::try_from(id).ok())
+                .and_then(Pid::from_raw);
+            if let Some(pid) = pid {
+                live().push(pid);
+            }
+            Group(pid)
+        }
+
+        /// SIGKILL everything in the group: cargo, the test binary and anything they started.
+        pub(super) fn kill(&self) {
+            if let Some(pid) = self.0 {
+                let _ = kill_process_group(pid, Signal::KILL);
+            }
+        }
+
+        /// Once cargo has been reaped: stop what's left in the group, and reap it where the
+        /// engine is its parent. Cargo's children are orphaned when cargo goes; where the engine
+        /// is their new parent (PID 1 in a container, or a subreaper), nothing else will reap
+        /// them. Where it isn't, there's nothing to wait for (ECHILD) and this returns at once.
+        pub(super) async fn finish(mut self) {
+            let Some(pid) = self.0 else { return };
+            self.kill();
+            for _ in 0..100 {
+                match waitpgid(pid, WaitOptions::NOHANG) {
+                    // Reaped one, or interrupted: go round again.
+                    Ok(Some(_)) | Err(Errno::INTR) => {}
+                    // Still dying.
+                    Ok(None) => tokio::time::sleep(Duration::from_millis(10)).await,
+                    // No children left in the group.
+                    Err(_) => break,
+                }
+            }
+            self.forget();
+        }
+
+        fn forget(&mut self) {
+            if let Some(pid) = self.0.take() {
+                live().retain(|&p| p != pid);
+            }
+        }
+    }
+
+    impl Drop for Group {
+        fn drop(&mut self) {
+            self.kill();
+            self.forget();
+        }
+    }
+}
+
+/// Without process groups, stopping cargo is all there is.
+#[cfg(not(unix))]
+mod group {
+    pub(super) fn kill_all() {}
+
+    pub(super) struct Group;
+
+    impl Group {
+        pub(super) fn led_by(_child: &tokio::process::Child) -> Group {
+            Group
+        }
+
+        #[expect(clippy::unused_self, reason = "the same shape as the unix version")]
+        pub(super) fn kill(&self) {}
+
+        #[expect(clippy::unused_async, reason = "the same shape as the unix version")]
+        pub(super) async fn finish(self) {}
     }
 }
 
@@ -190,6 +521,69 @@ pub fn parse_test_output(stdout: &str) -> (bool, Vec<TestResult>) {
     (ran, tests)
 }
 
+/// Does libtest's name for a test (`inner::quick` for a test in a module) belong to this name
+/// from the source?
+fn is_named(reported: &str, name: &str) -> bool {
+    reported == name
+        || reported
+            .strip_suffix(name)
+            .is_some_and(|path| path.ends_with("::"))
+}
+
+/// Keep the order the author wrote the tests in, where we know it.
+fn sort_as_written(tests: &mut [TestResult], expected: &[String]) {
+    tests.sort_by_key(|t| {
+        expected
+            .iter()
+            .position(|n| is_named(&t.name, n))
+            .unwrap_or(usize::MAX)
+    });
+}
+
+/// What to say when the tests were stopped for taking too long. `unfinished` names the tests
+/// libtest hadn't reported by then: the one that hung, and any still waiting for a thread.
+fn stopped_message(limit: Duration, unfinished: &[String]) -> String {
+    let mut message = format!(
+        "The tests were stopped after {} seconds. Something never finished: a loop with no way out, or code waiting for a message, a lock or a wake-up that never comes.",
+        limit.as_secs()
+    );
+    if !unfinished.is_empty() {
+        message.push_str(&format!(
+            "\n\nThese hadn't finished: {}.",
+            unfinished.join(", ")
+        ));
+    }
+    message
+}
+
+/// A stopped run's message, then whatever cargo had written to stderr by then (warnings, say).
+fn with_output_so_far(message: String, stderr: &str) -> String {
+    let so_far = tidy_stderr(stderr);
+    if so_far.is_empty() {
+        message
+    } else {
+        format!("{message}\n\n{so_far}")
+    }
+}
+
+/// The rows for a run that was stopped: the tests libtest had reported by then, and each
+/// expected test it hadn't, as not run. libtest only prints a test's own output once every test
+/// has finished, so there is none for any of them.
+fn rows_once_stopped(stdout: &str, expected: &[String]) -> Vec<TestResult> {
+    let (_, mut tests) = parse_test_output(stdout);
+    let unfinished: Vec<TestResult> = expected
+        .iter()
+        .filter(|n| !tests.iter().any(|t| is_named(&t.name, n)))
+        .map(|n| TestResult {
+            name: n.clone(),
+            status: "not-run",
+            output: None,
+        })
+        .collect();
+    tests.extend(unfinished);
+    tests
+}
+
 /// cargo's arguments to build a test target (`--no-run`) and then to run it, with the same
 /// features both times so the run doesn't rebuild.
 fn test_commands(target: &str, features: &[String]) -> [Vec<String>; 2] {
@@ -244,21 +638,56 @@ async fn run_tests(
     expected: Option<&[String]>,
     title: String,
 ) -> CheckItem {
+    run_tests_noting_a_stop(dir, env, target, features, expected, title)
+        .await
+        .0
+}
+
+/// The row for a test run that was stopped for taking too long.
+fn stopped_tests(ran: &Ran, expected: &[String], limit: Duration, title: String) -> CheckItem {
+    let mut tests = rows_once_stopped(&ran.stdout, expected);
+    sort_as_written(&mut tests, expected);
+    let unfinished: Vec<String> = tests
+        .iter()
+        .filter(|t| t.status == "not-run")
+        .map(|t| t.name.clone())
+        .collect();
+    CheckItem {
+        kind: "test",
+        title,
+        status: Outcome::Failed,
+        tests,
+        output: with_output_so_far(stopped_message(limit, &unfinished), &ran.stderr),
+    }
+}
+
+/// `run_tests`, and whether the run was stopped for taking too long.
+async fn run_tests_noting_a_stop(
+    dir: &Path,
+    env: &CheckEnv,
+    target: &str,
+    features: &[String],
+    expected: Option<&[String]>,
+    title: String,
+) -> (CheckItem, bool) {
     let learners;
     let expected = if let Some(names) = expected {
         names
     } else {
         let file = dir.join("tests").join(format!("{target}.rs"));
         let Ok(source) = std::fs::read_to_string(file) else {
-            return CheckItem {
-                kind: "test",
-                title,
-                status: Outcome::Failed,
-                tests: Vec::new(),
-                output: format!(
-                    "tests/{target}.rs doesn't exist yet. Create it and add at least one #[test]."
-                ),
-            };
+            return (
+                CheckItem {
+                    kind: "test",
+                    title,
+                    status: Outcome::Failed,
+                    tests: Vec::new(),
+                    output: format!(
+                        "tests/{target}.rs doesn't exist yet. Create it and add at least one #[test]."
+                    ),
+                },
+                false,
+            );
         };
         learners = crate::content::test_names_in(&source);
         &learners
@@ -279,30 +708,24 @@ async fn run_tests(
     // Build first with a generous limit, then run with a short one to catch infinite loops.
     let built = cargo(dir, env, &build_args, BUILD_TIMEOUT).await;
     if !built.success {
-        return CheckItem {
-            kind: "test",
-            title: title.clone(),
-            status: Outcome::BuildError,
-            tests: not_run(),
-            output: if built.timed_out {
-                "The build took too long and was stopped.".into()
-            } else {
-                tidy_stderr(&built.stderr)
+        return (
+            CheckItem {
+                kind: "test",
+                title: title.clone(),
+                status: Outcome::BuildError,
+                tests: not_run(),
+                output: if built.timed_out {
+                    "The build took too long and was stopped.".into()
+                } else {
+                    tidy_stderr(&built.stderr)
+                },
             },
-        };
+            false,
+        );
     }
-    let ran = cargo(dir, env, &run_args, TEST_TIMEOUT).await;
+    let ran = cargo(dir, env, &run_args, env.test_timeout).await;
     if ran.timed_out {
-        return CheckItem {
-            kind: "test",
-            title: title.clone(),
-            status: Outcome::Failed,
-            tests: not_run(),
-            output: format!(
-                "The tests were stopped after {} seconds. That usually means a loop that never ends: check that every loop has a way out.",
-                TEST_TIMEOUT.as_secs()
-            ),
-        };
+        return (stopped_tests(&ran, expected, env.test_timeout, title), true);
     }
     let (tests_ran, mut tests) = parse_test_output(&ran.stdout);
     let mut diagnostics = tidy_stderr(&ran.stderr);
@@ -316,29 +739,29 @@ async fn run_tests(
         diagnostics = diagnostics.trim().to_string();
     }
     if !tests_ran {
-        return CheckItem {
-            kind: "test",
-            title: title.clone(),
-            status: Outcome::BuildError,
-            tests: not_run(),
-            output: diagnostics,
-        };
+        return (
+            CheckItem {
+                kind: "test",
+                title: title.clone(),
+                status: Outcome::BuildError,
+                tests: not_run(),
+                output: diagnostics,
+            },
+            false,
+        );
     }
-    // Keep the order the author wrote them in, where we know it.
-    tests.sort_by_key(|t| {
-        expected
-            .iter()
-            .position(|n| t.name == *n || t.name.ends_with(&format!("::{n}")))
-            .unwrap_or(usize::MAX)
-    });
+    sort_as_written(&mut tests, expected);
     let (status, message) = tests_verdict(target, ran.success, &tests);
-    CheckItem {
-        kind: "test",
-        title,
-        status,
-        tests,
-        output: message.unwrap_or(diagnostics),
-    }
+    (
+        CheckItem {
+            kind: "test",
+            title,
+            status,
+            tests,
+            output: message.unwrap_or(diagnostics),
+        },
+        false,
+    )
 }
 
 async fn run_clippy(dir: &Path, env: &CheckEnv) -> CheckItem {
@@ -483,17 +906,15 @@ async fn run_unit(dir: &Path, env: &CheckEnv) -> CheckItem {
             },
         };
     }
-    let ran = cargo(dir, env, &["test", "--lib"], TEST_TIMEOUT).await;
+    let ran = cargo(dir, env, &["test", "--lib"], env.test_timeout).await;
     if ran.timed_out {
+        // Unit tests aren't listed before they run, so only the ones that finished have rows.
         return CheckItem {
             kind: "unit",
             title: "Unit tests pass".into(),
             status: Outcome::Failed,
-            tests: Vec::new(),
-            output: format!(
-                "The tests were stopped after {} seconds. That usually means a loop that never ends: check that every loop has a way out.",
-                TEST_TIMEOUT.as_secs()
-            ),
+            tests: parse_test_output(&ran.stdout).1,
+            output: with_output_so_far(stopped_message(env.test_timeout, &[]), &ran.stderr),
         };
     }
     let (tests_ran, tests) = parse_test_output(&ran.stdout);
@@ -510,13 +931,16 @@ async fn run_unit(dir: &Path, env: &CheckEnv) -> CheckItem {
     }
 }
 
-/// Did the regression test fail on the original code? Only if one of its tests failed there,
-/// or the run was stopped for taking too long (every test is then listed as not run). A run
-/// that crashed before reporting, or ran no tests, caught nothing.
-fn failed_on_baseline(tests: &[TestResult]) -> bool {
-    tests
-        .iter()
-        .any(|t| matches!(t.status, "failed" | "not-run"))
+/// Did the regression test fail on the original code? Only if the run was stopped for taking
+/// too long, or one of its tests failed or didn't run there. A run that crashed before
+/// reporting, or ran no tests, caught nothing. A stop is passed in rather than read from the
+/// rows: two tests with the same name in different modules can't be told apart by name, so a
+/// stopped run's rows can look complete.
+fn failed_on_baseline(tests: &[TestResult], stopped: bool) -> bool {
+    stopped
+        || tests
+            .iter()
+            .any(|t| matches!(t.status, "failed" | "not-run"))
 }
 
 /// The learner's own test must fail on the untouched starter and pass on their code.
@@ -576,9 +1000,9 @@ async fn run_regression(
     // cargo mix up the two builds, so it gets its own.
     let baseline_env = CheckEnv {
         target_dir: env.scratch_dir.join("baseline-target"),
-        scratch_dir: env.scratch_dir.clone(),
+        ..env.clone()
     };
-    let mut on_baseline = run_tests(
+    let (mut on_baseline, stopped) = run_tests_noting_a_stop(
         &baseline,
         &baseline_env,
         test,
@@ -591,7 +1015,7 @@ async fn run_regression(
     on_baseline.title = fail_title;
     on_baseline.status = match on_baseline.status {
         // Inverted: we want to see it fail there.
-        Outcome::Failed if failed_on_baseline(&on_baseline.tests) => Outcome::Passed,
+        Outcome::Failed if failed_on_baseline(&on_baseline.tests, stopped) => Outcome::Passed,
         Outcome::Passed => {
             on_baseline.output = "Your test passes on the original, buggy code, so it doesn't catch the bug. A regression test must fail before the fix and pass after it.".into();
             Outcome::Failed
@@ -1213,15 +1637,27 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
 
     #[test]
     fn a_baseline_counts_as_failing_only_when_a_test_failed_there() {
-        assert!(failed_on_baseline(&[
-            result("a", "passed"),
-            result("b", "failed")
-        ]));
-        // Stopped for taking too long: every test is listed as not run.
-        assert!(failed_on_baseline(&[result("a", "not-run")]));
-        assert!(!failed_on_baseline(&[]));
-        assert!(!failed_on_baseline(&[result("a", "ignored")]));
-        assert!(!failed_on_baseline(&[result("a", "passed")]));
+        assert!(failed_on_baseline(
+            &[result("a", "passed"), result("b", "failed")],
+            false
+        ));
+        assert!(failed_on_baseline(&[result("a", "not-run")], false));
+        assert!(!failed_on_baseline(&[], false));
+        assert!(!failed_on_baseline(&[result("a", "ignored")], false));
+        assert!(!failed_on_baseline(&[result("a", "passed")], false));
+    }
+
+    #[test]
+    fn a_baseline_run_that_was_stopped_counts_as_failing_even_when_its_rows_look_complete() {
+        // `a::works` passed and `b::works` hung: both are named `works` in the source, so the
+        // passed row answers for both names and none is left as not run.
+        let rows = rows_once_stopped(
+            "running 2 tests\ntest a::works ... ok\n",
+            &strings(&["works", "works"]),
+        );
+        assert!(rows.iter().all(|t| t.status == "passed"), "{rows:?}");
+        assert!(!failed_on_baseline(&rows, false));
+        assert!(failed_on_baseline(&rows, true));
     }
 
     /// A crate in `dir` named `aborts`, with these test files.
@@ -1265,10 +1701,7 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
         let work = tempfile::tempdir().unwrap();
         let dir = work.path().join("crate");
         crate_with_tests(&dir, &[("core", ABORTS)]);
-        let env = CheckEnv {
-            target_dir: work.path().join("target"),
-            scratch_dir: work.path().join("scratch"),
-        };
+        let env = CheckEnv::new(work.path().join("target"), work.path().join("scratch"));
         let names = strings(&["fine", "boom"]);
         let i = run_tests(&dir, &env, "core", &[], Some(&names), "Tests".into()).await;
         assert_eq!(i.status, Outcome::Failed);
@@ -1282,10 +1715,7 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
         crate_with_tests(&starter, &[]);
         let dir = work.path().join("ws");
         crate_with_tests(&dir, &[("regression", ABORTS)]);
-        let env = CheckEnv {
-            target_dir: work.path().join("target"),
-            scratch_dir: work.path().join("scratch"),
-        };
+        let env = CheckEnv::new(work.path().join("target"), work.path().join("scratch"));
         let challenge = challenge_in(&starter, Vec::new());
         let rows = run_regression(&challenge, &starter, &dir, &env, "regression").await;
         assert_eq!(
@@ -1332,10 +1762,7 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
             "pub fn stamps() -> u32 {\n    3\n}\n",
         )
         .unwrap();
-        let env = CheckEnv {
-            target_dir: work.path().join("target"),
-            scratch_dir: work.path().join("scratch"),
-        };
+        let env = CheckEnv::new(work.path().join("target"), work.path().join("scratch"));
 
         let (status, output, tests) = learner_target_rows(&dir, &env).await;
         assert_eq!(status, Outcome::Failed);
@@ -1431,10 +1858,7 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
             stages: vec![stage.clone()],
             dir: dir.clone(),
         };
-        let env = CheckEnv {
-            target_dir: work.path().join("target"),
-            scratch_dir: work.path().join("scratch"),
-        };
+        let env = CheckEnv::new(work.path().join("target"), work.path().join("scratch"));
         let r = run_stage(&challenge, &stage, &dir, &dir, &env).await;
         let rows: Vec<(&str, Outcome, Vec<&str>)> = r
             .items
@@ -1458,6 +1882,422 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
                 ),
             ]
         );
+    }
+
+    #[test]
+    fn a_stopped_run_says_what_usually_hangs_and_names_what_had_not_finished() {
+        assert_eq!(
+            stopped_message(Duration::from_secs(30), &strings(&["stuck", "also_stuck"])),
+            "The tests were stopped after 30 seconds. Something never finished: a loop with no way out, or code waiting for a message, a lock or a wake-up that never comes.\n\nThese hadn't finished: stuck, also_stuck."
+        );
+        assert_eq!(
+            stopped_message(Duration::from_secs(30), &[]),
+            "The tests were stopped after 30 seconds. Something never finished: a loop with no way out, or code waiting for a message, a lock or a wake-up that never comes."
+        );
+    }
+
+    #[test]
+    fn a_stopped_run_keeps_the_tests_that_finished_and_lists_the_rest_as_not_run() {
+        let so_far =
+            "\nrunning 4 tests\ntest quick ... ok\ntest wrong ... FAILED\ntest slow ... ignored\n";
+        let rows: Vec<String> = rows_once_stopped(
+            so_far,
+            &strings(&["quick", "stuck", "wrong", "slow", "queued"]),
+        )
+        .iter()
+        .map(|t| format!("{} {}", t.name, t.status))
+        .collect();
+        assert_eq!(
+            rows,
+            [
+                "quick passed",
+                "wrong failed",
+                "slow ignored",
+                "stuck not-run",
+                "queued not-run"
+            ]
+        );
+        // A test in a module is reported with its path, and still matches its expected name.
+        let rows = rows_once_stopped(
+            "running 1 test\ntest inner::quick ... ok\n",
+            &strings(&["quick"]),
+        );
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].status, "passed");
+        // Nothing reported yet: every expected test is not run.
+        let rows = rows_once_stopped("", &strings(&["a", "b"]));
+        assert!(rows.iter().all(|t| t.status == "not-run"));
+    }
+
+    #[cfg(unix)]
+    fn pid_in(file: &Path) -> i32 {
+        std::fs::read_to_string(file)
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap()
+    }
+
+    /// Wait up to five seconds for a process to be gone: not running, and not left as a zombie.
+    #[cfg(unix)]
+    async fn gone(pid: i32) -> bool {
+        let pid = rustix::process::Pid::from_raw(pid).unwrap();
+        for _ in 0..50 {
+            if rustix::process::test_kill_process(pid).is_err() {
+                return true;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        false
+    }
+
+    /// On Linux, become the parent of orphans the way the engine is when it runs as PID 1 in the
+    /// container, so a test sees whether the engine reaps them.
+    #[cfg(unix)]
+    fn adopt_orphans() {
+        #[cfg(target_os = "linux")]
+        rustix::process::set_child_subreaper(Some(rustix::process::getpid())).unwrap();
+    }
+
+    #[cfg(unix)]
+    fn stuck_test(pid_file: &Path) -> String {
+        format!(
+            "    #[test]\n    fn quick() {{}}\n\n    #[test]\n    fn stuck() {{\n        std::fs::write({:?}, std::process::id().to_string()).unwrap();\n        println!(\"waiting for a message that never comes\");\n        loop {{\n            std::thread::park();\n        }}\n    }}\n",
+            pid_file.display().to_string()
+        )
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_test_run_that_hangs_is_stopped_with_the_results_so_far_and_leaves_nothing_running() {
+        adopt_orphans();
+        let work = tempfile::tempdir().unwrap();
+        let dir = work.path().join("crate");
+        let pid_file = work.path().join("stuck.pid");
+        let source = stuck_test(&pid_file).replace("\n    ", "\n");
+        crate_with_tests(&dir, &[("core", source.trim_start())]);
+        let env = CheckEnv {
+            test_timeout: Duration::from_secs(5),
+            ..CheckEnv::new(work.path().join("target"), work.path().join("scratch"))
+        };
+        let names = strings(&["quick", "stuck"]);
+        let i = run_tests(&dir, &env, "core", &[], Some(&names), "Tests".into()).await;
+        assert_eq!(i.status, Outcome::Failed);
+        let rows: Vec<String> = i
+            .tests
+            .iter()
+            .map(|t| format!("{} {}", t.name, t.status))
+            .collect();
+        assert_eq!(rows, ["quick passed", "stuck not-run"]);
+        assert!(
+            i.output.starts_with(&stopped_message(
+                Duration::from_secs(5),
+                &strings(&["stuck"])
+            )),
+            "{}",
+            i.output
+        );
+        assert!(
+            gone(pid_in(&pid_file)).await,
+            "the test binary is still there"
+        );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn unit_tests_that_hang_are_stopped_with_the_results_so_far_and_leave_nothing_running() {
+        adopt_orphans();
+        let work = tempfile::tempdir().unwrap();
+        let dir = work.path().join("crate");
+        let pid_file = work.path().join("stuck.pid");
+        crate_with_tests(&dir, &[]);
+        std::fs::write(
+            dir.join("src/lib.rs"),
+            format!(
+                "pub fn one() -> u32 {{\n    1\n}}\n\n#[cfg(test)]\nmod tests {{\n{}}}\n",
+                stuck_test(&pid_file)
+            ),
+        )
+        .unwrap();
+        let env = CheckEnv {
+            test_timeout: Duration::from_secs(5),
+            ..CheckEnv::new(work.path().join("target"), work.path().join("scratch"))
+        };
+        let i = run_unit(&dir, &env).await;
+        assert_eq!(i.status, Outcome::Failed);
+        let rows: Vec<String> = i
+            .tests
+            .iter()
+            .map(|t| format!("{} {}", t.name, t.status))
+            .collect();
+        assert_eq!(rows, ["tests::quick passed"]);
+        assert!(
+            i.output
+                .starts_with(&stopped_message(Duration::from_secs(5), &[])),
+            "{}",
+            i.output
+        );
+        assert!(
+            gone(pid_in(&pid_file)).await,
+            "the test binary is still there"
+        );
+    }
+
+    /// A passing test that leaves two processes running: one in cargo's group, which the check
+    /// stops, and one in a group of its own, which keeps cargo's output pipes open long after
+    /// the tests finish and mustn't hold the check up.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn processes_a_passing_test_leaves_behind_neither_stay_nor_hold_up_the_check() {
+        adopt_orphans();
+        let work = tempfile::tempdir().unwrap();
+        let dir = work.path().join("crate");
+        let stray_file = work.path().join("stray.pid");
+        let left_file = work.path().join("left.pid");
+        let source = format!(
+            "use std::os::unix::process::CommandExt;\n\n#[test]\nfn leaves_two_behind() {{\n    let stray = std::process::Command::new(\"sleep\")\n        .arg(\"600\")\n        .process_group(0)\n        .spawn()\n        .unwrap();\n    std::fs::write({:?}, stray.id().to_string()).unwrap();\n    let left = std::process::Command::new(\"sleep\").arg(\"600\").spawn().unwrap();\n    std::fs::write({:?}, left.id().to_string()).unwrap();\n}}\n",
+            stray_file.display().to_string(),
+            left_file.display().to_string()
+        );
+        crate_with_tests(&dir, &[("core", &source)]);
+        let env = CheckEnv {
+            test_timeout: Duration::from_secs(20),
+            ..CheckEnv::new(work.path().join("target"), work.path().join("scratch"))
+        };
+        let names = strings(&["leaves_two_behind"]);
+        let i = run_tests(&dir, &env, "core", &[], Some(&names), "Tests".into()).await;
+        let stray = rustix::process::Pid::from_raw(pid_in(&stray_file)).unwrap();
+        let _ = rustix::process::kill_process(stray, rustix::process::Signal::KILL);
+        assert_eq!(i.status, Outcome::Passed, "{}", i.output);
+        assert!(
+            gone(pid_in(&left_file)).await,
+            "the process left in cargo's group is still there"
+        );
+    }
+
+    #[cfg(unix)]
+    fn lines_of(text: &str, line: &str) -> usize {
+        text.lines().filter(|l| *l == line).count()
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn megabytes_on_both_pipes_at_once_are_all_kept() {
+        let work = tempfile::tempdir().unwrap();
+        let dir = work.path().join("crate");
+        // Written past libtest's capture, a line at a time to each pipe in turn: an engine that
+        // read one pipe to the end before the other would never finish.
+        let source = "use std::io::Write;\n\n#[test]\nfn writes_a_lot() {\n    let line = format!(\"{}\\n\", \"x\".repeat(1023));\n    let (mut out, mut err) = (std::io::stdout(), std::io::stderr());\n    for _ in 0..3072 {\n        out.write_all(line.as_bytes()).unwrap();\n        err.write_all(line.as_bytes()).unwrap();\n    }\n    out.write_all(b\"end of stdout\\n\").unwrap();\n    err.write_all(b\"end of stderr\\n\").unwrap();\n}\n";
+        crate_with_tests(&dir, &[("core", source)]);
+        let env = CheckEnv::new(work.path().join("target"), work.path().join("scratch"));
+        let ran = cargo(
+            &dir,
+            &env,
+            &["test", "--test", "core"],
+            Duration::from_secs(120),
+        )
+        .await;
+        assert!(ran.success && !ran.timed_out, "{}", ran.stderr);
+        let line = "x".repeat(1023);
+        assert_eq!(lines_of(&ran.stdout, &line), 3072);
+        assert_eq!(lines_of(&ran.stderr, &line), 3072);
+        assert!(ran.stdout.contains("end of stdout\n"));
+        assert!(ran.stderr.contains("end of stderr\n"));
+        assert!(ran.stdout.contains("test result: ok. 1 passed"));
+        assert!(!ran.stdout.contains("cut here") && !ran.stderr.contains("cut here"));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn output_past_the_limit_is_cut_in_the_middle_and_the_summary_survives() {
+        let work = tempfile::tempdir().unwrap();
+        let dir = work.path().join("crate");
+        let source = "use std::io::Write;\n\n#[test]\nfn writes_too_much() {\n    let line = format!(\"{}\\n\", \"y\".repeat(1023));\n    let mut out = std::io::stdout();\n    for _ in 0..20_480 {\n        out.write_all(line.as_bytes()).unwrap();\n    }\n}\n";
+        crate_with_tests(&dir, &[("core", source)]);
+        let env = CheckEnv::new(work.path().join("target"), work.path().join("scratch"));
+        let ran = cargo(
+            &dir,
+            &env,
+            &["test", "--test", "core"],
+            Duration::from_secs(120),
+        )
+        .await;
+        assert!(ran.success, "{}", ran.stderr);
+        assert!(ran.stdout.len() <= KEEP_HEAD + KEEP_TAIL + 100);
+        assert!(ran.stdout.contains(" bytes of output were cut here]\n"));
+        assert!(
+            ran.stdout.starts_with("\nrunning 1 test\n"),
+            "{:?}",
+            &ran.stdout[..40]
+        );
+        let (tests_ran, tests) = parse_test_output(&ran.stdout);
+        assert!(tests_ran);
+        assert_eq!(tests.len(), 1);
+        assert_eq!(tests[0].status, "passed");
+        assert!(ran.stdout.contains("test result: ok. 1 passed"));
+    }
+
+    #[test]
+    fn kept_output_keeps_the_start_and_the_end_on_whole_lines() {
+        let mut kept = Kept::new(10, 10);
+        kept.push(b"one\ntwo\nthr");
+        assert_eq!(kept.text(), "one\ntwo\nthr");
+        kept.push(b"ee\nfour\nfive\nsix\nseven\neight\n");
+        // 40 bytes in, "one\ntwo\nth" and "ven\neight\n" kept, then trimmed to whole lines.
+        assert_eq!(
+            kept.text(),
+            "one\ntwo\n[26 bytes of output were cut here]\neight\n"
+        );
+        // One write bigger than everything kept.
+        let mut kept = Kept::new(4, 4);
+        kept.push(b"ab\ncdefghijklmnop\nqr\n");
+        assert_eq!(kept.text(), "ab\n[15 bytes of output were cut here]\nqr\n");
+        // The kept tail starts exactly on a line: that line stays.
+        let mut kept = Kept::new(4, 4);
+        kept.push(b"aaa\nbbb\nccc\nddd\n");
+        assert_eq!(kept.text(), "aaa\n[8 bytes of output were cut here]\nddd\n");
+        // The same, a line at a time.
+        let mut kept = Kept::new(4, 4);
+        for line in [b"aaa\n", b"bbb\n", b"ccc\n", b"ddd\n"] {
+            kept.push(line);
+        }
+        assert_eq!(kept.text(), "aaa\n[8 bytes of output were cut here]\nddd\n");
+    }
+
+    /// Run in a process of its own by `a_signal_to_the_engine_stops_its_running_checks`: the
+    /// engine's signal handling, with a check whose test hangs.
+    #[cfg(unix)]
+    #[tokio::test]
+    #[ignore = "started by a_signal_to_the_engine_stops_its_running_checks"]
+    async fn hangs_until_signalled() {
+        use tokio::signal::unix::SignalKind;
+        let Ok(work) = std::env::var("RUSTY_TEST_SIGNAL_WORK") else {
+            return;
+        };
+        let work = PathBuf::from(work);
+        exit_on(&[
+            SignalKind::interrupt(),
+            SignalKind::terminate(),
+            SignalKind::hangup(),
+        ])
+        .unwrap();
+        let env = CheckEnv {
+            test_timeout: Duration::from_secs(120),
+            ..CheckEnv::new(work.join("target"), work.join("scratch"))
+        };
+        let names = strings(&["quick", "stuck"]);
+        let i = run_tests(
+            &work.join("crate"),
+            &env,
+            "core",
+            &[],
+            Some(&names),
+            "Tests".into(),
+        )
+        .await;
+        panic!("the check finished without a signal: {}", i.output);
+    }
+
+    /// Wait up to five seconds for a process to be gone, reaping it if it ended up this
+    /// process's child (on Linux, once another test has made this process a subreaper).
+    #[cfg(unix)]
+    async fn gone_reaping_if_ours(pid: i32) -> bool {
+        let pid = rustix::process::Pid::from_raw(pid).unwrap();
+        for _ in 0..50 {
+            let _ = rustix::process::waitpid(Some(pid), rustix::process::WaitOptions::NOHANG);
+            if rustix::process::test_kill_process(pid).is_err() {
+                return true;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        false
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_signal_to_the_engine_stops_its_running_checks() {
+        use rustix::process::Signal;
+        // Where no init reaps orphans (a container running the tests as PID 1), the killed test
+        // binary must be reaped here, as the engine would reap it as PID 1.
+        adopt_orphans();
+        let work = tempfile::tempdir().unwrap();
+        let pid_file = work.path().join("stuck.pid");
+        let source = stuck_test(&pid_file).replace("\n    ", "\n");
+        crate_with_tests(&work.path().join("crate"), &[("core", source.trim_start())]);
+        for (signal, number) in [(Signal::INT, 2), (Signal::TERM, 15), (Signal::HUP, 1)] {
+            let (mut engine, stuck) = start_a_hung_check(work.path(), false).await;
+            let engine_pid = i32::try_from(engine.id().unwrap()).unwrap();
+            rustix::process::kill_process(
+                rustix::process::Pid::from_raw(engine_pid).unwrap(),
+                signal,
+            )
+            .unwrap();
+            let status = tokio::time::timeout(Duration::from_secs(20), engine.wait())
+                .await
+                .expect("the engine didn't exit on the signal")
+                .unwrap();
+            assert_eq!(status.code(), Some(128 + number), "{signal:?}");
+            assert!(
+                gone_reaping_if_ours(stuck).await,
+                "after {signal:?} the hung test binary is still there"
+            );
+        }
+        // Started with SIGHUP ignored, as under `nohup`: a hang-up changes nothing.
+        let (mut engine, stuck) = start_a_hung_check(work.path(), true).await;
+        let engine_pid =
+            rustix::process::Pid::from_raw(i32::try_from(engine.id().unwrap()).unwrap()).unwrap();
+        rustix::process::kill_process(engine_pid, Signal::HUP).unwrap();
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert!(
+            engine.try_wait().unwrap().is_none(),
+            "an ignored SIGHUP stopped the engine"
+        );
+        rustix::process::kill_process(engine_pid, Signal::TERM).unwrap();
+        let status = tokio::time::timeout(Duration::from_secs(20), engine.wait())
+            .await
+            .expect("the engine didn't exit on SIGTERM")
+            .unwrap();
+        assert_eq!(status.code(), Some(143));
+        assert!(
+            gone_reaping_if_ours(stuck).await,
+            "the hung test binary is still there"
+        );
+    }
+
+    /// Start `hangs_until_signalled` in a process of its own, with SIGHUP ignored or not, and
+    /// wait until its hung test binary is running: the engine and the binary's pid.
+    #[cfg(unix)]
+    async fn start_a_hung_check(work: &Path, ignore_hangup: bool) -> (tokio::process::Child, i32) {
+        let pid_file = work.join("stuck.pid");
+        let _ = std::fs::remove_file(&pid_file);
+        let trap = if ignore_hangup { "trap '' HUP; " } else { "" };
+        // The shell sets the disposition, then becomes the test binary, keeping its pid.
+        let mut engine = tokio::process::Command::new("sh");
+        engine
+            .arg("-c")
+            .arg(format!("{trap}exec \"$0\" \"$@\""))
+            .arg(std::env::current_exe().unwrap())
+            .args([
+                "checks::tests::hangs_until_signalled",
+                "--exact",
+                "--ignored",
+                "--test-threads=1",
+            ])
+            .env("RUSTY_TEST_SIGNAL_WORK", work)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .kill_on_drop(true);
+        let engine = engine.spawn().unwrap();
+        // The test binary is running once it has written its pid (the first time round
+        // includes the build).
+        for _ in 0..1200 {
+            if std::fs::read_to_string(&pid_file).is_ok_and(|p| !p.is_empty()) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        (engine, pid_in(&pid_file))
     }
 
     #[test]

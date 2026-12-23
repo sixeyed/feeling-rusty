@@ -487,10 +487,10 @@ fn only_missing_crates(output: &str, learner_adds: &[String]) -> Result<(), Stri
 
 /// Returns true when everything is fine.
 pub async fn run(content: &Content, data_dir: &Path, opts: Options) -> bool {
-    let env = CheckEnv {
-        target_dir: data_dir.join("verify-target"),
-        scratch_dir: data_dir.join("verify-scratch"),
-    };
+    let env = CheckEnv::new(
+        data_dir.join("verify-target"),
+        data_dir.join("verify-scratch"),
+    );
     let mut ok = true;
     if opts.only.is_none() {
         for e in &content.load_errors {

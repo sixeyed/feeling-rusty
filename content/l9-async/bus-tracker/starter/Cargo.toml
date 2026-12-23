@@ -1,0 +1,12 @@
+[package]
+name = "l9-bus-tracker"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+futures = { version = "0.3", default-features = false, features = ["std"] }
+tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
+tokio-stream = "0.1"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["test-util"] }

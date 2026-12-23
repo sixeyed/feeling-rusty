@@ -1,6 +1,6 @@
 # Writing a challenge
 
-A challenge is a directory under `content/<level-dir>/<slug>/`. Level dirs: `l1-foundations`, `l2-ownership`, `l3-types`, `l4-traits-iterators`, `l5-lifetimes-pointers`, `l6-concurrency`, `l7-ecosystem`, `l8-libraries`, `l9-advanced`, `l10-maintainer`.
+A challenge is a directory under `content/<level-dir>/<slug>/`. Level dirs: `l1-foundations`, `l2-ownership`, `l3-types`, `l4-traits-iterators`, `l5-lifetimes-pointers`, `l6-concurrency`, `l7-ecosystem`, `l8-libraries`, `l9-async`, `l10-advanced`, `l11-maintainer`.
 
 ```
 content/l1-foundations/parking-meter/
@@ -209,13 +209,24 @@ From Level 8 a challenge is a library, and some stages check tests the learner w
 - In a challenge with a member crate, verify's clippy runs from the root, so it lints the member's library, which the root package builds, but not the member's own unit tests. Lint those yourself with `cargo clippy --workspace --all-targets -- -D warnings` on the solution.
 - Where a check can't tell the lesson from a shortcut that passes it, the brief says plainly what is taught but not checked, so the learner knows the stage asks for more than the runner can see.
 
+### Tests in an async challenge
+
+From Level 9 the tests run on tokio. The rules in *Tests that involve crates* and *Tests that involve threads* still apply, and these come on top:
+
+- Time is paused. Any test with a sleep or a timeout in it runs under `#[tokio::test(start_paused = true)]`, so durations are exact and nothing waits in real time. A paused clock needs the current-thread runtime, which is `#[tokio::test]`'s default, and the `test-util` feature as a dev-dependency. Measure with `tokio::time::Instant`, never assert that something was fast, and don't assume which of two tasks runs first when both wake at the same instant. A test that touches a socket runs in real time instead: with the clock paused, a client's timeout fires while the socket is still waiting.
+- A hang fails, it doesn't stall. Wrap anything that could wait for ever in `tokio::time::timeout`: under a paused clock the runtime moves time on whenever every task is waiting, so the timeout fires at once; the test then fails with a message that says what it was waiting for. A test on real threads (a blocking call, a waker fired from another thread) gets a real bound of two to five seconds, which only a hang can reach; keep it short enough that a file of failing tests, run one after another, finishes well inside the runner's 30 seconds.
+- An answer that blocks the thread (`std::thread::sleep`) or spins without waiting (a `try_` method and `yield_now` in a loop) stops the paused clock, and every timeout with it, so no test can stop it. Only the runner's stop ends it. The brief names each such answer the stage invites and says the learner will see the stage stopped after 30 seconds. The runner's 30-second stop is a last resort, not a test: it kills cargo, the test binary and anything else in their process group, reports the stage as failed, keeps the result of each test that had finished, and lists the file's other tests as not run. No test's printed output survives, since libtest only prints it once every test has finished. After every run, stopped or not, whatever a test started is killed too, unless it left cargo's process group.
+- The runtime's flavour is stated. A test that depends on one thread or on several says so in its attribute (`flavor = "current_thread"` or `flavor = "multi_thread"`), and the brief says why.
+- Servers are local. A test that needs HTTP starts its own listener on `127.0.0.1:0` and reads the port back with `local_addr`. Nothing leaves the machine, and no port number is fixed.
+- "Not Send" is a compile error. A future that can't cross threads stops `tokio::spawn` from building, so it can't be a test that fails. That lesson is a `fix-compile` stage: the starter doesn't build, and the tests spawn the fixed code.
+
 ### Conventions that come up often
 
 - **Stretches of `fix-compile` and `fix-bug` challenges.** Later stages' broken code can't be live from the start, or it would break core. Ship each stretch's code as `src/stretch1.rs` (and so on) *without* declaring the module, and have that stage's brief say "add `pub mod stretch1;` to `lib.rs`". Until the learner adds the line the stage's tests fail with an unresolved import; once they add it, earlier stages stop compiling until the new module is fixed. Say so in the brief. `cargo fmt` doesn't reach undeclared modules, so format them by hand with `rustfmt`.
 - **Stubs.** Write `todo!("add up the coins in {coins:?}")` rather than a bare `todo!()`: using the parameters avoids unused-variable warnings, and the panic message tells the learner what to do.
 - **Formatting.** Everything in `starter/`, tests included, must be rustfmt-clean, except code that is deliberately broken. Starters need not be clippy-clean when the clumsy code is the point.
 - **Idiomatic versus the learner's level.** The solution may only use what the learner has met by that challenge. Levels 1 and 2 have loops and `match`; `?` arrives in Level 3's Vending machine, closures you write yourself in Level 4's Sale day (a one-line closure passed to `Option::map` is fine earlier), iterator chains in Race results, and trait objects, `Box` and lifetime annotations in Level 5. Where an experienced developer would reach for something the learner hasn't met yet, use what they have and show the idiomatic form as an aside in the walkthrough.
-- **Endless loops.** The runner stops a stage's tests after 30 seconds and tells the learner to look for a loop with no exit.
+- **Endless loops and waits.** The runner stops a stage's tests after 30 seconds with "The tests were stopped after 30 seconds. Something never finished: a loop with no way out, or code waiting for a message, a lock or a wake-up that never comes." For a test file it adds the tests that hadn't finished, as "These hadn't finished: answer_is_42."
 
 ## solution/
 

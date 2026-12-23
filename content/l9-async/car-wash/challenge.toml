@@ -1,0 +1,29 @@
+id = "l9-car-wash"
+title = "Car wash"
+level = 9
+order = 50
+kind = "fix-compile"
+summary = "The car wash's booking system won't build: every booking is a task, and the compiler won't spawn a future that can't cross threads. Read what it says is alive across an await, keep a lock's guard away from the awaits, move a blocking gantry onto the runtime's blocking threads, and hold an async lock only as long as you need it."
+estimate_minutes = 45
+topics = ["send-futures", "locks-across-await", "spawn-blocking"]
+prerequisites = ["l9-chip-shop"]
+
+[[stage]]
+id = "core"
+title = "What the future holds"
+
+[[stage]]
+id = "stretch1"
+title = "A guard across an await"
+checks = [
+  { kind = "test" },
+  { kind = "clippy" },
+]
+
+[[stage]]
+id = "stretch2"
+title = "The gantry that stops everything"
+
+[[stage]]
+id = "stretch3"
+title = "One car at a time"
