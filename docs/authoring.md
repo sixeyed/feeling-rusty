@@ -220,6 +220,18 @@ From Level 9 the tests run on tokio. The rules in *Tests that involve crates* an
 - Servers are local. A test that needs HTTP starts its own listener on `127.0.0.1:0` and reads the port back with `local_addr`. Nothing leaves the machine, and no port number is fixed.
 - "Not Send" is a compile error. A future that can't cross threads stops `tokio::spawn` from building, so it can't be a test that fails. That lesson is a `fix-compile` stage: the starter doesn't build, and the tests spawn the fixed code.
 
+### Tests in an unsafe or macro challenge
+
+From Level 10 a challenge can have `unsafe` code, FFI and macros. The rules above still apply, and these come on top:
+
+- No result depends on what undefined behaviour does. Code with UB often passes its tests, so a stage about a UB bug is pinned by something defined: a debug assertion in std, a type in a signature, a clippy lint, a `miri` check or a `source` check. A `miri` check never decides a pass on its own, and Miri runs only the few C functions it has its own version of: `strlen` works under it, `qsort` and `abs` stop it with "unsupported operation".
+- Every `unsafe` block in a starter or solution has a `// SAFETY:` comment and every `unsafe fn` a `# Safety` section. To make that the lesson, `src/lib.rs` starts with `#![deny(clippy::undocumented_unsafe_blocks, clippy::missing_safety_doc)]` and the stage has a `clippy` check.
+- Process-wide state is shared by every test in a file: the panic hook, the global allocator, any `static`. A test that swaps the hook holds a lock that every test in the file which panics also takes; a counting allocator counts per thread, in a `thread_local!` with a `const` initialiser. The brief says why.
+- Nothing a hook calls may panic. A `todo!()` reached from inside a panic hook aborts the test binary ("thread panicked while processing panic"), and the runner shows no test rows at all, so a starter's stub that a hook calls returns a wrong answer instead.
+- A hook that doesn't print replaces libtest's message: a test that fails under it shows an empty row. Restore the previous hook before anything is asserted.
+- FFI calls only C library functions already linked on macOS and Linux, such as `strlen` and `qsort`, declared by hand: no `libc` crate, no C compiler, no `cc`, no `build.rs`. In the 2024 edition the block is `unsafe extern "C"` and an export is `#[unsafe(no_mangle)]`.
+- A procedural macro lives in a member crate with `proc-macro = true`, depending on `syn`, `quote` and `proc-macro2` by major version. What must not compile is a `compile_fail` doc test under a `doctest` check; it passes on any compile error, so the stage's tests pin the rest.
+
 ### Conventions that come up often
 
 - **Stretches of `fix-compile` and `fix-bug` challenges.** Later stages' broken code can't be live from the start, or it would break core. Ship each stretch's code as `src/stretch1.rs` (and so on) *without* declaring the module, and have that stage's brief say "add `pub mod stretch1;` to `lib.rs`". Until the learner adds the line the stage's tests fail with an unresolved import; once they add it, earlier stages stop compiling until the new module is fixed. Say so in the brief. `cargo fmt` doesn't reach undeclared modules, so format them by hand with `rustfmt`.

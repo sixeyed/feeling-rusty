@@ -1896,78 +1896,188 @@ links = [
 [[topic]]
 id = "const-generics"
 level = 10
+title = "Const generics"
+links = [
+  { title = "Const generics (The Rust Reference)", url = "https://doc.rust-lang.org/reference/items/generics.html#const-generics" },
+  { title = "Const generics MVP hits beta (Rust Blog)", url = "https://blog.rust-lang.org/2021/02/26/const-generics-mvp-beta/" },
+  { title = "Arrays (std docs)", url = "https://doc.rust-lang.org/std/primitive.array.html" },
+]
 
 [[topic]]
 id = "const-fn"
 level = 10
+title = "const fn and const blocks"
+links = [
+  { title = "Const functions (The Rust Reference)", url = "https://doc.rust-lang.org/reference/const_eval.html#const-functions" },
+  { title = "Const blocks (The Rust Reference)", url = "https://doc.rust-lang.org/reference/expressions/block-expr.html#const-blocks" },
+  { title = "The const keyword (std docs)", url = "https://doc.rust-lang.org/std/keyword.const.html" },
+]
 
 [[topic]]
 id = "unsafe-basics"
 level = 10
+title = "What unsafe allows"
+links = [
+  { title = "Performing unsafe superpowers (The Rust Book)", url = "https://doc.rust-lang.org/book/ch20-01-unsafe-rust.html#performing-unsafe-superpowers" },
+  { title = "What unsafe Rust can do (The Rustonomicon)", url = "https://doc.rust-lang.org/nomicon/what-unsafe-does.html" },
+  { title = "Unsafety (The Rust Reference)", url = "https://doc.rust-lang.org/reference/unsafety.html" },
+]
 
 [[topic]]
 id = "static-mut"
 level = 10
+title = "static mut and its replacements"
+links = [
+  { title = "Disallow references to static mut (The Edition Guide)", url = "https://doc.rust-lang.org/edition-guide/rust-2024/static-mut-references.html" },
+  { title = "Mutable statics (The Rust Reference)", url = "https://doc.rust-lang.org/reference/items/static-items.html#mutable-statics" },
+  { title = "OnceLock (std docs)", url = "https://doc.rust-lang.org/std/sync/struct.OnceLock.html" },
+]
 
 [[topic]]
 id = "miri"
 level = 10
+title = "Miri"
+links = [
+  { title = "Using Miri (Miri on GitHub)", url = "https://github.com/rust-lang/miri#using-miri" },
+  { title = "Using Miri to check unsafe code (The Rust Book)", url = "https://doc.rust-lang.org/book/ch20-01-unsafe-rust.html#using-miri-to-check-unsafe-code" },
+]
 
 [[topic]]
 id = "declarative-macros"
 level = 10
+title = "Declarative macros"
+links = [
+  { title = "Declarative macros for general metaprogramming (The Rust Book)", url = "https://doc.rust-lang.org/book/ch20-05-macros.html#declarative-macros-for-general-metaprogramming" },
+  { title = "Macros by example (The Rust Reference)", url = "https://doc.rust-lang.org/reference/macros-by-example.html" },
+  { title = "A methodical introduction (The Little Book of Rust Macros)", url = "https://lukaswirth.dev/tlborm/decl-macros/macros-methodical.html" },
+]
 
 [[topic]]
 id = "reading-macros"
 level = 10
+title = "Reading and expanding macros"
+links = [
+  { title = "Hygiene (The Rust Reference)", url = "https://doc.rust-lang.org/reference/macros-by-example.html#hygiene" },
+  { title = "Debugging (The Little Book of Rust Macros)", url = "https://lukaswirth.dev/tlborm/decl-macros/minutiae/debugging.html" },
+  { title = "cargo-expand (GitHub)", url = "https://github.com/dtolnay/cargo-expand" },
+]
 
 [[topic]]
 id = "attributes"
 level = 10
+title = "Attributes"
+links = [
+  { title = "Attributes (The Rust Reference)", url = "https://doc.rust-lang.org/reference/attributes.html" },
+  { title = "Lint check attributes, expect included (The Rust Reference)", url = "https://doc.rust-lang.org/reference/attributes/diagnostics.html#lint-check-attributes" },
+  { title = "The deprecated attribute (The Rust Reference)", url = "https://doc.rust-lang.org/reference/attributes/diagnostics.html#the-deprecated-attribute" },
+]
 
 [[topic]]
 id = "cfg"
 level = 10
+title = "Conditional compilation"
+links = [
+  { title = "Conditional compilation (The Rust Reference)", url = "https://doc.rust-lang.org/reference/conditional-compilation.html" },
+  { title = "Features (The Cargo Book)", url = "https://doc.rust-lang.org/cargo/reference/features.html" },
+  { title = "cfg! (std docs)", url = "https://doc.rust-lang.org/std/macro.cfg.html" },
+]
 
 [[topic]]
 id = "ffi-strings"
 level = 10
+title = "Strings across FFI"
+links = [
+  { title = "Foreign function interface (The Rustonomicon)", url = "https://doc.rust-lang.org/nomicon/ffi.html" },
+  { title = "std::ffi (std docs)", url = "https://doc.rust-lang.org/std/ffi/index.html" },
+  { title = "CString::into_raw (std docs)", url = "https://doc.rust-lang.org/std/ffi/struct.CString.html#method.into_raw" },
+]
 
 [[topic]]
 id = "panic-hooks-and-backtraces"
 level = 10
+title = "Panic hooks and backtraces"
+links = [
+  { title = "std::panic::set_hook (std docs)", url = "https://doc.rust-lang.org/std/panic/fn.set_hook.html" },
+  { title = "PanicHookInfo (std docs)", url = "https://doc.rust-lang.org/std/panic/struct.PanicHookInfo.html" },
+  { title = "Backtrace::capture (std docs)", url = "https://doc.rust-lang.org/std/backtrace/struct.Backtrace.html#method.capture" },
+]
 
 [[topic]]
 id = "fuzzing"
 level = 10
+title = "Fuzzing"
+links = [
+  { title = "Fuzzing with cargo-fuzz (Rust Fuzz Book)", url = "https://rust-fuzz.github.io/book/cargo-fuzz.html" },
+  { title = "Tutorial (Rust Fuzz Book)", url = "https://rust-fuzz.github.io/book/cargo-fuzz/tutorial.html" },
+]
 
 [[topic]]
 id = "profiling"
 level = 10
+title = "Profiling and counting allocations"
+links = [
+  { title = "Profiling (The Rust Performance Book)", url = "https://nnethercote.github.io/perf-book/profiling.html" },
+  { title = "Heap allocations (The Rust Performance Book)", url = "https://nnethercote.github.io/perf-book/heap-allocations.html" },
+  { title = "GlobalAlloc (std docs)", url = "https://doc.rust-lang.org/std/alloc/trait.GlobalAlloc.html" },
+]
 
 [[topic]]
 id = "higher-ranked-trait-bounds"
 level = 10
+title = "Higher-ranked trait bounds"
+links = [
+  { title = "Higher-rank trait bounds (The Rustonomicon)", url = "https://doc.rust-lang.org/nomicon/hrtb.html" },
+  { title = "Higher-ranked trait bounds (The Rust Reference)", url = "https://doc.rust-lang.org/reference/trait-bounds.html#higher-ranked-trait-bounds" },
+]
 
 [[topic]]
 id = "unsafe-invariants-and-safety-docs"
 level = 10
+title = "Safety comments and invariants"
+links = [
+  { title = "Working with unsafe (The Rustonomicon)", url = "https://doc.rust-lang.org/nomicon/working-with-unsafe.html" },
+  { title = "undocumented_unsafe_blocks (Clippy lint list)", url = "https://rust-lang.github.io/rust-clippy/master/index.html#undocumented_unsafe_blocks" },
+  { title = "missing_safety_doc (Clippy lint list)", url = "https://rust-lang.github.io/rust-clippy/master/index.html#missing_safety_doc" },
+]
 
 [[topic]]
 id = "raw-pointers"
 level = 10
+title = "Raw pointers"
+links = [
+  { title = "Dereferencing a raw pointer (The Rust Book)", url = "https://doc.rust-lang.org/book/ch20-01-unsafe-rust.html#dereferencing-a-raw-pointer" },
+  { title = "Pointer primitive (std docs)", url = "https://doc.rust-lang.org/std/primitive.pointer.html" },
+  { title = "Safety (std::ptr docs)", url = "https://doc.rust-lang.org/std/ptr/index.html#safety" },
+]
 
 [[topic]]
 id = "undefined-behaviour"
 level = 10
+title = "Undefined behaviour"
+links = [
+  { title = "Behavior considered undefined (The Rust Reference)", url = "https://doc.rust-lang.org/reference/behavior-considered-undefined.html" },
+  { title = "Undefined behavior (Unsafe Code Guidelines glossary)", url = "https://rust-lang.github.io/unsafe-code-guidelines/glossary.html#undefined-behavior" },
+  { title = "std::hint::unreachable_unchecked (std docs)", url = "https://doc.rust-lang.org/std/hint/fn.unreachable_unchecked.html" },
+]
 
 [[topic]]
 id = "maybeuninit"
 level = 10
+title = "MaybeUninit"
+links = [
+  { title = "Initializing an array element by element (std docs)", url = "https://doc.rust-lang.org/std/mem/union.MaybeUninit.html#initializing-an-array-element-by-element" },
+  { title = "Unchecked uninitialized memory (The Rustonomicon)", url = "https://doc.rust-lang.org/nomicon/unchecked-uninit.html" },
+]
 
 [[topic]]
 id = "procedural-macros"
 level = 10
+title = "Procedural macros"
+links = [
+  { title = "Custom derive macros (The Rust Book)", url = "https://doc.rust-lang.org/book/ch20-05-macros.html#custom-derive-macros" },
+  { title = "The proc_macro_derive attribute (The Rust Reference)", url = "https://doc.rust-lang.org/reference/procedural-macros.html#the-proc_macro_derive-attribute" },
+  { title = "syn (docs.rs)", url = "https://docs.rs/syn/latest/syn/" },
+]
 
 # ---- Level 11 ----
 [[topic]]
