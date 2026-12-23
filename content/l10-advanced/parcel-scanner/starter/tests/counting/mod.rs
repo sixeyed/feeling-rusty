@@ -27,8 +27,9 @@ fn count_one() {
     let _ = ALLOCATIONS.try_with(|count| count.set(count.get() + 1));
 }
 
-// SAFETY: every method passes its arguments straight to `System`, which
-// meets `GlobalAlloc`'s contract, and returns what `System` returned.
+// SAFETY: every method defined here passes its arguments straight to
+// `System`, which meets `GlobalAlloc`'s contract, and returns what `System`
+// returned; `alloc_zeroed`'s default calls `alloc`.
 // Counting touches only a thread-local `Cell`, never the memory handed out,
 // and can't panic, so nothing unwinds out of the allocator.
 unsafe impl GlobalAlloc for Counting {

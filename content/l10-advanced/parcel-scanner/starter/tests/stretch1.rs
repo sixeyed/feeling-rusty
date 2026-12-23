@@ -32,10 +32,10 @@ fn scan(seed: u64, count: usize) -> Option<String> {
     .map(|input| String::from_utf8_lossy(&input).into_owned())
 }
 
-/// A whole label with `tracking` as its tracking number.
-fn label_with_tracking(tracking: &str) -> String {
+/// A whole label, with `tracking` and `name` filled in.
+fn label_with(tracking: &str, name: &str) -> String {
     format!(
-        "tracking: {tracking}\nname: Ada Lovelace\nstreet: 12 Mill Lane\ntown: Hebden Bridge\npostcode: HX7 8AB\nweight: 1.250kg\n"
+        "tracking: {tracking}\nname: {name}\nstreet: 12 Mill Lane\ntown: Hebden Bridge\npostcode: HX7 8AB\nweight: 1.250kg\n"
     )
 }
 
@@ -61,10 +61,21 @@ fn scans_with_twenty_other_seeds_find_no_crash_either() {
 fn parse_label_never_panics_not_even_where_it_catches_the_panic_itself() {
     let _turn = my_turn();
     let panics = Arc::new(AtomicUsize::new(0));
+    let first = Arc::new(Mutex::new(None));
     let before = panic::take_hook();
     let counter = Arc::clone(&panics);
-    panic::set_hook(Box::new(move |_| {
+    let recorder = Arc::clone(&first);
+    panic::set_hook(Box::new(move |info| {
         counter.fetch_add(1, Ordering::SeqCst);
+        let mut first = recorder.lock().unwrap_or_else(PoisonError::into_inner);
+        if first.is_none() {
+            let place = info
+                .location()
+                .map(|at| format!("{}:{}", at.file(), at.line()))
+                .unwrap_or_default();
+            let message = info.payload_as_str().unwrap_or("no message");
+            *first = Some(format!("at {place}: {message}"));
+        }
     }));
     let outcome = panic::catch_unwind(AssertUnwindSafe(|| {
         for data in scanner_inputs(SEED, SCAN) {
@@ -74,32 +85,42 @@ fn parse_label_never_panics_not_even_where_it_catches_the_panic_itself() {
         }
     }));
     panic::set_hook(before);
-    assert!(outcome.is_ok(), "parse_label panicked during the scan");
+    let first = first
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .take()
+        .unwrap_or_default();
+    assert!(
+        outcome.is_ok(),
+        "parse_label panicked during the scan, {first}"
+    );
     assert_eq!(
         panics.load(Ordering::SeqCst),
         0,
-        "parse_label should refuse a bad label without panicking at all: catching its own panic still counts"
+        "parse_label should refuse a bad label without panicking at all, and catching its own panic still counts: the first panic was {first}"
     );
 }
 
 #[test]
-fn a_tracking_number_with_characters_outside_ascii_is_refused() {
+fn odd_labels_are_refused_not_read() {
     let _turn = my_turn();
-    for tracking in ["—L990291", "Cé482130", "Cé48213", "ÉÉ482130", "CR48213€"] {
+    for tracking in ["Cé48213", "ÉÉ482130", "CR48213€"] {
+        let text = label_with(tracking, "Ada Lovelace");
         assert_eq!(
-            parse_label(&label_with_tracking(tracking)),
+            parse_label(&text),
             Err(LabelError::BadTracking),
-            "tracking number {tracking:?}"
+            "the label {text:?}"
         );
     }
 }
 
 #[test]
-fn good_tracking_numbers_still_read_and_bad_ascii_ones_are_still_refused() {
+fn good_labels_still_read_and_bad_ones_are_still_refused() {
     let _turn = my_turn();
-    let text = label_with_tracking("CR482130");
-    let label = parse_label(&text).expect("CR482130 is a good label");
+    let text = label_with("CR482130", "Zoë Brontë");
+    let label = parse_label(&text).expect("a good label");
     assert_eq!(label.tracking, "CR482130");
+    assert_eq!(label.name, "Zoë Brontë");
     assert_eq!(label.weight_grams, 1250);
     for tracking in [
         "cr482130",
@@ -109,10 +130,11 @@ fn good_tracking_numbers_still_read_and_bad_ascii_ones_are_still_refused() {
         "CRX82130",
         "",
     ] {
+        let text = label_with(tracking, "Ada Lovelace");
         assert_eq!(
-            parse_label(&label_with_tracking(tracking)),
+            parse_label(&text),
             Err(LabelError::BadTracking),
-            "tracking number {tracking:?}"
+            "the label {text:?}"
         );
     }
 }

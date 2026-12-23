@@ -14,11 +14,11 @@ Before you look at the parser, make the input small. Every line you can delete a
 
 ---
 
-The panic says "byte index 2 is not a char boundary". A `&str` is UTF-8, so `—` takes three bytes and `é` two, and slicing a `str` at a byte index that falls inside a character panics. `str::len` counts bytes, `chars().count()` counts characters.
+The panic is about a byte index and a character boundary. A `&str` is UTF-8, where one character can take more than one byte, and slicing a `str` at a byte index that falls inside a character panics.
 
 ---
 
-The shrunk input has one line left, so the bug is in the code that line reaches: `check_tracking`. It counts the tracking number in characters and then splits it in bytes. Every character a good tracking number may have is ASCII, a single byte, so the check can work on `as_bytes()` and never split a character. Look at the other seeds' failures before you decide you're done.
+The one line left in your shrunk input reaches one small function in `src/lib.rs`, and that function measures the text in one unit and cuts it in another. Make it work only in units that can't fall inside a character, so that no cut can land in the middle of one, and then see what the other seeds' scans say.
 
 <!-- stage: stretch2 -->
 Five allocations a label, and a label has five text fields. Look for where each field's text is made.

@@ -42,6 +42,21 @@ fn the_target_leaves_bytes_that_are_not_text_alone() {
 }
 
 #[test]
+fn the_target_lets_a_panic_in_the_parser_through() {
+    let outcome = panic::catch_unwind(AssertUnwindSafe(|| {
+        fuzz_one(b"name: Ada Lovelace", |_| panic!("the parser fell over"));
+    }));
+    let payload = outcome.expect_err(
+        "a panic in the parser is the bug the fuzzer is looking for: the target must let it through, not catch it",
+    );
+    assert_eq!(
+        payload.downcast_ref::<&str>().copied(),
+        Some("the parser fell over"),
+        "the panic that comes out of the target should be the parser's own"
+    );
+}
+
+#[test]
 fn first_crash_is_none_when_nothing_panics() {
     let calls = Cell::new(0);
     let inputs: Vec<Vec<u8>> = ["one", "two", "three", "four"]

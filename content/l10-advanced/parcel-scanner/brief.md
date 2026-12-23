@@ -40,7 +40,7 @@ Write the target, in `src/lib.rs`:
 pub fn fuzz_one(data: &[u8], parse: impl Fn(&str))
 ```
 
-If `data` is UTF-8, `fuzz_one` hands it to `parse` as a `&str`, exactly as it is, the empty input included. If it isn't, there's nothing to parse, so `parse` isn't called. Either way, `fuzz_one` itself never panics. `std::str::from_utf8(data)` gives `Ok(&str)` or an `Err`. The tests pass in a closure that records what it's given, and to aim it at the depot's parser you pass `|text| { let _ = parse_label(text); }`.
+If `data` is UTF-8, `fuzz_one` hands it to `parse` as a `&str`, exactly as it is, the empty input included. If it isn't, there's nothing to parse, so `parse` isn't called. Either way, `fuzz_one` itself never panics, but a panic in `parse` must come out of it as it is: a target that caught it would hide the one thing a fuzzer is looking for, and a test checks that it doesn't. `std::str::from_utf8(data)` gives `Ok(&str)` or an `Err`. The tests pass in a closure that records what it's given, and to aim it at the depot's parser you pass `|text| { let _ = parse_label(text); }`.
 
 **A loop that finds the crash.** Then the driver, which runs a target on each input in turn:
 
@@ -85,9 +85,9 @@ This stage checks `tests/regression.rs` with a regression check: it's copied by 
 **Fix the parser.** Then fix `parse_label`, so that the scan finds no crash. A label that's wrong gives `Err`; nothing panics. Two things the tests look for:
 
 - Scans with twenty other seeds find no crash either. A fix for only the input you shrank can leave its near neighbours.
-- `parse_label` doesn't panic at all, even one it catches with its own `catch_unwind`. To see that, one test puts in a panic hook that counts every panic while it runs a scan. The process has one hook for all its threads, so every test in `tests/stretch1.rs` takes the same lock for its whole run, and the counting test puts the old hook back before asserting.
+- `parse_label` doesn't panic at all, even one it catches with its own `catch_unwind`. To see that, one test puts in a panic hook that counts every panic while it runs a scan. The process has one hook for all its threads, so every test in `tests/stretch1.rs` takes the same lock for its whole run, and the counting test puts the old hook back before asserting. When it fails, it says where the first panic happened and what it said.
 
-Good tracking numbers, two ASCII capital letters and six ASCII digits, still read, and everything else is `Err(LabelError::BadTracking)`.
+Labels that read before your fix still read, and a label that was refused before is still refused, with the same `LabelError`.
 
 <!-- stage: stretch2 -->
 Now the servers. `tests/counting/mod.rs` has an allocator that counts: an `unsafe impl GlobalAlloc` that passes every request to the system's allocator and adds one to a count, with a `// SAFETY:` comment for each `unsafe` block, as in Coat check. `tests/stretch2.rs` installs it for its test binary with `#[global_allocator]`, and `allocations_in(|| ...)` gives the number of allocations, and reallocations, the closure made. The count is kept per thread, in a `thread_local!`, because the tests in a file run side by side and a count they all shared would add up each other's allocations. So it can't see allocations made on any other thread, and anything printed inside the closure would be counted too, which is why the tests don't print while measuring. What a measured closure returns goes through `std::hint::black_box`, so the optimiser can't drop allocations whose result nobody reads.
