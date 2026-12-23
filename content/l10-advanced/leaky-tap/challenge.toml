@@ -1,0 +1,46 @@
+id = "l10-leaky-tap"
+title = "Leaky tap"
+level = 10
+order = 60
+kind = "fix-bug"
+summary = "The library inside a water meter passes every one of its tests and is still wrong. Find the undefined behaviour in four unsafe corners, from a read past the end to a data race on a static mut, and let Miri show you the ones no test can."
+estimate_minutes = 45
+topics = ["undefined-behaviour", "maybeuninit", "static-mut", "miri"]
+prerequisites = ["l10-coat-check"]
+
+[[stage]]
+id = "core"
+title = "It passed, so it's fine"
+checks = [
+  { kind = "test" },
+  { kind = "miri", starter_fails = true },
+  { kind = "source", file = "src/day.rs", forbids = ["unsafe"], message = "Read the day's hours with no unsafe in src/day.rs" },
+]
+
+[[stage]]
+id = "stretch1"
+title = "Not yet initialised"
+checks = [
+  { kind = "test" },
+  { kind = "miri", starter_fails = true },
+  { kind = "clippy" },
+  { kind = "source", file = "src/fill.rs", needs = ["MaybeUninit::"], forbids = ["uninit().assume_init()", "uninit() .assume_init()", "zeroed().assume_init()", "zeroed() .assume_init()", "mem::zeroed"], message = "Use MaybeUninit, with no uninit().assume_init(), zeroed().assume_init() or mem::zeroed" },
+]
+
+[[stage]]
+id = "stretch2"
+title = "One total, many threads"
+checks = [
+  { kind = "test" },
+  { kind = "miri", target = "stretch2_miri", starter_fails = true },
+  { kind = "source", file = "src/usage.rs", forbids = ["static mut", "unsafe"], message = "Keep the total and the tariff with no static mut and no unsafe" },
+]
+
+[[stage]]
+id = "stretch3"
+title = "Two bugs only Miri sees"
+checks = [
+  { kind = "test" },
+  { kind = "miri", starter_fails = true },
+  { kind = "source", file = "src/history.rs", forbids = ["unsafe"], message = "Fix the history in safe code, with no unsafe left in src/history.rs" },
+]

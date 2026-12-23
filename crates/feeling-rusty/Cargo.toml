@@ -9,6 +9,9 @@ license = "MIT"
 description = "A local practice app that takes Rust learners from beginner to maintainer."
 repository = "https://github.com/sixeyed/feeling-rusty"
 readme = "../../README.md"
+# Not for crates.io: the binary embeds files from outside the crate (web/dist, content and
+# miri-toolchain), which a published package wouldn't have.
+publish = false
 
 [[bin]]
 name = "rusty"

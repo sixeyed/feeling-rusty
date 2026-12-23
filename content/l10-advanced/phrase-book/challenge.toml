@@ -1,0 +1,50 @@
+id = "l10-phrase-book"
+title = "Pocket translator"
+level = 10
+order = 70
+kind = "extend"
+summary = "The phrase book inside a pocket translator whose firmware is C. Hand phrases to C as C strings, read text back that may not be UTF-8, export functions C can call that never panic, and settle who frees every string that crosses."
+estimate_minutes = 45
+topics = ["ffi-strings"]
+prerequisites = ["l10-leaky-tap"]
+
+[[stage]]
+id = "core"
+title = "Hand a phrase to C"
+checks = [
+  { kind = "test" },
+  { kind = "source", file = "src/ffi.rs", needs = ["strlen"], message = "Ask C's strlen for the length, through a pointer from a CString" },
+  { kind = "clippy" },
+  { kind = "miri" },
+]
+
+[[stage]]
+id = "stretch1"
+title = "Take a string back from C"
+checks = [
+  { kind = "test" },
+  { kind = "clippy" },
+  { kind = "miri" },
+]
+
+[[stage]]
+id = "stretch2"
+title = "Functions C can call"
+checks = [
+  { kind = "test" },
+  { kind = "test", target = "stretch2_errors" },
+  { kind = "test", target = "stretch2_nulls" },
+  { kind = "clippy" },
+  { kind = "miri" },
+  { kind = "miri", target = "stretch2_errors" },
+  { kind = "miri", target = "stretch2_nulls" },
+]
+
+[[stage]]
+id = "stretch3"
+title = "Who frees it"
+checks = [
+  { kind = "test" },
+  { kind = "clippy" },
+  { kind = "miri", target = "stretch3_ownership" },
+]

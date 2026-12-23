@@ -1,0 +1,29 @@
+id = "l10-name-badge"
+title = "Name badge"
+level = 10
+order = 40
+kind = "write"
+summary = "A conference prints a badge for everyone who comes, and a derive macro in a crate of its own writes the code for each struct: parse it with syn, write the impl with quote, walk its fields, read a helper attribute, and give errors a user can act on."
+estimate_minutes = 45
+topics = ["procedural-macros"]
+prerequisites = ["l10-recipe-card"]
+
+[[stage]]
+id = "core"
+title = "A derive that names the type"
+
+[[stage]]
+id = "stretch1"
+title = "A line for every field"
+
+[[stage]]
+id = "stretch2"
+title = "Skip it, or call it something else"
+
+[[stage]]
+id = "stretch3"
+title = "Errors a user can act on"
+checks = [
+  { kind = "test" },
+  { kind = "doctest" },
+]

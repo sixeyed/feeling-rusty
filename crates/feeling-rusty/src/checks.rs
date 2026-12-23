@@ -17,6 +17,9 @@ pub enum Outcome {
     Passed,
     Failed,
     BuildError,
+    /// A check that couldn't run here: a `miri` check where the pinned nightly or its Miri isn't
+    /// installed. It neither fails a stage nor passes one alone.
+    Skipped,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -34,6 +37,24 @@ pub struct CheckItem {
     pub status: Outcome,
     pub tests: Vec<TestResult>,
     pub output: String,
+    /// Didn't run because a check before it failed: a `clippy` or `miri` check waiting on the
+    /// others. Only verify reads it; the API doesn't carry it.
+    #[serde(skip)]
+    pub waiting: bool,
+}
+
+impl CheckItem {
+    /// A check that didn't run because a check before it failed.
+    pub fn waiting(kind: &'static str, title: String) -> Self {
+        Self {
+            kind,
+            title,
+            status: Outcome::Failed,
+            tests: Vec::new(),
+            output: WAITS_FOR_EARLIER.into(),
+            waiting: true,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -61,6 +82,13 @@ pub struct CheckEnv {
     pub scratch_dir: PathBuf,
     /// How long the learner's tests may run once they are built.
     pub test_timeout: Duration,
+    /// The toolchain `miri` checks run with: the nightly pinned in the repo's `miri-toolchain`.
+    pub miri_toolchain: String,
+    /// How long the tests may run under Miri, which is many times slower than a normal run.
+    pub miri_timeout: Duration,
+    /// Variables set for every cargo run on top of the engine's own environment: none, except in
+    /// tests that need cargo to see another home or no network.
+    pub cargo_env: Vec<(String, String)>,
 }
 
 impl CheckEnv {
@@ -69,8 +97,28 @@ impl CheckEnv {
             target_dir,
             scratch_dir,
             test_timeout: TEST_TIMEOUT,
+            miri_toolchain: pinned_miri_toolchain().to_string(),
+            miri_timeout: MIRI_TIMEOUT,
+            cargo_env: Vec::new(),
         }
     }
+}
+
+/// The repo's `miri-toolchain` file, the one place the nightly for Miri is pinned. The Dockerfile,
+/// CI and `scripts/check.sh` read the same file.
+const MIRI_PIN: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../miri-toolchain"));
+
+/// The nightly the `miri` check uses, such as `nightly-2026-12-23`.
+pub fn pinned_miri_toolchain() -> &'static str {
+    first_setting(MIRI_PIN)
+}
+
+/// The first line of a pin file that isn't blank or a `#` comment, trimmed.
+fn first_setting(text: &str) -> &str {
+    text.lines()
+        .map(str::trim)
+        .find(|l| !l.is_empty() && !l.starts_with('#'))
+        .unwrap_or_default()
 }
 
 struct Ran {
@@ -83,6 +131,15 @@ struct Ran {
 /// Building may download and compile dependencies; running the learner's tests should be quick.
 const BUILD_TIMEOUT: Duration = Duration::from_secs(600);
 const TEST_TIMEOUT: Duration = Duration::from_secs(30);
+/// What a `clippy` or `miri` check says when it didn't run because a check before it failed.
+const WAITS_FOR_EARLIER: &str = "Runs once the checks above pass.";
+
+/// Miri interprets the code, and allocation-heavy tests take minutes under it: one that finishes
+/// in milliseconds normally took 201 seconds in Level 10's probes. Tests are meant to be small
+/// enough to take seconds, so this is only reached by a hang or by a test far too big for Miri.
+const MIRI_TIMEOUT: Duration = Duration::from_secs(300);
+/// Asking rustup whether Miri is installed takes well under a second.
+const PROBE_TIMEOUT: Duration = Duration::from_secs(60);
 /// How long to go on reading cargo's output once it has finished or been stopped. The pipes close
 /// as soon as the last process writing to them is gone; only a stray process the learner's code
 /// started in a group of its own can keep them open, and the check doesn't wait for that.
@@ -93,13 +150,35 @@ const KEEP_HEAD: usize = 4 << 20;
 const KEEP_TAIL: usize = 4 << 20;
 
 async fn cargo(dir: &Path, env: &CheckEnv, args: &[&str], limit: Duration) -> Ran {
+    cargo_on(None, dir, env, args, limit).await
+}
+
+/// `cargo`, with another toolchain than the default when `toolchain` names one.
+async fn cargo_on(
+    toolchain: Option<&str>,
+    dir: &Path,
+    env: &CheckEnv,
+    args: &[&str],
+    limit: Duration,
+) -> Ran {
     let mut command = Command::new("cargo");
+    if let Some(toolchain) = toolchain {
+        // rustup's cargo takes a leading `+toolchain` over rust-toolchain.toml and
+        // RUSTUP_TOOLCHAIN, and passes the choice on to the cargo and rustc it runs. Without
+        // auto-install, a toolchain that isn't there is an error, not a 500 MB download.
+        // MIRIFLAGS goes for the reason RUSTFLAGS does: the same code gets the same verdict.
+        command
+            .arg(format!("+{toolchain}"))
+            .env("RUSTUP_AUTO_INSTALL", "0")
+            .env_remove("MIRIFLAGS");
+    }
     command
         .args(args)
         .current_dir(dir)
         .env("CARGO_TARGET_DIR", &env.target_dir)
         .env("CARGO_TERM_COLOR", "never")
         .env_remove("RUSTFLAGS")
+        .envs(env.cargo_env.iter().map(|(k, v)| (k, v)))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -543,10 +622,17 @@ fn sort_as_written(tests: &mut [TestResult], expected: &[String]) {
 /// What to say when the tests were stopped for taking too long. `unfinished` names the tests
 /// libtest hadn't reported by then: the one that hung, and any still waiting for a thread.
 fn stopped_message(limit: Duration, unfinished: &[String]) -> String {
-    let mut message = format!(
-        "The tests were stopped after {} seconds. Something never finished: a loop with no way out, or code waiting for a message, a lock or a wake-up that never comes.",
-        limit.as_secs()
-    );
+    naming_unfinished(
+        format!(
+            "The tests were stopped after {} seconds. Something never finished: a loop with no way out, or code waiting for a message, a lock or a wake-up that never comes.",
+            limit.as_secs()
+        ),
+        unfinished,
+    )
+}
+
+/// A message about a run that ended early, then the tests libtest hadn't reported by then.
+fn naming_unfinished(mut message: String, unfinished: &[String]) -> String {
     if !unfinished.is_empty() {
         message.push_str(&format!(
             "\n\nThese hadn't finished: {}.",
@@ -554,6 +640,44 @@ fn stopped_message(limit: Duration, unfinished: &[String]) -> String {
         ));
     }
     message
+}
+
+/// What to say when the test binary died before libtest finished: an abort, a crash or a signal.
+fn crashed_message(unfinished: &[String]) -> String {
+    naming_unfinished(
+        "The test run stopped before it finished: the test program crashed or was aborted, so some tests have no result.".into(),
+        unfinished,
+    )
+}
+
+/// libtest's own text after the last test it reported, on stdout: where a test's captured output
+/// and panic message land when the binary dies before printing its failures.
+fn stdout_after_the_last_result(stdout: &str) -> String {
+    let lines: Vec<&str> = stdout.lines().collect();
+    let from = lines
+        .iter()
+        .rposition(|l| is_verdict_line(l) || tests_announced(l).is_some())
+        .map_or(0, |at| at + 1);
+    lines[from..]
+        .iter()
+        .filter(|l| !l.starts_with("note: run with `RUST_BACKTRACE"))
+        .copied()
+        .collect::<Vec<_>>()
+        .join("\n")
+        .trim()
+        .to_string()
+}
+
+/// What to say when Miri was stopped for taking too long, which is more often a test too big for
+/// it than a hang.
+fn miri_stopped_message(limit: Duration, unfinished: &[String]) -> String {
+    naming_unfinished(
+        format!(
+            "Miri was stopped after {} seconds. Miri runs code far more slowly than a normal test run, so a test with long loops or thousands of allocations can take minutes under it. If the stage's other tests finish quickly, that is more likely than a hang: keep what the tests do under Miri small.",
+            limit.as_secs()
+        ),
+        unfinished,
+    )
 }
 
 /// A stopped run's message, then whatever cargo had written to stderr by then (warnings, say).
@@ -584,10 +708,52 @@ fn rows_once_stopped(stdout: &str, expected: &[String]) -> Vec<TestResult> {
     tests
 }
 
+/// How a test file is run: by cargo with the default toolchain, or under Miri with the pinned
+/// nightly.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Under {
+    Cargo,
+    Miri,
+}
+
+impl Under {
+    fn kind(self) -> &'static str {
+        match self {
+            Under::Cargo => "test",
+            Under::Miri => "miri",
+        }
+    }
+
+    fn toolchain(self, env: &CheckEnv) -> Option<&str> {
+        match self {
+            Under::Cargo => None,
+            Under::Miri => Some(&env.miri_toolchain),
+        }
+    }
+
+    fn limit(self, env: &CheckEnv) -> Duration {
+        match self {
+            Under::Cargo => env.test_timeout,
+            Under::Miri => env.miri_timeout,
+        }
+    }
+
+    fn stopped_message(self, limit: Duration, unfinished: &[String]) -> String {
+        match self {
+            Under::Cargo => stopped_message(limit, unfinished),
+            Under::Miri => miri_stopped_message(limit, unfinished),
+        }
+    }
+}
+
 /// cargo's arguments to build a test target (`--no-run`) and then to run it, with the same
 /// features both times so the run doesn't rebuild.
-fn test_commands(target: &str, features: &[String]) -> [Vec<String>; 2] {
-    let mut base: Vec<String> = vec!["test".into(), "--test".into(), target.into()];
+fn test_commands(under: Under, target: &str, features: &[String]) -> [Vec<String>; 2] {
+    let mut base: Vec<String> = match under {
+        Under::Cargo => vec![],
+        Under::Miri => vec!["miri".into()],
+    };
+    base.extend(["test".into(), "--test".into(), target.into()]);
     if !features.is_empty() {
         base.push("--features".into());
         base.push(features.join(","));
@@ -627,6 +793,11 @@ fn tests_verdict(target: &str, success: bool, tests: &[TestResult]) -> (Outcome,
     }
 }
 
+/// The runner's title for a `miri` check: a `test` check's title, under Miri.
+fn miri_title(target: Option<&str>, features: &[String]) -> String {
+    format!("{} under Miri", tests_title(target, features))
+}
+
 /// Build and run `tests/<target>.rs`. `expected` is the test names in the starter's copy of the
 /// file, listed before a build works and kept in the author's order; `None` when the learner
 /// writes the file, and then the names come from their copy.
@@ -638,13 +809,221 @@ async fn run_tests(
     expected: Option<&[String]>,
     title: String,
 ) -> CheckItem {
-    run_tests_noting_a_stop(dir, env, target, features, expected, title)
+    run_tests_noting_a_stop(Under::Cargo, dir, env, target, features, expected, title)
         .await
         .0
 }
 
+/// Why Miri can't run here, or `None` if it can: the pinned toolchain, its Miri, and the
+/// standard library's source, which Miri builds its own copy of the standard library from, must
+/// all be installed. Each check asks again, so installing them mid-session is enough.
+async fn miri_missing(dir: &Path, env: &CheckEnv) -> Option<String> {
+    let toolchain = env.miri_toolchain.as_str();
+    let install =
+        format!("rustup toolchain install {toolchain} --profile minimal --component miri,rust-src");
+    let mut message = format!(
+        "Miri didn't run: it needs the {toolchain} toolchain with its miri and rust-src components, and they aren't installed here. The stage's other checks decide whether it passes. To run Miri too, install them and run the checks again:\n\n    {install}"
+    );
+    let version = cargo_on(
+        Some(toolchain),
+        dir,
+        env,
+        &["miri", "--version"],
+        PROBE_TIMEOUT,
+    )
+    .await;
+    if !version.success {
+        // Without rustup, cargo reads `+toolchain` as the name of a command it doesn't have.
+        if version.stderr.contains("no such command") {
+            message.push_str(
+                "\n\nThat command is rustup's, the Rust toolchain installer, which isn't on this machine: see https://rustup.rs",
+            );
+        }
+        return Some(message);
+    }
+    // With MIRI_SYSROOT set, cargo-miri uses that standard library as it is and never builds one
+    // (the image's), so it must hold one for this machine, and no source is needed.
+    if let Some(sysroot) = miri_sysroot_set(env) {
+        let host = rustc_says(toolchain, &["-vV"]).await.and_then(|out| {
+            out.lines()
+                .find_map(|l| l.strip_prefix("host: "))
+                .map(|h| h.trim().to_string())
+        });
+        return match host {
+            Some(host) if holds_std_for(Path::new(&sysroot), &host) => None,
+            _ => Some(format!(
+                "Miri didn't run: MIRI_SYSROOT is set to {}, which doesn't hold a standard library for Miri. The stage's other checks decide whether it passes. To run Miri too, unset MIRI_SYSROOT, or build one there with `cargo +{toolchain} miri setup`, then run the checks again.",
+                Path::new(&sysroot).display()
+            )),
+        };
+    }
+    let sysroot = rustc_says(toolchain, &["--print", "sysroot"]).await;
+    let has_source = sysroot.is_some_and(|out| {
+        Path::new(out.trim())
+            .join("lib/rustlib/src/rust/library")
+            .is_dir()
+    });
+    (!has_source).then_some(message)
+}
+
+/// What `rustc +toolchain <args>` prints, if it runs and succeeds.
+async fn rustc_says(toolchain: &str, args: &[&str]) -> Option<String> {
+    let out = tokio::time::timeout(
+        PROBE_TIMEOUT,
+        Command::new("rustc")
+            .arg(format!("+{toolchain}"))
+            .args(args)
+            .env("RUSTUP_AUTO_INSTALL", "0")
+            .stdin(Stdio::null())
+            .kill_on_drop(true)
+            .output(),
+    )
+    .await
+    .ok()?
+    .ok()?;
+    out.status
+        .success()
+        .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// Does a sysroot hold a built standard library for `target`, a
+/// `lib/rustlib/<target>/lib/libstd-*.rlib`?
+fn holds_std_for(sysroot: &Path, target: &str) -> bool {
+    let lib = sysroot.join("lib/rustlib").join(target).join("lib");
+    std::fs::read_dir(lib).is_ok_and(|entries| {
+        entries.flatten().any(|e| {
+            let name = e.file_name();
+            let name = name.to_string_lossy();
+            name.starts_with("libstd-") && name.ends_with(".rlib")
+        })
+    })
+}
+
+/// `MIRI_SYSROOT` as cargo will see it, if it is set.
+fn miri_sysroot_set(env: &CheckEnv) -> Option<std::ffi::OsString> {
+    env.cargo_env
+        .iter()
+        .rev()
+        .find(|(k, _)| k == "MIRI_SYSROOT")
+        .map(|(_, v)| std::ffi::OsString::from(v))
+        .or_else(|| std::env::var_os("MIRI_SYSROOT"))
+}
+
+/// cargo-miri builds Miri's own copy of the standard library the first time it runs for a
+/// toolchain, and that needs the crates the standard library uses: offline, with none cached, it
+/// fails before anything of the learner's is built.
+fn miri_setup_failed(stderr: &str) -> bool {
+    stderr.lines().any(|l| {
+        l.contains("Preparing a sysroot for Miri")
+            && l.contains("fatal error: failed to build sysroot")
+    })
+}
+
+/// The skipped row for a Miri that couldn't build its standard library; `output` is what it said,
+/// tidied: a "fatal error" line, the cargo command it ran (long, and left out here), and cargo's
+/// own errors after "stderr:".
+fn miri_setup_message(toolchain: &str, output: &str) -> String {
+    let fatal = output
+        .lines()
+        .find_map(|l| l.find("fatal error").map(|at| &l[at..]))
+        .unwrap_or("fatal error: failed to build sysroot");
+    let cargo_said = output
+        .lines()
+        .skip_while(|l| l.trim() != "stderr:")
+        .skip(1)
+        .filter(|l| !l.trim().is_empty())
+        .take(4);
+    let said: Vec<&str> = std::iter::once(fatal).chain(cargo_said).collect();
+    format!(
+        "Miri didn't run: it couldn't build its own copy of the standard library, which it does once for each toolchain and which needs a network connection that first time. The stage's other checks decide whether it passes. To run Miri too, run this once while online, then run the checks again:\n\n    cargo +{toolchain} miri setup\n\nWhat Miri said:\n\n{}",
+        said.join("\n")
+    )
+}
+
+/// A `miri` check: the stage's tests under Miri, once the checks before it pass. Skipped when
+/// Miri isn't installed, whatever came before, so the learner hears about it from the start.
+async fn run_miri(
+    dir: &Path,
+    env: &CheckEnv,
+    target: &str,
+    features: &[String],
+    expected: Option<&[String]>,
+    title: String,
+    earlier: &[CheckItem],
+) -> CheckItem {
+    let ready = earlier.iter().all(|i| ran_clean(i.status));
+    // An earlier check that built and passed shows the code builds on stable.
+    let built_on_stable = earlier.iter().any(|i| {
+        i.status == Outcome::Passed
+            && matches!(
+                i.kind,
+                "test" | "unit" | "doctest" | "regression" | "clippy"
+            )
+    });
+    if let Some(message) = miri_missing(dir, env).await {
+        return CheckItem {
+            kind: "miri",
+            title,
+            status: Outcome::Skipped,
+            tests: Vec::new(),
+            output: message,
+            waiting: false,
+        };
+    }
+    if !ready {
+        // Miri is slow, and undefined behaviour is worth hunting only in code that works.
+        return CheckItem::waiting("miri", title);
+    }
+    let mut item =
+        run_tests_noting_a_stop(Under::Miri, dir, env, target, features, expected, title)
+            .await
+            .0;
+    if item.status == Outcome::BuildError {
+        if miri_setup_failed(&item.output) {
+            item.status = Outcome::Skipped;
+            item.tests.clear();
+            item.output = miri_setup_message(&env.miri_toolchain, &item.output);
+        } else if built_on_stable {
+            // A feature the nightly has changed or dropped, say: still the learner's to fix.
+            item.output = format!(
+                "This builds with the stable toolchain but not with {}, which Miri needs.\n\n{}",
+                env.miri_toolchain, item.output
+            );
+        }
+    }
+    item
+}
+
+/// Miri stops the whole test binary at the first undefined behaviour it finds, so libtest never
+/// reports that test or prints its summary: stdout ends `test <name> ... ` with no verdict.
+/// The test that was running fails, with Miri's report as its output, and the rest are not run.
+fn rows_once_miri_stopped(stdout: &str, expected: &[String], report: &str) -> Vec<TestResult> {
+    let mut tests = rows_once_stopped(stdout, expected);
+    let running = stdout
+        .lines()
+        .last()
+        .and_then(|l| l.strip_prefix("test "))
+        .and_then(|l| l.trim_end().strip_suffix(" ..."))
+        .map(str::trim);
+    if let Some(running) = running
+        && let Some(t) = tests
+            .iter_mut()
+            .find(|t| t.status == "not-run" && is_named(running, &t.name))
+    {
+        t.status = "failed";
+        t.output = Some(report.to_string());
+    }
+    tests
+}
+
 /// The row for a test run that was stopped for taking too long.
-fn stopped_tests(ran: &Ran, expected: &[String], limit: Duration, title: String) -> CheckItem {
+fn stopped_tests(
+    under: Under,
+    ran: &Ran,
+    expected: &[String],
+    limit: Duration,
+    title: String,
+) -> CheckItem {
     let mut tests = rows_once_stopped(&ran.stdout, expected);
     sort_as_written(&mut tests, expected);
     let unfinished: Vec<String> = tests
@@ -653,23 +1032,132 @@ fn stopped_tests(ran: &Ran, expected: &[String], limit: Duration, title: String)
         .map(|t| t.name.clone())
         .collect();
     CheckItem {
-        kind: "test",
+        kind: under.kind(),
         title,
         status: Outcome::Failed,
         tests,
-        output: with_output_so_far(stopped_message(limit, &unfinished), &ran.stderr),
+        output: with_output_so_far(under.stopped_message(limit, &unfinished), &ran.stderr),
+        waiting: false,
     }
 }
 
-/// `run_tests`, and whether the run was stopped for taking too long.
+/// The rows and output for a test binary that died with libtest part way: what finished keeps
+/// its result, what didn't is named, and the panic message libtest had captured, which it leaves
+/// on stdout, goes back in before cargo's stderr.
+fn after_a_crash(
+    stdout: &str,
+    expected: &[String],
+    diagnostics: &str,
+) -> (Vec<TestResult>, String) {
+    let mut tests = rows_once_stopped(stdout, expected);
+    sort_as_written(&mut tests, expected);
+    let unfinished: Vec<String> = tests
+        .iter()
+        .filter(|t| t.status == "not-run")
+        .map(|t| t.name.clone())
+        .collect();
+    let output = [
+        crashed_message(&unfinished),
+        stdout_after_the_last_result(stdout),
+        diagnostics.to_string(),
+    ]
+    .into_iter()
+    .filter(|p| !p.is_empty())
+    .collect::<Vec<_>>()
+    .join("\n\n");
+    (tests, output)
+}
+
+/// A libtest line reporting one test: `test name ... ok`, `... FAILED` or `... ignored`.
+fn is_verdict_line(line: &str) -> bool {
+    line.strip_prefix("test ")
+        .and_then(|rest| rest.rsplit_once(" ... "))
+        .is_some_and(|(_, verdict)| {
+            let v = verdict.trim();
+            v == "ok" || v.starts_with("FAILED") || v.starts_with("ignored")
+        })
+}
+
+/// The number of tests in libtest's header line, `running 3 tests`.
+fn tests_announced(line: &str) -> Option<usize> {
+    let n = line.strip_prefix("running ")?;
+    let n = n
+        .strip_suffix(" tests")
+        .or_else(|| n.strip_suffix(" test"))?;
+    n.parse().ok()
+}
+
+/// Did libtest finish the run and print its own summary? The summary comes after the last test's
+/// verdict, and its passed, failed and ignored add up to the count libtest announced at the start,
+/// so a summary-looking line the learner's code printed, which libtest dumps on stdout when the
+/// binary dies, doesn't pass for one. An exit status says nothing: a test that calls
+/// `process::exit(0)` ends the run with status 0 and no summary.
+fn libtest_finished(stdout: &str) -> bool {
+    static SUMMARY: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(
+            r"^test result: (?:ok|FAILED)\. (\d+) passed; (\d+) failed; (\d+) ignored;",
+        )
+        .unwrap()
+    });
+    let lines: Vec<&str> = stdout.lines().collect();
+    let Some((header, announced)) = lines
+        .iter()
+        .enumerate()
+        .find_map(|(i, l)| tests_announced(l).map(|n| (i, n)))
+    else {
+        return false;
+    };
+    let after = lines
+        .iter()
+        .rposition(|l| is_verdict_line(l))
+        .map_or(header, |at| at.max(header));
+    lines[after + 1..].iter().any(|l| {
+        SUMMARY.captures(l).is_some_and(|c| {
+            let n = |i: usize| c[i].parse::<usize>().unwrap_or(usize::MAX / 4);
+            n(1) + n(2) + n(3) == announced
+        })
+    })
+}
+
+/// A test run's stderr, tidied. Cargo's "test failed, to rerun pass ..." trailer adds nothing the
+/// test list doesn't say, once libtest has finished, so it goes. If libtest didn't finish (an
+/// abort, a signal), the trailer stays: it names the signal. Under Miri, its report ends
+/// "error: aborting due to ..." before the trailer, and says more than the trailer does.
+fn test_run_stderr(under: Under, ran: &Ran, tests_ran: bool) -> String {
+    let mut diagnostics = tidy_stderr(&ran.stderr);
+    let reported = libtest_finished(&ran.stdout)
+        || (under == Under::Miri && diagnostics.contains("error: aborting due to"));
+    if tests_ran
+        && reported
+        && let Some(at) = diagnostics.find("error: test failed, to rerun")
+    {
+        diagnostics.truncate(at);
+        diagnostics = diagnostics.trim().to_string();
+    }
+    diagnostics
+}
+
+/// How a test run ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Ended {
+    /// libtest finished, or never started (a build error, a missing file).
+    Normally,
+    /// Stopped for taking too long.
+    Stopped,
+    /// The test binary died before libtest finished: an abort, a crash or a signal.
+    Died,
+}
+
+/// `run_tests`, and how the run ended; under Miri for a `miri` check.
 async fn run_tests_noting_a_stop(
+    under: Under,
     dir: &Path,
     env: &CheckEnv,
     target: &str,
     features: &[String],
     expected: Option<&[String]>,
     title: String,
-) -> (CheckItem, bool) {
+) -> (CheckItem, Ended) {
     let learners;
     let expected = if let Some(names) = expected {
         names
@@ -678,21 +1166,22 @@ async fn run_tests_noting_a_stop(
         let Ok(source) = std::fs::read_to_string(file) else {
             return (
                 CheckItem {
-                    kind: "test",
+                    kind: under.kind(),
                     title,
                     status: Outcome::Failed,
                     tests: Vec::new(),
                     output: format!(
                         "tests/{target}.rs doesn't exist yet. Create it and add at least one #[test]."
                     ),
+                    waiting: false,
                 },
-                false,
+                Ended::Normally,
             );
         };
         learners = crate::content::test_names_in(&source);
         &learners
     };
-    let [build_args, run_args] = test_commands(target, features);
+    let [build_args, run_args] = test_commands(under, target, features);
     let build_args: Vec<&str> = build_args.iter().map(String::as_str).collect();
     let run_args: Vec<&str> = run_args.iter().map(String::as_str).collect();
     let not_run = || -> Vec<TestResult> {
@@ -705,62 +1194,59 @@ async fn run_tests_noting_a_stop(
             })
             .collect()
     };
+    let build_error = |output: String| CheckItem {
+        kind: under.kind(),
+        title: title.clone(),
+        status: Outcome::BuildError,
+        tests: not_run(),
+        output,
+        waiting: false,
+    };
     // Build first with a generous limit, then run with a short one to catch infinite loops.
-    let built = cargo(dir, env, &build_args, BUILD_TIMEOUT).await;
+    let toolchain = under.toolchain(env);
+    let built = cargo_on(toolchain, dir, env, &build_args, BUILD_TIMEOUT).await;
     if !built.success {
-        return (
-            CheckItem {
-                kind: "test",
-                title: title.clone(),
-                status: Outcome::BuildError,
-                tests: not_run(),
-                output: if built.timed_out {
-                    "The build took too long and was stopped.".into()
-                } else {
-                    tidy_stderr(&built.stderr)
-                },
-            },
-            false,
-        );
+        let output = if built.timed_out {
+            "The build took too long and was stopped.".into()
+        } else {
+            tidy_stderr(&built.stderr)
+        };
+        return (build_error(output), Ended::Normally);
     }
-    let ran = cargo(dir, env, &run_args, env.test_timeout).await;
+    let limit = under.limit(env);
+    let ran = cargo_on(toolchain, dir, env, &run_args, limit).await;
     if ran.timed_out {
-        return (stopped_tests(&ran, expected, env.test_timeout, title), true);
+        return (
+            stopped_tests(under, &ran, expected, limit, title),
+            Ended::Stopped,
+        );
     }
     let (tests_ran, mut tests) = parse_test_output(&ran.stdout);
-    let mut diagnostics = tidy_stderr(&ran.stderr);
-    // Cargo's "test failed, to rerun pass ..." trailer adds nothing the test list doesn't say,
-    // once libtest has finished. If it didn't (an abort, a signal), the trailer is all there is.
-    if tests_ran
-        && ran.stdout.contains("test result: ")
-        && let Some(at) = diagnostics.find("error: test failed, to rerun")
-    {
-        diagnostics.truncate(at);
-        diagnostics = diagnostics.trim().to_string();
-    }
+    let mut diagnostics = test_run_stderr(under, &ran, tests_ran);
     if !tests_ran {
-        return (
-            CheckItem {
-                kind: "test",
-                title: title.clone(),
-                status: Outcome::BuildError,
-                tests: not_run(),
-                output: diagnostics,
-            },
-            false,
-        );
+        return (build_error(diagnostics), Ended::Normally);
+    }
+    let finished = libtest_finished(&ran.stdout);
+    let miri_found = under == Under::Miri && diagnostics.contains("error: aborting due to");
+    let mut ended = Ended::Normally;
+    if !finished && miri_found {
+        tests = rows_once_miri_stopped(&ran.stdout, expected, &diagnostics);
+    } else if !finished {
+        ended = Ended::Died;
+        (tests, diagnostics) = after_a_crash(&ran.stdout, expected, &diagnostics);
     }
     sort_as_written(&mut tests, expected);
-    let (status, message) = tests_verdict(target, ran.success, &tests);
+    let (status, message) = tests_verdict(target, ran.success && ended != Ended::Died, &tests);
     (
         CheckItem {
-            kind: "test",
+            kind: under.kind(),
             title,
             status,
             tests,
             output: message.unwrap_or(diagnostics),
+            waiting: false,
         },
-        false,
+        ended,
     )
 }
 
@@ -786,6 +1272,7 @@ async fn run_clippy(dir: &Path, env: &CheckEnv) -> CheckItem {
         status,
         tests: Vec::new(),
         output,
+        waiting: false,
     }
 }
 
@@ -816,6 +1303,7 @@ async fn run_fmt(dir: &Path, env: &CheckEnv) -> CheckItem {
         status,
         tests: Vec::new(),
         output,
+        waiting: false,
     }
 }
 
@@ -862,6 +1350,7 @@ async fn run_doctest(dir: &Path, env: &CheckEnv) -> CheckItem {
         status,
         tests,
         output,
+        waiting: false,
     }
 }
 
@@ -904,6 +1393,7 @@ async fn run_unit(dir: &Path, env: &CheckEnv) -> CheckItem {
             } else {
                 tidy_stderr(&built.stderr)
             },
+            waiting: false,
         };
     }
     let ran = cargo(dir, env, &["test", "--lib"], env.test_timeout).await;
@@ -915,6 +1405,7 @@ async fn run_unit(dir: &Path, env: &CheckEnv) -> CheckItem {
             status: Outcome::Failed,
             tests: parse_test_output(&ran.stdout).1,
             output: with_output_so_far(stopped_message(env.test_timeout, &[]), &ran.stderr),
+            waiting: false,
         };
     }
     let (tests_ran, tests) = parse_test_output(&ran.stdout);
@@ -928,6 +1419,7 @@ async fn run_unit(dir: &Path, env: &CheckEnv) -> CheckItem {
         status,
         tests,
         output,
+        waiting: false,
     }
 }
 
@@ -936,11 +1428,14 @@ async fn run_unit(dir: &Path, env: &CheckEnv) -> CheckItem {
 /// reporting, or ran no tests, caught nothing. A stop is passed in rather than read from the
 /// rows: two tests with the same name in different modules can't be told apart by name, so a
 /// stopped run's rows can look complete.
-fn failed_on_baseline(tests: &[TestResult], stopped: bool) -> bool {
-    stopped
-        || tests
-            .iter()
-            .any(|t| matches!(t.status, "failed" | "not-run"))
+fn failed_on_baseline(tests: &[TestResult], ended: Ended) -> bool {
+    ended == Ended::Stopped
+        || tests.iter().any(|t| match t.status {
+            "failed" => true,
+            // A test the binary died before reaching caught nothing.
+            "not-run" => ended != Ended::Died,
+            _ => false,
+        })
 }
 
 /// The learner's own test must fail on the untouched starter and pass on their code.
@@ -964,6 +1459,7 @@ async fn run_regression(
             output: format!(
                 "tests/{test}.rs doesn't exist yet. Create it and add at least one #[test]."
             ),
+            waiting: false,
         }];
     };
     let names = crate::content::test_names_in(&source);
@@ -974,6 +1470,7 @@ async fn run_regression(
             status: Outcome::Failed,
             tests: Vec::new(),
             output: format!("tests/{test}.rs has no #[test] functions yet."),
+            waiting: false,
         }];
     }
     // Baseline: pristine starter sources plus only the learner's regression test.
@@ -994,6 +1491,7 @@ async fn run_regression(
             status: Outcome::BuildError,
             tests: Vec::new(),
             output: format!("could not prepare the baseline copy: {e:#}"),
+            waiting: false,
         }];
     }
     // The baseline is the same package at a different path. Sharing a target directory would let
@@ -1002,7 +1500,8 @@ async fn run_regression(
         target_dir: env.scratch_dir.join("baseline-target"),
         ..env.clone()
     };
-    let (mut on_baseline, stopped) = run_tests_noting_a_stop(
+    let (mut on_baseline, ended) = run_tests_noting_a_stop(
+        Under::Cargo,
         &baseline,
         &baseline_env,
         test,
@@ -1015,7 +1514,7 @@ async fn run_regression(
     on_baseline.title = fail_title;
     on_baseline.status = match on_baseline.status {
         // Inverted: we want to see it fail there.
-        Outcome::Failed if failed_on_baseline(&on_baseline.tests, stopped) => Outcome::Passed,
+        Outcome::Failed if failed_on_baseline(&on_baseline.tests, ended) => Outcome::Passed,
         Outcome::Passed => {
             on_baseline.output = "Your test passes on the original, buggy code, so it doesn't catch the bug. A regression test must fail before the fix and pass after it.".into();
             Outcome::Failed
@@ -1028,7 +1527,7 @@ async fn run_regression(
             Outcome::Failed
         }
         // Crashed before reporting, or ran no tests: it caught nothing, and its output says why.
-        Outcome::Failed | Outcome::Running => Outcome::Failed,
+        Outcome::Failed | Outcome::Running | Outcome::Skipped => Outcome::Failed,
     };
     for t in &mut on_baseline.tests {
         // Shown as evidence, not as a to-do list.
@@ -1060,6 +1559,7 @@ fn run_answer(dir: &Path, file: &str, expect: &str) -> CheckItem {
         } else {
             format!("The answer in {file} isn't right yet.")
         },
+        waiting: false,
     }
 }
 
@@ -1231,19 +1731,37 @@ pub fn run_source(
         status,
         tests: Vec::new(),
         output,
+        waiting: false,
     }
 }
 
+/// The outcome of a stage from its checks', or of a run from its stages'. A skipped check counts
+/// for nothing either way, so a stage whose only checks were skipped hasn't passed.
 fn combine(statuses: impl Iterator<Item = Outcome>) -> Outcome {
     let mut out = Outcome::Passed;
+    let (mut ran, mut skipped) = (false, false);
     for s in statuses {
         match s {
             Outcome::BuildError => return Outcome::BuildError,
-            Outcome::Failed | Outcome::Running => out = Outcome::Failed,
-            Outcome::Passed => {}
+            Outcome::Failed | Outcome::Running => {
+                out = Outcome::Failed;
+                ran = true;
+            }
+            Outcome::Passed => ran = true,
+            Outcome::Skipped => skipped = true,
         }
     }
-    out
+    if skipped && !ran {
+        Outcome::Failed
+    } else {
+        out
+    }
+}
+
+/// Did a check come out well enough for the checks after it to be worth running? A skipped one
+/// doesn't hold them up.
+fn ran_clean(status: Outcome) -> bool {
+    matches!(status, Outcome::Passed | Outcome::Skipped)
 }
 
 /// Run every check of one stage in `dir`. `baseline_src` is the pristine starter.
@@ -1264,21 +1782,22 @@ pub async fn run_stage(
                     (!stage.learner_writes(target)).then(|| stage.test_names[target].as_slice());
                 items.push(run_tests(dir, env, target, features, expected, title).await);
             }
+            CheckSpec::Miri {
+                target, features, ..
+            } => {
+                let title = miri_title(target.as_deref(), features);
+                let target = target.as_deref().unwrap_or(&stage.id);
+                let expected =
+                    (!stage.learner_writes(target)).then(|| stage.test_names[target].as_slice());
+                let item = run_miri(dir, env, target, features, expected, title, &items).await;
+                items.push(item);
+            }
             CheckSpec::Clippy => {
                 // No point linting code that doesn't build or pass yet.
-                if items
-                    .iter()
-                    .all(|i: &CheckItem| i.status == Outcome::Passed)
-                {
+                if items.iter().all(|i: &CheckItem| ran_clean(i.status)) {
                     items.push(run_clippy(dir, env).await);
                 } else {
-                    items.push(CheckItem {
-                        kind: "clippy",
-                        title: "Clippy is clean".into(),
-                        status: Outcome::Failed,
-                        tests: Vec::new(),
-                        output: "Runs once the checks above pass.".into(),
-                    });
+                    items.push(CheckItem::waiting("clippy", "Clippy is clean".into()));
                 }
             }
             CheckSpec::Fmt => items.push(run_fmt(dir, env).await),
@@ -1529,7 +2048,8 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
 
     #[test]
     fn a_test_check_builds_and_runs_its_target_with_its_features() {
-        let [build, run] = test_commands("stretch2_serde", &strings(&["serde", "json"]));
+        let [build, run] =
+            test_commands(Under::Cargo, "stretch2_serde", &strings(&["serde", "json"]));
         assert_eq!(
             strings_of(&build),
             [
@@ -1556,7 +2076,7 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
 
     #[test]
     fn a_test_check_with_no_features_passes_no_features_flag() {
-        let [build, run] = test_commands("core", &[]);
+        let [build, run] = test_commands(Under::Cargo, "core", &[]);
         assert_eq!(strings_of(&build), ["test", "--test", "core", "--no-run"]);
         assert_eq!(
             strings_of(&run),
@@ -1639,12 +2159,27 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
     fn a_baseline_counts_as_failing_only_when_a_test_failed_there() {
         assert!(failed_on_baseline(
             &[result("a", "passed"), result("b", "failed")],
-            false
+            Ended::Normally
         ));
-        assert!(failed_on_baseline(&[result("a", "not-run")], false));
-        assert!(!failed_on_baseline(&[], false));
-        assert!(!failed_on_baseline(&[result("a", "ignored")], false));
-        assert!(!failed_on_baseline(&[result("a", "passed")], false));
+        assert!(failed_on_baseline(
+            &[result("a", "not-run")],
+            Ended::Normally
+        ));
+        assert!(!failed_on_baseline(&[], Ended::Normally));
+        assert!(!failed_on_baseline(
+            &[result("a", "ignored")],
+            Ended::Normally
+        ));
+        assert!(!failed_on_baseline(
+            &[result("a", "passed")],
+            Ended::Normally
+        ));
+        // A test the binary died before reaching caught nothing.
+        assert!(!failed_on_baseline(&[result("a", "not-run")], Ended::Died));
+        assert!(failed_on_baseline(
+            &[result("a", "failed"), result("b", "not-run")],
+            Ended::Died
+        ));
     }
 
     #[test]
@@ -1656,8 +2191,8 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
             &strings(&["works", "works"]),
         );
         assert!(rows.iter().all(|t| t.status == "passed"), "{rows:?}");
-        assert!(!failed_on_baseline(&rows, false));
-        assert!(failed_on_baseline(&rows, true));
+        assert!(!failed_on_baseline(&rows, Ended::Normally));
+        assert!(failed_on_baseline(&rows, Ended::Stopped));
     }
 
     /// A crate in `dir` named `aborts`, with these test files.
@@ -1706,6 +2241,202 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
         let i = run_tests(&dir, &env, "core", &[], Some(&names), "Tests".into()).await;
         assert_eq!(i.status, Outcome::Failed);
         assert!(i.output.contains("SIGABRT"), "{}", i.output);
+    }
+
+    /// The library's `look_up`, a C ABI function, panics on a phrase it doesn't have: a panic
+    /// can't unwind out of it, so the test binary aborts.
+    const PANICS_ACROSS_FFI: &str = "pub extern \"C\" fn look_up(n: u32) -> u32 {\n    let phrases = [1u32, 2, 3];\n    *phrases.get(n as usize).expect(\"no such phrase\")\n}\n";
+
+    #[tokio::test]
+    async fn a_test_binary_that_aborts_keeps_the_learners_panic_message_and_names_the_tests_with_no_result()
+     {
+        let work = tempfile::tempdir().unwrap();
+        let dir = work.path().join("crate");
+        crate_with_tests(
+            &dir,
+            &[(
+                "core",
+                "#[test]\nfn a_finds_one() {\n    assert_eq!(aborts::look_up(0), 1);\n}\n\n#[test]\nfn b_missing() {\n    std::thread::sleep(std::time::Duration::from_millis(500));\n    println!(\"looking up phrase 9\");\n    aborts::look_up(9);\n}\n",
+            )],
+        );
+        std::fs::write(dir.join("src/lib.rs"), PANICS_ACROSS_FFI).unwrap();
+        let env = CheckEnv::new(work.path().join("target"), work.path().join("scratch"));
+        let names = strings(&["a_finds_one", "b_missing"]);
+        let i = run_tests(&dir, &env, "core", &[], Some(&names), "Tests".into()).await;
+        assert_eq!(i.status, Outcome::Failed);
+        // The test that finished keeps its result; the one that aborted has none.
+        assert_eq!(rows_of(&i), ["a_finds_one passed", "b_missing not-run"]);
+        assert!(
+            i.output
+                .starts_with(&crashed_message(&strings(&["b_missing"]))),
+            "{}",
+            i.output
+        );
+        // The learner's own message, from stdout, before the abort's from stderr.
+        let theirs = i.output.find("panicked at src/lib.rs:3:").expect(&i.output);
+        assert!(
+            i.output[theirs..].contains("no such phrase"),
+            "{}",
+            i.output
+        );
+        assert!(i.output.contains("looking up phrase 9"), "{}", i.output);
+        let abort = i
+            .output
+            .find("panic in a function that cannot unwind")
+            .expect(&i.output);
+        assert!(theirs < abort, "{}", i.output);
+    }
+
+    #[tokio::test]
+    async fn a_test_that_calls_abort_is_named_as_having_no_result() {
+        let work = tempfile::tempdir().unwrap();
+        let dir = work.path().join("crate");
+        crate_with_tests(
+            &dir,
+            &[(
+                "core",
+                "#[test]\nfn a_says_hello() {\n    println!(\"hello\");\n}\n\n#[test]\nfn b_boom() {\n    std::thread::sleep(std::time::Duration::from_millis(500));\n    std::process::abort();\n}\n",
+            )],
+        );
+        let env = CheckEnv::new(work.path().join("target"), work.path().join("scratch"));
+        let names = strings(&["a_says_hello", "b_boom"]);
+        let i = run_tests(&dir, &env, "core", &[], Some(&names), "Tests".into()).await;
+        assert_eq!(i.status, Outcome::Failed);
+        assert_eq!(rows_of(&i), ["a_says_hello passed", "b_boom not-run"]);
+        assert!(
+            i.output
+                .starts_with(&crashed_message(&strings(&["b_boom"]))),
+            "{}",
+            i.output
+        );
+        assert!(i.output.contains("SIGABRT"), "{}", i.output);
+    }
+
+    const EXITS_EARLY: &str = "#[test]\nfn a_first() {}\n\n#[test]\nfn b_exits() {\n    std::thread::sleep(std::time::Duration::from_millis(500));\n    std::process::exit(0);\n}\n\n#[test]\nfn c_last() {\n    std::thread::sleep(std::time::Duration::from_millis(2000));\n}\n";
+
+    #[tokio::test]
+    async fn a_test_that_exits_with_status_zero_fails_the_run_as_a_crash() {
+        let work = tempfile::tempdir().unwrap();
+        let dir = work.path().join("crate");
+        crate_with_tests(&dir, &[("core", EXITS_EARLY)]);
+        let env = CheckEnv::new(work.path().join("target"), work.path().join("scratch"));
+        let names = strings(&["a_first", "b_exits", "c_last"]);
+        let i = run_tests(&dir, &env, "core", &[], Some(&names), "Tests".into()).await;
+        assert_eq!(i.status, Outcome::Failed, "{}", i.output);
+        assert_eq!(
+            rows_of(&i),
+            ["a_first passed", "b_exits not-run", "c_last not-run"]
+        );
+        assert!(
+            i.output
+                .starts_with(&crashed_message(&strings(&["b_exits", "c_last"]))),
+            "{}",
+            i.output
+        );
+    }
+
+    #[tokio::test]
+    async fn a_test_that_exits_with_status_zero_fails_under_miri_too() {
+        let work = tempfile::tempdir().unwrap();
+        let dir = work.path().join("crate");
+        crate_with_tests(&dir, &[("core", EXITS_EARLY)]);
+        let env = CheckEnv::new(work.path().join("target"), work.path().join("scratch"));
+        assert_miri_installed(&env).await;
+        let stage = miri_stage(
+            vec![CheckSpec::default_test(), miri_check()],
+            &["a_first", "b_exits", "c_last"],
+        );
+        let challenge = challenge_in(&dir, vec![stage.clone()]);
+        let alone = Stage {
+            checks: vec![miri_check()],
+            ..stage
+        };
+        let r = run_stage(&challenge, &alone, &dir, &dir, &env).await;
+        let miri = &r.items[0];
+        assert_eq!(miri.status, Outcome::Failed, "{}", miri.output);
+        assert!(
+            miri.output
+                .starts_with("The test run stopped before it finished"),
+            "{}",
+            miri.output
+        );
+        assert!(
+            miri.tests.iter().any(|t| t.status == "not-run"),
+            "{:?}",
+            miri.tests
+        );
+    }
+
+    #[tokio::test]
+    async fn a_summary_the_learner_printed_before_an_abort_does_not_pass_for_libtests() {
+        let work = tempfile::tempdir().unwrap();
+        let dir = work.path().join("crate");
+        crate_with_tests(
+            &dir,
+            &[(
+                "core",
+                "#[test]\nfn a_finds_one() {\n    assert_eq!(aborts::look_up(0), 1);\n}\n\n#[test]\nfn b_missing() {\n    std::thread::sleep(std::time::Duration::from_millis(500));\n    println!(\"running the lookup\");\n    println!(\"test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\");\n    aborts::look_up(9);\n}\n",
+            )],
+        );
+        std::fs::write(dir.join("src/lib.rs"), PANICS_ACROSS_FFI).unwrap();
+        let env = CheckEnv::new(work.path().join("target"), work.path().join("scratch"));
+        let names = strings(&["a_finds_one", "b_missing"]);
+        let i = run_tests(&dir, &env, "core", &[], Some(&names), "Tests".into()).await;
+        assert_eq!(i.status, Outcome::Failed);
+        assert_eq!(rows_of(&i), ["a_finds_one passed", "b_missing not-run"]);
+        assert!(
+            i.output
+                .starts_with(&crashed_message(&strings(&["b_missing"]))),
+            "{}",
+            i.output
+        );
+        assert!(i.output.contains("running the lookup"), "{}", i.output);
+        assert!(
+            i.output.contains("panicked at src/lib.rs:3:"),
+            "{}",
+            i.output
+        );
+    }
+
+    #[test]
+    fn only_libtests_own_summary_says_the_run_finished() {
+        let done = "\nrunning 2 tests\ntest a ... ok\ntest b ... FAILED\n\nfailures:\n\n---- b stdout ----\ntest result: ok. 9 passed; 0 failed; 0 ignored;\n\nfailures:\n    b\n\ntest result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
+        assert!(libtest_finished(done));
+        assert!(libtest_finished(
+            "\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n"
+        ));
+        // Died: the only summary is the learner's, and its counts aren't libtest's.
+        assert!(!libtest_finished(
+            "\nrunning 2 tests\ntest a ... ok\ntest result: ok. 9 passed; 0 failed; 0 ignored;\n"
+        ));
+        // A summary before the last verdict isn't the end of the run.
+        assert!(!libtest_finished(
+            "\nrunning 2 tests\ntest result: ok. 2 passed; 0 failed; 0 ignored;\ntest a ... ok\n"
+        ));
+        assert!(!libtest_finished("\nrunning 2 tests\ntest a ... ok\n"));
+        assert!(!libtest_finished(""));
+    }
+
+    #[test]
+    fn the_text_after_the_last_result_is_what_libtest_had_captured() {
+        let stdout = "\nrunning 3 tests\ntest a ... ok\nlooking up phrase 9\n\nthread 'b' (1) panicked at src/ffi.rs:139:45:\nno such phrase\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n";
+        assert_eq!(
+            stdout_after_the_last_result(stdout),
+            "looking up phrase 9\n\nthread 'b' (1) panicked at src/ffi.rs:139:45:\nno such phrase"
+        );
+        assert_eq!(
+            stdout_after_the_last_result("\nrunning 1 test\noops\n"),
+            "oops"
+        );
+        assert_eq!(
+            stdout_after_the_last_result("running 1 test\ntest a ... ok\n"),
+            ""
+        );
+        // The learner's own "running ..." line is theirs, not libtest's header.
+        assert_eq!(
+            stdout_after_the_last_result("\nrunning 1 test\nrunning the lookup\nboom\n"),
+            "running the lookup\nboom"
+        );
     }
 
     #[tokio::test]
@@ -2318,5 +3049,439 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
         let (ran, tests) = parse_test_output("");
         assert!(!ran);
         assert!(tests.is_empty());
+    }
+
+    #[test]
+    fn the_pinned_miri_toolchain_is_a_dated_nightly() {
+        let pinned = pinned_miri_toolchain();
+        let date = pinned.strip_prefix("nightly-").unwrap_or_default();
+        assert_eq!(date.len(), "2026-12-23".len(), "{pinned}");
+        assert!(
+            date.chars().all(|c| c.is_ascii_digit() || c == '-'),
+            "{pinned}"
+        );
+        assert_eq!(CheckEnv::new("t".into(), "s".into()).miri_toolchain, pinned);
+        assert_eq!(
+            first_setting("# a comment\n\n  nightly-2026-01-02  \nnightly-2026-01-03\n"),
+            "nightly-2026-01-02"
+        );
+    }
+
+    /// A library with a function that reads one element past the end of an array. The ordinary
+    /// test of it passes; only Miri sees the undefined behaviour.
+    const READS_PAST_THE_END: &str = "pub fn one() -> u32 {\n    1\n}\n\n/// The last of three, plus nothing.\npub fn third(xs: &[u32; 3]) -> u32 {\n    let p = xs.as_ptr();\n    // SAFETY: none: this reads one past the end of the array.\n    let past = unsafe { p.add(3).read() };\n    std::hint::black_box(past);\n    xs[2]\n}\n";
+
+    const UB_TESTS: &str = "#[test]\nfn a_first() {\n    assert_eq!(aborts::one(), 1);\n}\n\n#[test]\nfn b_reads() {\n    assert_eq!(aborts::third(&[1, 2, 3]), 3);\n}\n\n#[test]\nfn c_last() {\n    assert_eq!(aborts::one(), 1);\n}\n";
+
+    fn miri_stage(checks: Vec<CheckSpec>, names: &[&str]) -> Stage {
+        Stage {
+            id: "core".into(),
+            title: "Core".into(),
+            checks,
+            brief: String::new(),
+            hints: Vec::new(),
+            walkthrough: String::new(),
+            test_names: [("core".to_string(), strings(names))].into(),
+        }
+    }
+
+    fn miri_check() -> CheckSpec {
+        CheckSpec::Miri {
+            target: None,
+            features: Vec::new(),
+            starter_fails: false,
+        }
+    }
+
+    fn rows_of(item: &CheckItem) -> Vec<String> {
+        item.tests
+            .iter()
+            .map(|t| format!("{} {}", t.name, t.status))
+            .collect()
+    }
+
+    /// The tests that run Miri for real need the pinned nightly; `scripts/check.sh` and CI
+    /// install it.
+    async fn assert_miri_installed(env: &CheckEnv) {
+        let work = tempfile::tempdir().unwrap();
+        assert_eq!(
+            miri_missing(work.path(), env).await,
+            None,
+            "these tests need Miri: rustup toolchain install {} --profile minimal --component miri,rust-src",
+            env.miri_toolchain
+        );
+    }
+
+    #[tokio::test]
+    async fn a_miri_check_runs_the_stage_tests_under_miri_and_passes_when_there_is_no_ub() {
+        let work = tempfile::tempdir().unwrap();
+        let dir = work.path().join("crate");
+        let names = ["fine", "also_fine"];
+        crate_with_tests(
+            &dir,
+            &[(
+                "core",
+                "#[test]\nfn fine() {\n    assert_eq!(aborts::one(), 1);\n}\n\n#[test]\nfn also_fine() {\n    let v: Vec<u32> = (0..10).collect();\n    assert_eq!(v.iter().sum::<u32>(), 45);\n}\n",
+            )],
+        );
+        let env = CheckEnv::new(work.path().join("target"), work.path().join("scratch"));
+        assert_miri_installed(&env).await;
+        let stage = miri_stage(vec![CheckSpec::default_test(), miri_check()], &names);
+        let challenge = challenge_in(&dir, vec![stage.clone()]);
+        let r = run_stage(&challenge, &stage, &dir, &dir, &env).await;
+        assert_eq!(r.status, Outcome::Passed, "{:#?}", r.items);
+        let miri = &r.items[1];
+        assert_eq!(
+            (miri.kind, miri.title.as_str()),
+            ("miri", "Tests under Miri")
+        );
+        assert_eq!(rows_of(miri), ["fine passed", "also_fine passed"]);
+    }
+
+    #[tokio::test]
+    async fn a_miri_check_fails_with_miris_report_where_the_ordinary_tests_pass() {
+        let work = tempfile::tempdir().unwrap();
+        let dir = work.path().join("crate");
+        crate_with_tests(&dir, &[("core", UB_TESTS)]);
+        std::fs::write(dir.join("src/lib.rs"), READS_PAST_THE_END).unwrap();
+        let env = CheckEnv::new(work.path().join("target"), work.path().join("scratch"));
+        assert_miri_installed(&env).await;
+        let stage = miri_stage(
+            vec![CheckSpec::default_test(), miri_check()],
+            &["a_first", "b_reads", "c_last"],
+        );
+        let challenge = challenge_in(&dir, vec![stage.clone()]);
+        let r = run_stage(&challenge, &stage, &dir, &dir, &env).await;
+        assert_eq!(r.items[0].status, Outcome::Passed, "{}", r.items[0].output);
+        assert_eq!(r.status, Outcome::Failed);
+        let miri = &r.items[1];
+        assert_eq!(miri.status, Outcome::Failed);
+        // Miri stops the test binary at the undefined behaviour: the test it was in fails, and
+        // the ones after it never ran.
+        assert_eq!(
+            rows_of(miri),
+            ["a_first passed", "b_reads failed", "c_last not-run"]
+        );
+        assert!(
+            miri.output.starts_with("error: Undefined Behavior: "),
+            "{}",
+            miri.output
+        );
+        assert!(miri.output.contains("src/lib.rs:9:"), "{}", miri.output);
+        assert!(!miri.output.contains("to rerun pass"), "{}", miri.output);
+        let report = miri.tests[1].output.as_deref().unwrap_or_default();
+        assert!(report.contains("Undefined Behavior"), "{report}");
+    }
+
+    #[tokio::test]
+    async fn a_miri_check_is_skipped_with_the_install_command_when_the_toolchain_is_missing() {
+        let work = tempfile::tempdir().unwrap();
+        let dir = work.path().join("crate");
+        crate_with_tests(&dir, &[("core", UB_TESTS)]);
+        std::fs::write(dir.join("src/lib.rs"), READS_PAST_THE_END).unwrap();
+        let env = CheckEnv {
+            miri_toolchain: "nightly-1999-01-01".into(),
+            ..CheckEnv::new(work.path().join("target"), work.path().join("scratch"))
+        };
+        let stage = miri_stage(
+            vec![CheckSpec::default_test(), miri_check(), CheckSpec::Clippy],
+            &["a_first", "b_reads", "c_last"],
+        );
+        let challenge = challenge_in(&dir, vec![stage.clone()]);
+        let r = run_stage(&challenge, &stage, &dir, &dir, &env).await;
+        let miri = &r.items[1];
+        assert_eq!(miri.status, Outcome::Skipped);
+        assert!(miri.tests.is_empty());
+        assert!(
+            miri.output.contains(
+                "rustup toolchain install nightly-1999-01-01 --profile minimal --component miri,rust-src"
+            ),
+            "{}",
+            miri.output
+        );
+        // A skipped check doesn't hold up clippy, and doesn't fail the stage.
+        assert_eq!(r.items[2].status, Outcome::Passed, "{}", r.items[2].output);
+        assert_eq!(r.status, Outcome::Passed);
+    }
+
+    /// rustup's home for this machine, so a test can give cargo an empty home and still find the
+    /// installed toolchains.
+    fn rustup_home() -> String {
+        std::env::var("RUSTUP_HOME")
+            .unwrap_or_else(|_| format!("{}/.rustup", std::env::var("HOME").expect("HOME is set")))
+    }
+
+    #[tokio::test]
+    async fn a_miri_check_is_skipped_when_miri_cannot_build_its_standard_library() {
+        let work = tempfile::tempdir().unwrap();
+        let dir = work.path().join("crate");
+        crate_with_tests(&dir, &[("core", UB_TESTS)]);
+        std::fs::write(dir.join("src/lib.rs"), READS_PAST_THE_END).unwrap();
+        let env = CheckEnv::new(work.path().join("target"), work.path().join("scratch"));
+        assert_miri_installed(&env).await;
+        // A first run offline: an empty home, so no standard library built for Miri and no crates
+        // cached to build one from.
+        let home = work.path().join("home");
+        std::fs::create_dir_all(&home).unwrap();
+        let home = home.display().to_string();
+        let env = CheckEnv {
+            cargo_env: vec![
+                ("RUSTUP_HOME".into(), rustup_home()),
+                ("HOME".into(), home.clone()),
+                ("CARGO_HOME".into(), format!("{home}/.cargo")),
+                ("XDG_CACHE_HOME".into(), format!("{home}/.cache")),
+                ("CARGO_NET_OFFLINE".into(), "true".into()),
+            ],
+            ..env
+        };
+        let stage = miri_stage(
+            vec![CheckSpec::default_test(), miri_check()],
+            &["a_first", "b_reads", "c_last"],
+        );
+        let challenge = challenge_in(&dir, vec![stage.clone()]);
+        let r = run_stage(&challenge, &stage, &dir, &dir, &env).await;
+        assert_eq!(r.items[0].status, Outcome::Passed, "{}", r.items[0].output);
+        let miri = &r.items[1];
+        assert_eq!(miri.status, Outcome::Skipped, "{}", miri.output);
+        assert!(miri.tests.is_empty());
+        assert!(
+            miri.output.starts_with(
+                "Miri didn't run: it couldn't build its own copy of the standard library"
+            ),
+            "{}",
+            miri.output
+        );
+        assert!(
+            miri.output
+                .contains(&format!("cargo +{} miri setup", env.miri_toolchain)),
+            "{}",
+            miri.output
+        );
+        assert!(
+            miri.output.contains("failed to build sysroot"),
+            "{}",
+            miri.output
+        );
+        assert_eq!(r.status, Outcome::Passed);
+    }
+
+    #[test]
+    fn a_sysroot_holds_a_standard_library_only_with_libstd_for_the_target() {
+        let root = tempfile::tempdir().unwrap();
+        assert!(!holds_std_for(root.path(), "aarch64-unknown-linux-gnu"));
+        let lib = root
+            .path()
+            .join("lib/rustlib/aarch64-unknown-linux-gnu/lib");
+        std::fs::create_dir_all(&lib).unwrap();
+        std::fs::write(lib.join("libcore-1234.rlib"), "").unwrap();
+        assert!(!holds_std_for(root.path(), "aarch64-unknown-linux-gnu"));
+        std::fs::write(lib.join("libstd-903b7247582105d9.rlib"), "").unwrap();
+        assert!(holds_std_for(root.path(), "aarch64-unknown-linux-gnu"));
+        assert!(!holds_std_for(root.path(), "x86_64-unknown-linux-gnu"));
+    }
+
+    #[tokio::test]
+    async fn a_miri_sysroot_with_no_standard_library_in_it_skips_the_check() {
+        let work = tempfile::tempdir().unwrap();
+        let dir = work.path().join("crate");
+        crate_with_tests(&dir, &[("core", UB_TESTS)]);
+        std::fs::write(dir.join("src/lib.rs"), READS_PAST_THE_END).unwrap();
+        let env = CheckEnv::new(work.path().join("target"), work.path().join("scratch"));
+        assert_miri_installed(&env).await;
+        let empty = work.path().join("empty-sysroot");
+        std::fs::create_dir_all(&empty).unwrap();
+        let env = CheckEnv {
+            cargo_env: vec![("MIRI_SYSROOT".into(), empty.display().to_string())],
+            ..env
+        };
+        let stage = miri_stage(
+            vec![CheckSpec::default_test(), miri_check()],
+            &["a_first", "b_reads", "c_last"],
+        );
+        let challenge = challenge_in(&dir, vec![stage.clone()]);
+        let r = run_stage(&challenge, &stage, &dir, &dir, &env).await;
+        let miri = &r.items[1];
+        assert_eq!(miri.status, Outcome::Skipped, "{}", miri.output);
+        assert!(
+            miri.output
+                .contains("which doesn't hold a standard library for Miri"),
+            "{}",
+            miri.output
+        );
+        assert_eq!(r.status, Outcome::Passed);
+    }
+
+    #[tokio::test]
+    async fn a_miri_sysroot_that_holds_one_is_used_without_the_library_source() {
+        let work = tempfile::tempdir().unwrap();
+        let dir = work.path().join("crate");
+        crate_with_tests(&dir, &[("core", UB_TESTS)]);
+        std::fs::write(dir.join("src/lib.rs"), READS_PAST_THE_END).unwrap();
+        let env = CheckEnv::new(work.path().join("target"), work.path().join("scratch"));
+        assert_miri_installed(&env).await;
+        // The sysroot cargo-miri built for this machine, named the way the image names its own.
+        let printed = std::process::Command::new("cargo")
+            .arg(format!("+{}", env.miri_toolchain))
+            .args(["miri", "setup", "--print-sysroot"])
+            .output()
+            .unwrap();
+        assert!(printed.status.success());
+        let sysroot = String::from_utf8_lossy(&printed.stdout).trim().to_string();
+        let env = CheckEnv {
+            cargo_env: vec![("MIRI_SYSROOT".into(), sysroot)],
+            ..env
+        };
+        let stage = miri_stage(
+            vec![CheckSpec::default_test(), miri_check()],
+            &["a_first", "b_reads", "c_last"],
+        );
+        let challenge = challenge_in(&dir, vec![stage.clone()]);
+        let r = run_stage(&challenge, &stage, &dir, &dir, &env).await;
+        let miri = &r.items[1];
+        assert_eq!(miri.status, Outcome::Failed, "{}", miri.output);
+        assert!(
+            miri.output.contains("Undefined Behavior"),
+            "{}",
+            miri.output
+        );
+    }
+
+    #[test]
+    fn only_a_failed_sysroot_build_counts_as_miri_being_unable_to_set_up() {
+        assert!(miri_setup_failed(
+            "Preparing a sysroot for Miri (target: aarch64-unknown-linux-gnu)... fatal error: failed to build sysroot: detected a concurrent sysroot build with different settings"
+        ));
+        assert!(!miri_setup_failed(
+            "error[E0658]: use of unstable library feature"
+        ));
+        // Only cargo-miri's own line counts, not the words in someone else's output.
+        assert!(!miri_setup_failed(
+            "thread 'x' panicked: failed to build sysroot\nPreparing a sysroot for Miri (target: x)... done"
+        ));
+    }
+
+    #[tokio::test]
+    async fn a_miri_build_error_after_a_stable_build_says_it_is_the_nightly() {
+        let work = tempfile::tempdir().unwrap();
+        let dir = work.path().join("crate");
+        crate_with_tests(&dir, &[("core", "#[test]\nfn fine() {}\n")]);
+        // Builds on stable; a compile_error! that only Miri's build sees stands in for a change
+        // only the nightly has, so the Miri build fails while the ordinary one passes.
+        std::fs::write(
+            dir.join("src/lib.rs"),
+            "#[cfg(not(miri))]\npub fn one() -> u32 {\n    1\n}\n\n#[cfg(miri)]\ncompile_error!(\"only under Miri\");\n",
+        )
+        .unwrap();
+        let env = CheckEnv::new(work.path().join("target"), work.path().join("scratch"));
+        assert_miri_installed(&env).await;
+        let stage = miri_stage(vec![CheckSpec::default_test(), miri_check()], &["fine"]);
+        let challenge = challenge_in(&dir, vec![stage.clone()]);
+        let r = run_stage(&challenge, &stage, &dir, &dir, &env).await;
+        assert_eq!(r.items[0].status, Outcome::Passed, "{}", r.items[0].output);
+        let miri = &r.items[1];
+        assert_eq!(miri.status, Outcome::BuildError);
+        assert!(
+            miri.output.starts_with(&format!(
+                "This builds with the stable toolchain but not with {}, which Miri needs.",
+                env.miri_toolchain
+            )),
+            "{}",
+            miri.output
+        );
+        assert!(miri.output.contains("only under Miri"), "{}", miri.output);
+    }
+
+    #[test]
+    fn a_skipped_check_neither_fails_a_stage_nor_passes_one_alone() {
+        use Outcome::{BuildError, Failed, Passed, Skipped};
+        assert_eq!(combine([Passed, Skipped].into_iter()), Passed);
+        assert_eq!(combine([Failed, Skipped].into_iter()), Failed);
+        assert_eq!(combine([Skipped, BuildError].into_iter()), BuildError);
+        assert_eq!(combine([Skipped].into_iter()), Failed);
+        assert_eq!(combine([Skipped, Skipped].into_iter()), Failed);
+        // No checks at all is what it always was.
+        assert_eq!(combine(std::iter::empty()), Passed);
+    }
+
+    #[test]
+    fn a_stopped_miri_run_says_miri_is_slow() {
+        assert_eq!(
+            miri_stopped_message(Duration::from_secs(300), &strings(&["spins"])),
+            "Miri was stopped after 300 seconds. Miri runs code far more slowly than a normal test run, so a test with long loops or thousands of allocations can take minutes under it. If the stage's other tests finish quickly, that is more likely than a hang: keep what the tests do under Miri small.\n\nThese hadn't finished: spins."
+        );
+    }
+
+    #[test]
+    fn a_miri_check_is_titled_like_a_test_check() {
+        assert_eq!(miri_title(None, &[]), "Tests under Miri");
+        assert_eq!(
+            miri_title(Some("ub"), &[]),
+            "Tests in tests/ub.rs under Miri"
+        );
+        assert_eq!(
+            miri_title(None, &strings(&["serde"])),
+            "Tests with the serde feature under Miri"
+        );
+    }
+
+    #[test]
+    fn a_miri_check_builds_and_runs_with_the_pinned_toolchain() {
+        let [build, run] = test_commands(Under::Miri, "core", &strings(&["x"]));
+        assert_eq!(
+            strings_of(&build),
+            [
+                "miri",
+                "test",
+                "--test",
+                "core",
+                "--features",
+                "x",
+                "--no-run"
+            ]
+        );
+        assert_eq!(
+            strings_of(&run),
+            [
+                "miri",
+                "test",
+                "--test",
+                "core",
+                "--features",
+                "x",
+                "--no-fail-fast"
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn miri_tests_that_run_too_long_are_stopped_with_the_results_so_far() {
+        let work = tempfile::tempdir().unwrap();
+        let dir = work.path().join("crate");
+        crate_with_tests(
+            &dir,
+            &[(
+                "core",
+                "#[test]\nfn a_quick() {}\n\n#[test]\nfn b_spins() {\n    loop {\n        std::hint::spin_loop();\n    }\n}\n",
+            )],
+        );
+        let env = CheckEnv {
+            miri_timeout: Duration::from_secs(10),
+            ..CheckEnv::new(work.path().join("target"), work.path().join("scratch"))
+        };
+        assert_miri_installed(&env).await;
+        let stage = miri_stage(vec![miri_check()], &["a_quick", "b_spins"]);
+        let challenge = challenge_in(&dir, vec![stage.clone()]);
+        let r = run_stage(&challenge, &stage, &dir, &dir, &env).await;
+        let miri = &r.items[0];
+        assert_eq!(miri.status, Outcome::Failed);
+        assert_eq!(rows_of(miri), ["a_quick passed", "b_spins not-run"]);
+        assert!(
+            miri.output.starts_with(&miri_stopped_message(
+                Duration::from_secs(10),
+                &strings(&["b_spins"])
+            )),
+            "{}",
+            miri.output
+        );
     }
 }

@@ -10,7 +10,7 @@ A challenge is one core exercise plus three stretches, 30–50 minutes in all. E
 
 ## Status
 
-Levels 1 to 9 are complete: 63 challenges covering every topic planned for them. Level 10, "Advanced Rust", has no challenges yet, and Level 11, the Maintainer track, has one; both are greyed out until they're finished. Developed on macOS. CI builds and tests everything on Linux, and the container image is Linux (amd64 and arm64). Windows hasn't been tried yet.
+Levels 1 to 10 are complete: 71 challenges covering every topic planned for them. Level 11, the Maintainer track, has one challenge so far and is greyed out until it's finished. Developed on macOS. CI builds and tests everything on Linux, and the container image is Linux (amd64 and arm64). Windows hasn't been tried yet.
 
 ## Inspiration
 
@@ -30,7 +30,7 @@ That installs the `rusty` command, which starts the app on http://127.0.0.1:7878
 
 ### Or run it in a container
 
-No Rust install needed; the image has the toolchain, clippy, rustfmt and Claude Code in it, for amd64 and arm64:
+No Rust install needed; the image has the toolchain, clippy, rustfmt and Claude Code in it, for amd64 and arm64. It also carries a pinned nightly with Miri, which some Level 10 stages run:
 
 ```
 docker run -d -p 7878:7878 -v feeling-rusty:/data -e RUSTY_ALLOWED_HOSTS=localhost ghcr.io/sixeyed/feeling-rusty:0.1
@@ -38,7 +38,7 @@ docker run -d -p 7878:7878 -v feeling-rusty:/data -e RUSTY_ALLOWED_HOSTS=localho
 
 Then browse to http://localhost:7878. `RUSTY_ALLOWED_HOSTS=localhost` makes the app answer only to the loopback names (`localhost`, `127.0.0.1`, `[::1]` and any name ending in `.localhost`, on any port), which stops a web page reaching it through DNS tricks. To browse from another machine, add the name or address you use for this one, e.g. `-e RUSTY_ALLOWED_HOSTS=localhost,my-laptop.lan` or `-e RUSTY_ALLOWED_HOSTS=localhost,192.168.1.10`. Your workspaces and progress are kept in the `feeling-rusty` volume, and you edit in the page's own editor. Its **New file** button creates files too, such as a new test file or a crate in a new folder.
 
-The image already holds the crates the challenges use, so nothing large is downloaded. But the first time you check a challenge that uses crates, cargo still asks crates.io which versions exist, so that first check needs the network. To run a container with no network, start it with `-e CARGO_NET_OFFLINE=true`, and cargo works out versions from the crates in the image. That has two limits:
+The image already holds the crates the challenges use, in the home of the user it runs as (uid 10001), so nothing large is downloaded. But the first time you check a challenge that uses crates, cargo still asks crates.io which versions exist, so that first check needs the network. To run a container with no network, start it with `-e CARGO_NET_OFFLINE=true`, and cargo works out versions from the crates in the image. That has two limits:
 
 - You can't add a crate the challenges don't use.
 - A workspace built by an earlier image may have a `Cargo.lock` that pins versions the new image doesn't hold. The check then stops with an error such as "failed to download `log v0.4.20`" and "attempting to make an HTTP request, but --offline was specified". Delete that challenge's `Cargo.lock`, in `/data/workspaces/<challenge-id>/` in the volume, or use **Reset challenge**.

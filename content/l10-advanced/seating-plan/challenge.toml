@@ -1,0 +1,25 @@
+id = "l10-seating-plan"
+title = "Seating plan"
+level = 10
+order = 10
+kind = "write"
+summary = "A theatre's seating plan whose size is part of its type: arrays sized by const generics, sums the compiler works out with const fn, a check that runs when the code compiles, and a method that takes any row-picker closure."
+estimate_minutes = 45
+topics = ["const-generics", "const-fn", "higher-ranked-trait-bounds"]
+prerequisites = ["l9-status-page"]
+
+[[stage]]
+id = "core"
+title = "The size is in the type"
+
+[[stage]]
+id = "stretch1"
+title = "Worked out before it runs"
+
+[[stage]]
+id = "stretch2"
+title = "Rows of any length"
+
+[[stage]]
+id = "stretch3"
+title = "A picker for every row"

@@ -1,0 +1,10 @@
+# The nightly toolchain the `miri` check runs Miri with, pinned by date. This is
+# the one place it is set: the engine reads it at build time (checks.rs), the
+# Dockerfile installs it, and CI and scripts/check.sh install it before the
+# tests and verify. The first line that isn't a comment or blank is the name.
+#
+# When you bump it, pick a date whose nightly has the miri-preview and rust-src
+# packages for aarch64-apple-darwin, x86_64-unknown-linux-gnu and
+# aarch64-unknown-linux-gnu (see static.rust-lang.org/dist/<date>/channel-rust-nightly.toml),
+# then run every challenge's miri checks with `rusty verify`.
+nightly-2026-12-23

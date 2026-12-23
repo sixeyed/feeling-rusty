@@ -54,8 +54,9 @@ description = "Async and await on tokio: tasks, timeouts, cancellation, channels
 
 [[level]]
 level = 10
+ready = true
 title = "Advanced Rust"
-description = "Unsafe, macros and the sharper corners of the type system."
+description = "Unsafe, macros and the sharper corners of the type system: const generics and higher-ranked bounds, macro_rules! and derive macros, attributes, cfg and panic hooks, raw pointers and safety docs, undefined behaviour and Miri, strings across FFI, fuzzing and counting allocations."
 
 [[level]]
 level = 11
