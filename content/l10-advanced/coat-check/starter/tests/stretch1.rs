@@ -1,14 +1,11 @@
-use std::rc::Rc;
+mod common;
 
+use common::{drops_in, Tally};
 use l10_coat_check::Carousel;
-
-fn coat(name: &str) -> String {
-    name.to_string()
-}
 
 #[test]
 fn a_new_carousel_has_every_peg_free() {
-    let mut carousel: Carousel<String> = Carousel::new(3);
+    let mut carousel: Carousel<&str> = Carousel::new(3);
     assert_eq!(carousel.capacity(), 3);
     assert_eq!(carousel.len(), 0);
     assert!(carousel.is_empty());
@@ -20,14 +17,14 @@ fn a_new_carousel_has_every_peg_free() {
 fn coats_come_back_in_the_order_they_were_hung() {
     let mut carousel = Carousel::new(4);
     for name in ["duffel", "parka", "mac"] {
-        assert_eq!(carousel.hang(coat(name)), Ok(()));
+        assert_eq!(carousel.hang(name), Ok(()));
     }
     assert_eq!(carousel.len(), 3);
-    assert_eq!(carousel.front(), Some(&coat("duffel")));
-    assert_eq!(carousel.hand_back(), Some(coat("duffel")));
-    assert_eq!(carousel.hand_back(), Some(coat("parka")));
-    assert_eq!(carousel.front(), Some(&coat("mac")));
-    assert_eq!(carousel.hand_back(), Some(coat("mac")));
+    assert_eq!(carousel.front(), Some(&"duffel"));
+    assert_eq!(carousel.hand_back(), Some("duffel"));
+    assert_eq!(carousel.hand_back(), Some("parka"));
+    assert_eq!(carousel.front(), Some(&"mac"));
+    assert_eq!(carousel.hand_back(), Some("mac"));
     assert_eq!(carousel.hand_back(), None);
     assert!(carousel.is_empty());
 }
@@ -35,14 +32,14 @@ fn coats_come_back_in_the_order_they_were_hung() {
 #[test]
 fn a_full_carousel_hands_the_coat_back() {
     let mut carousel = Carousel::new(2);
-    assert_eq!(carousel.hang(coat("duffel")), Ok(()));
-    assert_eq!(carousel.hang(coat("parka")), Ok(()));
-    assert_eq!(carousel.hang(coat("mac")), Err(coat("mac")));
+    assert_eq!(carousel.hang("duffel"), Ok(()));
+    assert_eq!(carousel.hang("parka"), Ok(()));
+    assert_eq!(carousel.hang("mac"), Err("mac"));
     assert_eq!(carousel.len(), 2);
-    assert_eq!(carousel.hand_back(), Some(coat("duffel")));
-    assert_eq!(carousel.hang(coat("mac")), Ok(()));
-    assert_eq!(carousel.hand_back(), Some(coat("parka")));
-    assert_eq!(carousel.hand_back(), Some(coat("mac")));
+    assert_eq!(carousel.hand_back(), Some("duffel"));
+    assert_eq!(carousel.hang("mac"), Ok(()));
+    assert_eq!(carousel.hand_back(), Some("parka"));
+    assert_eq!(carousel.hand_back(), Some("mac"));
 }
 
 #[test]
@@ -61,30 +58,24 @@ fn the_queue_goes_round_the_ring_many_times() {
 
 #[test]
 fn every_coat_is_dropped_once_and_only_once() {
-    let coat = Rc::new("red mac".to_string());
     let mut carousel = Carousel::new(4);
-    for _ in 0..3 {
-        assert!(carousel.hang(Rc::clone(&coat)).is_ok());
+    for name in ["duffel", "parka", "mac"] {
+        assert!(carousel.hang(Tally(name)).is_ok());
     }
-    assert_eq!(Rc::strong_count(&coat), 4);
-    let handed_back = carousel.hand_back();
+    let mut handed_back = None;
+    let dropped = drops_in(|| handed_back = carousel.hand_back());
+    assert_eq!(dropped, 0, "handing a coat back shouldn't drop anything");
+    assert_eq!(handed_back, Some(Tally("duffel")));
+    assert_eq!(drops_in(|| drop(handed_back)), 1);
     assert_eq!(
-        Rc::strong_count(&coat),
-        4,
-        "handing back moves the coat out"
-    );
-    drop(handed_back);
-    assert_eq!(Rc::strong_count(&coat), 3);
-    drop(carousel);
-    assert_eq!(
-        Rc::strong_count(&coat),
-        1,
-        "the carousel was dropped but the coats still on it weren't: does Carousel have a Drop impl?"
+        drops_in(|| drop(carousel)),
+        2,
+        "two coats were still hanging, so dropping the carousel should drop two: fewer means it doesn't drop its coats, more means it dropped one that had been handed back"
     );
 }
 
 #[test]
 #[should_panic(expected = "a carousel needs at least one peg")]
 fn a_carousel_with_no_pegs_is_refused() {
-    let _carousel: Carousel<String> = Carousel::new(0);
+    let _carousel: Carousel<&str> = Carousel::new(0);
 }

@@ -170,8 +170,9 @@ impl<T> Carousel<T> {
             return None;
         }
         let peg = self.peg(0);
-        // SAFETY: `peg` is inside the allocation and nothing else is using it
-        // while we have `&mut self`. `read` copies the coat out and leaves the
+        // SAFETY: `peg` is an aligned pointer inside the allocation, every peg
+        // holds a valid `Option<T>` (the invariant), and nothing else is using
+        // it while we have `&mut self`. `read` copies the coat out and leaves the
         // same bits on the peg; the `write` straight after puts `None` there
         // without dropping those bits, so the coat has exactly one owner, the
         // caller.
@@ -208,7 +209,8 @@ impl<T> Carousel<T> {
     ///
     /// `position` must be less than `self.len()`.
     pub unsafe fn get_unchecked(&self, position: usize) -> &T {
-        // SAFETY: `self.peg` gives a pointer inside the allocation, and the
+        // SAFETY: `self.peg` gives an aligned pointer inside the allocation,
+        // and by the invariant every peg there holds a valid `Option<T>`. The
         // reference borrows `self`, so nothing can write to the peg or free it
         // while the reference lives.
         let peg = unsafe { &*self.peg(position) };

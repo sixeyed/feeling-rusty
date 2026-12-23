@@ -13,6 +13,7 @@ id = "core"
 title = "One peg, one pointer"
 checks = [
   { kind = "test" },
+  { kind = "test", target = "core_freed" },
   { kind = "source", file = "src/lib.rs", needs = ["unsafe"], message = "Reach the coat through the peg's raw pointer, in an unsafe block" },
   { kind = "clippy" },
   { kind = "miri" },
@@ -23,6 +24,7 @@ id = "stretch1"
 title = "A ring of pegs"
 checks = [
   { kind = "test" },
+  { kind = "test", target = "stretch1_freed" },
   { kind = "source", file = "src/lib.rs", needs = ["add(", "read(", "write("], message = "Reach each peg with add, and move coats on and off with read and write" },
   { kind = "clippy" },
   { kind = "miri" },

@@ -2,7 +2,7 @@ The Lantern Rooms is a music venue with a cloakroom by the door, and on a busy n
 
 None of this needs `unsafe`. A `Box`, a `Vec` and ordinary indexing would do the same job, safely. The point is to do by hand, once, what those types do for you, and to see exactly what you have to promise when the compiler can't check it for you.
 
-**The crate.** A library with no dependencies, edition 2021. Keep everything you write in `src/lib.rs`: some of the checks read that file. The top of `src/lib.rs` turns three lints into errors:
+**The crate.** A library with no dependencies, edition 2021. Keep everything you write in `src/lib.rs`, since some of the checks read that file; the one exception is stretch 3's fix, which goes in the file it's in, `src/lost_property.rs`. The top of `src/lib.rs` turns three lints into errors:
 
 ```rust
 #![deny(
@@ -12,7 +12,7 @@ None of this needs `unsafe`. A `Box`, a `Vec` and ordinary indexing would do the
 )]
 ```
 
-- `clippy::undocumented_unsafe_blocks` wants a `// SAFETY:` comment on the line before every `unsafe` block (or before the statement it's part of), saying why the code inside is fine. Each stage has a clippy check, so it applies from the first `unsafe` you write.
+- `clippy::undocumented_unsafe_blocks` wants a `// SAFETY:` comment on the line before every `unsafe` block (or before the statement it's part of), saying why the code inside is fine. Each stage has a clippy check, so it applies from the first `unsafe` you write. Clippy only looks for the `// SAFETY:` marker here and the `# Safety` heading below, not at what you write after them: that part is for the person reading the code, and it's the part that matters.
 - `clippy::missing_safety_doc` wants a `# Safety` section in the docs of every public `unsafe fn`. Stretch 2 is where you meet it.
 - `unsafe_op_in_unsafe_fn` is the compiler's own lint, and it makes the build fail, not only clippy: inside an `unsafe fn`, each unsafe operation still needs an `unsafe` block of its own. Stretch 2 again.
 
@@ -26,7 +26,7 @@ cargo +nightly-2026-12-23 miri test
 The Miri check runs once the stage's other checks pass. Where the nightly isn't installed, it shows as skipped with that command, and the other checks decide the stage. Miri is slow, many times slower than a normal run, so the tests it runs are small. Leaky tap, the next challenge, is about what Miri finds; here it's a safety net under the tests.
 
 <!-- stage: core -->
-**What `unsafe` allows.** An `unsafe` block lets you do five things that safe Rust doesn't, which the Rust Book calls the unsafe superpowers:
+**What `unsafe` allows.** Unsafe Rust lets you take five actions that safe Rust doesn't, which the Rust Book calls the unsafe superpowers:
 
 1. Dereference a raw pointer.
 2. Call an unsafe function or method.
@@ -34,7 +34,9 @@ The Miri check runs once the stage's other checks pass. Where the nightly isn't 
 4. Implement an unsafe trait.
 5. Access fields of `union`s.
 
-The Reference's list of unsafe operations today is longer: it also counts calling a function marked with `#[target_feature]` from code without those features, and, from the 2024 edition, declaring an `extern` block and using an unsafe attribute such as `#[unsafe(no_mangle)]`. Phrase book meets those last two.
+All but the fourth happen inside an `unsafe` block; the fourth is written `unsafe impl`, as in `unsafe impl Send for Thing {}`. For a union, it's reading a field that's unsafe: assigning to one is safe.
+
+The Reference's list of unsafe operations today is longer: it also counts calling a function marked with `#[target_feature]` from code without those features, declaring an `extern` block, which from the 2024 edition must be written `unsafe extern`, and applying an unsafe attribute such as `no_mangle`, which the 2024 edition makes you write as `#[unsafe(no_mangle)]`. Phrase book meets those last two.
 
 **What it doesn't allow.** Everything else. The borrow checker still checks every reference inside the block, the types still have to match, and indexing a slice is still bounds-checked. `unsafe` doesn't switch anything off. It's you telling the compiler "I've checked the rules you can't check here", and if you're wrong, the behaviour of the whole program is undefined: not a crash you can count on, but anything at all, including passing its tests.
 
@@ -104,11 +106,13 @@ Do each through the pointer, in an `unsafe` block with a `// SAFETY:` comment. A
 
 ```rust
 let mut peg = Peg::new();
-peg.hang("navy duffel".to_string())?;
-assert_eq!(peg.coat(), Some(&"navy duffel".to_string()));
+peg.hang("navy duffel")?;
+assert_eq!(peg.coat(), Some(&"navy duffel"));
 ```
 
-On the starter every test fails with a message such as "not yet implemented: read the peg at 0x1012a24c0" (the address is different every run). One test hangs an `Rc` on a peg, drops the peg and counts the `Rc`'s handles: without a `Drop` impl it fails with "the peg was dropped but the coat on it never was: does Peg have a Drop impl?". Under Miri the same mistake is "error: memory leaked", with where the memory was allocated.
+On the starter every test fails with a message such as "not yet implemented: read the peg at 0x1012a24c0" (the address is different every run). The coats in the tests are `&'static str`s, and one test uses a `Tally`, a coat from `tests/common/mod.rs` that counts how many times it's dropped. Without a `Drop` impl that test fails with "dropping the peg should drop the coat on it exactly once: does Peg have a Drop impl?".
+
+A `Drop` that empties the peg with `take` but never frees the box passes that test and still leaks. The stage's second test file, `tests/core_freed.rs`, catches it: it installs a global allocator that hands every request to the system's and counts, for its own thread, the bytes not yet freed, and checks that making a peg, using it and dropping it leaves that count where it was. If not, it fails with "the peg's box was never freed: does Drop turn the pointer back into a Box?". That file doesn't run under Miri, which finds leaks for itself and reports them as "error: memory leaked", with where the memory was allocated.
 
 <!-- stage: stretch1 -->
 Now the carousel: a fixed number of pegs in a ring, all in one allocation, with the coats queueing round it. Write it in `src/lib.rs`, with these fields exactly as they are here, because stretch 3 adds code that uses them:
@@ -158,7 +162,7 @@ drop(unsafe { Box::from_raw(whole) });
 **Moving along and moving values.** Three methods on raw pointers, all `unsafe`, do the work:
 
 - `p.add(n)` is a pointer `n` elements further on. The result must stay inside the same allocation (one past its end is allowed, as long as you don't read or write there).
-- `p.read()` gives you a bitwise copy of the value at `p`, and leaves the same bits where they were. For a `String`, that's two values owning one heap buffer: if both are ever dropped, it's freed twice.
+- `p.read()` gives you a bitwise copy of the value at `p`, and leaves the same bits where they were. For a `String`, that's two values owning one heap buffer: if both are ever dropped, it's freed twice. `p` must be aligned and point to an initialised value of its type, which every peg is, holding `Some` or `None`.
 - `p.write(value)` puts `value` at `p` without reading or dropping what was there before. On a slot holding a coat, that coat is never dropped: a leak.
 
 So taking a value out is a `read` followed straight away by a `write` of something to replace it, and putting a value in with `write` is only right where there's nothing to drop:
@@ -171,7 +175,11 @@ jar.write(None);                            // and the jar emptied, without drop
 
 Use `add` to reach the pegs, and `read` and `write` to move coats on and off them; a check reads `src/lib.rs` for all three. `std::ptr::read(p)` and `std::ptr::write(p, value)` are the same functions, and pass the check too.
 
-One test hangs an `Rc` on three pegs and counts its handles as coats are handed back and the carousel is dropped. It fails with "the carousel was dropped but the coats still on it weren't: does Carousel have a Drop impl?" if nothing drops them. A `hand_back` that reads a coat out and leaves it on the peg too is undefined behaviour: on the stable toolchain the test binary may crash with "signal: 6, SIGABRT" or may pass, and Miri reports something such as "Undefined Behavior: constructing invalid value of type &mut [u8]: encountered a dangling reference (use-after-free)" when the second copy is dropped.
+The coats here are `&'static str`s, numbers and `Tally`s, none of them on the heap, so a coat dropped twice is counted, not freed twice. One test hangs three `Tally`s and counts the drops as a coat is handed back and the carousel dropped: "two coats were still hanging, so dropping the carousel should drop two: fewer means it doesn't drop its coats, more means it dropped one that had been handed back". A `hand_back` that reads a coat out and leaves it on the peg too shows up there as `left: 3`, `right: 2`. With a `String` it would be undefined behaviour, the same heap buffer freed twice.
+
+As in the core, `tests/stretch1_freed.rs` counts bytes with its own allocator, and fails with "the carousel's pegs were never freed: does Drop turn the pointer back into a boxed slice?" if `Drop` hands the coats back without freeing the pegs.
+
+One mistake no test can catch cleanly: leave the `%` out of the ring arithmetic and `add` goes past the end of the allocation. That's undefined behaviour, and on the stable toolchain the test binary may crash ("signal: 10, SIGBUS", SIGSEGV or SIGABRT), may hang until the runner stops it after 30 seconds, or may even pass, and the runner shows no rows for the tests that hadn't finished. Miri says what happened: "Undefined Behavior: memory access failed: attempting to access 16 bytes, but got alloc50007+0x20 which is at or beyond the end of the allocation of size 32 bytes".
 
 <!-- stage: stretch2 -->
 `hang` checks there's a free peg every time, and a `get` that looks down the queue would check the position every time. A caller who already knows the answer, say inside a loop up to `len()`, can skip the check, if they promise. That promise is what an `unsafe fn` is.
@@ -186,8 +194,10 @@ impl Urn {
     ///
     /// `self.cups_left()` must be at least 1.
     pub unsafe fn pour_unchecked(&mut self) -> Cup {
-        // SAFETY: the caller promised there's a cup left, so the tap is over tea.
-        unsafe { self.tap.read() }
+        self.cups_left -= 1;
+        // SAFETY: the caller promised there was a cup left, so this cup is
+        // inside the urn's allocation and holds a `Cup`, a `Copy` type.
+        unsafe { self.cups.add(self.cups_left).read() }
     }
 }
 
@@ -215,9 +225,9 @@ pub fn get(&self, position: usize) -> Option<&T>
 Each `unsafe fn` has a `# Safety` section saying what the caller must promise, and each of `get` and `hang` has a `// SAFETY:` comment saying why it keeps that promise.
 
 ```rust
-let coat = carousel.get(1);                        // Option<&String>
+let coat = carousel.get(1);                        // Option<&&str>
 // SAFETY: the carousel has three coats, so place 2 is in the queue.
-let last = unsafe { carousel.get_unchecked(2) };   // &String
+let last = unsafe { carousel.get_unchecked(2) };   // &&str
 ```
 
 The tests call the two `unsafe fn`s inside `unsafe` blocks. If either isn't marked `unsafe`, those blocks have nothing unsafe in them, and the clippy check fails with "error: unnecessary `unsafe` block". The tests can't see whether `get` and `hang` call the unchecked versions: that's asked for, not checked.
@@ -246,7 +256,7 @@ pub fn pass_over(&mut self)           // sends the coat at the hatch to the back
 
 None of them is an `unsafe fn`, so any code at all may call any of them. One of them can break the invariant. Find which, and fix it so that it keeps the invariant every time it's called. Leave the other three as they are, and don't change any signature.
 
-The tests use the methods and check the coats come back in the right order, that `count_coats()` always matches `len()`, and, with an `Rc`, that no coat is ever lost. Here's what the broken method lets safe code do: on a carousel of four with three coats, pass over once, then `carousel.get(2)`. In a debug build, the standard library's own check in `unwrap_unchecked` stops the program:
+The tests use the methods and check the coats come back in the right order, that `count_coats()` always matches `len()`, and, with `Tally`s, that no coat is ever lost. Here's what the broken method lets safe code do: on a carousel of four with three coats, pass over once, then `carousel.get(2)`. In a debug build, the standard library's own check in `unwrap_unchecked` stops the program:
 
 ```
 unsafe precondition(s) violated: hint::unreachable_unchecked must never be reached
@@ -255,7 +265,7 @@ This indicates a bug in the program. This Undefined Behavior check is optional, 
 thread caused non-unwinding panic. aborting.
 ```
 
-That panic can't unwind, so it ends the whole test binary, and none of its tests get a result. Miri reports it as:
+That panic can't unwind, so it ends the whole test binary, and the tests still running get no result. Miri reports it as:
 
 ```
 error: Undefined Behavior: entering unreachable code

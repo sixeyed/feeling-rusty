@@ -22,9 +22,9 @@ impl<T> Carousel<T> {
         (0..self.capacity)
             .filter(|&peg| {
                 // SAFETY: `peg` is less than `capacity`, so `add` stays inside
-                // the carousel's allocation, which is live until `drop`. We
-                // only read the peg, through `&self`, so nothing is writing
-                // to it.
+                // the carousel's allocation, which is live until `drop`, and
+                // every peg in it holds a valid `Option<T>`. We only read the
+                // peg, through `&self`, so nothing is writing to it.
                 unsafe { (*self.pegs.add(peg)).is_some() }
             })
             .count()

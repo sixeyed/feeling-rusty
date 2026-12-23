@@ -39,11 +39,13 @@ impl<T> Drop for Peg<T> {
 
 Each block is as small as it can be: one dereference, with the decisions outside it. In `hang`, the `unsafe` part is only making the `&mut Option<T>`; checking for a coat and hanging one are ordinary safe code on that reference, and the borrow checker checks them as it always does.
 
-Look at what the comments have in common. Each says where the pointer came from (`Box::into_raw`, so it's not null and properly aligned), why it's still alive (only `drop` frees it), and why nothing else is using the value (`&self` or `&mut self`). Those are the rules for a valid pointer in `std::ptr`'s docs, and `Box` and references keep them for you: that's what the types were doing all along.
+Look at what the comments have in common. Each says where the pointer came from (`Box::into_raw`, so it's not null, properly aligned and points to an initialised `Option<T>`), why it's still alive (only `drop` frees it), and why nothing else is using the value (`&self` or `&mut self`). Those are the rules for a valid pointer in `std::ptr`'s docs, and `Box` and references keep them for you: that's what the types were doing all along.
 
 `coat` is the interesting one. `&*p` gives a reference with any lifetime you like, so the compiler would accept one that outlives the peg. Here the signature ties it to `&self`, so the peg can't be dropped, or its coat taken, while the reference is around. Getting that lifetime right is your job the moment a raw pointer becomes a reference.
 
-`Drop` matters because a raw pointer owns nothing as far as the compiler is concerned. Without it, every peg leaks its box and the coat in it. Leaking isn't undefined behaviour, which is why the test counts `Rc` handles to see it, and Miri reports it at the end of the run as "memory leaked".
+`Drop` matters because a raw pointer owns nothing as far as the compiler is concerned. Without it, every peg leaks its box and the coat in it. A `Drop` that calls `self.take()` drops the coat but still leaks the box: only `Box::from_raw` gives the memory back. Leaking isn't undefined behaviour, which is why the tests count drops and bytes to see it, and Miri reports it at the end of the run as "memory leaked".
+
+The raw pointer has one more effect: `Peg` is no longer `Send` or `Sync`, so moving one to another thread is **E0277** "`*mut Option<String>` cannot be sent between threads safely". The compiler can't know what the pointer is for. Here it's a unique owner, just like a `Box`, so `unsafe impl<T: Send> Send for Peg<T> {}` would be sound, and that's the fourth superpower: an `unsafe impl` is your promise that the type keeps the trait's rules.
 
 <!-- stage: stretch1 -->
 ```rust
@@ -98,8 +100,9 @@ impl<T> Carousel<T> {
     }
 
     pub fn front(&self) -> Option<&T> {
-        // SAFETY: the peg at the hatch is inside the allocation, and the
-        // reference borrows `self`, so nothing can write to the peg meanwhile.
+        // SAFETY: the peg at the hatch is inside the allocation and, like
+        // every peg, holds a valid `Option<T>`; the reference borrows `self`,
+        // so nothing can write to the peg meanwhile.
         unsafe { (*self.peg(0)).as_ref() }
     }
 }
@@ -168,7 +171,8 @@ impl<T> Carousel<T> {
     ///
     /// `position` must be less than `self.len()`.
     pub unsafe fn get_unchecked(&self, position: usize) -> &T {
-        // SAFETY: `self.peg` gives a pointer inside the allocation, and the
+        // SAFETY: `self.peg` gives an aligned pointer inside the allocation,
+        // and by the invariant every peg there holds a valid `Option<T>`. The
         // reference borrows `self`, so nothing can write to the peg meanwhile.
         let peg = unsafe { &*self.peg(position) };
         // SAFETY: the caller promised `position` is less than `len`, so the
