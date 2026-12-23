@@ -119,7 +119,8 @@ unsafe fn argument(text: *const c_char) -> Result<String, c_int> {
 ///
 /// Each pointer must be null or valid: `language` and `key` point to
 /// NUL-terminated strings, and `out` to at least `out_len` bytes the caller
-/// lets this function write. None of them may overlap.
+/// lets this function write. `out` may even overlap `language` or `key`,
+/// since both are copied before anything is written.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn phrase_book_lookup(
     language: *const c_char,
@@ -143,8 +144,9 @@ pub unsafe extern "C" fn phrase_book_lookup(
         return PB_TOO_SMALL;
     }
     // SAFETY: `out` has room for `out_len` bytes, which is more than
-    // `text.len()`, so the text and the NUL after it both fit, and the
-    // caller promises `out` doesn't overlap the phrase book's text.
+    // `text.len()`, so the text and the NUL after it both fit. `text` is in
+    // the phrase book this call built, which the caller can't point into, so
+    // the two don't overlap.
     unsafe {
         ptr::copy_nonoverlapping(text.as_ptr().cast::<c_char>(), out, text.len());
         out.add(text.len()).write(0);

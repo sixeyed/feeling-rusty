@@ -16,8 +16,12 @@ fn a_translation_goes_back_to_the_phrase_book() {
         unsafe { CStr::from_ptr(text) }.to_bytes(),
         "L'addition, s'il vous plaît".as_bytes()
     );
-    // SAFETY: handed out by the phrase book, and freed only here.
-    unsafe { phrase_book_free_string(text) };
+    // SAFETY: handed out by the phrase book, and freed only here; null may
+    // be freed too.
+    unsafe {
+        phrase_book_free_string(text);
+        phrase_book_free_string(std::ptr::null_mut());
+    }
 }
 
 #[test]
@@ -32,10 +36,4 @@ fn an_introduction_goes_back_to_the_phrase_book() {
     );
     // SAFETY: handed out by the phrase book, and freed only here.
     unsafe { phrase_book_free_string(text) };
-}
-
-#[test]
-fn null_goes_back_too() {
-    // SAFETY: null is allowed.
-    unsafe { phrase_book_free_string(std::ptr::null_mut()) };
 }

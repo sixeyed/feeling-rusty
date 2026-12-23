@@ -61,7 +61,7 @@ assert_eq!(to_c("Tea\0for two"), Err(PhraseError::InteriorNul { at: 3 }));
 assert_eq!(c_len("Danke schön"), Ok(12));
 ```
 
-Until both exist, the tests stop with **E0432** "unresolved imports `l10_phrase_book::ffi::PhraseError`, `l10_phrase_book::ffi::c_len`, `l10_phrase_book::ffi::to_c`". Every test would pass with `text.len()` in place of `strlen`, so a `source` check looks for `strlen` in `src/ffi.rs`: asking C is the point.
+Until both exist, the tests stop with **E0432** "unresolved imports `l10_phrase_book::ffi::PhraseError`, `l10_phrase_book::ffi::c_len`, `l10_phrase_book::ffi::to_c`". Every test would pass with `text.len()` in place of `strlen`, so a `source` check looks for `strlen` in `src/ffi.rs`: asking C is the point. It only looks for the name, so it can't tell a call from a declaration, and neither can the tests; the call is yours to make.
 
 One thing to watch for. A pointer taken from a `CString` that's dropped at the end of the statement points at freed memory by the time you use it. The compiler warns about the plainest case, which the `clippy` check makes an error:
 
@@ -155,19 +155,21 @@ pub unsafe extern "C" fn phrase_book_lookup(
 
 The tests call it in three ways: by its Rust path; as a value of type `unsafe extern "C" fn(*const c_char, *const c_char, *mut c_char, usize) -> c_int`, which a Rust-ABI function doesn't fit, with **E0308** "expected "C" fn, found "Rust" fn"; and through a declaration of their own in an `unsafe extern "C"` block, as C would, which only links if the function is exported under its own name. Without `#[unsafe(no_mangle)]` the build stops at the linker: on macOS with `"_phrase_book_lookup", referenced from:` and `ld: symbol(s) not found for architecture arm64`, on Linux with "undefined reference to `phrase_book_lookup'". The 2021 spelling, `#[no_mangle]`, stops it with "unsafe attribute used without unsafe".
 
-The calls a careless function can't survive are in a file of their own, `tests/stretch2_guards.rs`, with its own row. Their failures don't look like failed assertions. A panic inside `phrase_book_lookup`, from an `unwrap`, say, or slicing past the end of `out`, ends the whole test program, and the row shows no tests, only output like this:
+The tests pass their language and key as C string literals: `c"en"` is a `&'static CStr`, written like a string literal with a `c` in front (since Rust 1.77), and the compiler adds the NUL, so `c"en".as_ptr()` is exactly the pointer C would pass.
+
+The calls a careless function can't survive are in files of their own, each with its own row: `tests/stretch2_errors.rs` for the unknown phrase, the key that isn't UTF-8 and the buffers that are too small, and `tests/stretch2_nulls.rs` for null pointers. When one of these goes wrong it doesn't fail an assertion: it ends the whole test program, so the tests in that file that had already finished keep their result, and the one that was running has none.
+
+A panic inside `phrase_book_lookup`, from an `unwrap`, say, or slicing past the end of `out`, prints your own panic message first, as usual, and then a second panic from the standard library, "panic in a function that cannot unwind", with a long stack backtrace (always printed for this kind of panic), then "thread caused non-unwinding panic. aborting.", and cargo's report that the test program ended with `SIGABRT`.
+
+A null pointer is worse, because what happens to it is undefined behaviour. In a debug build, as the tests run, a null `out` that reaches `copy_nonoverlapping` is caught by one of the standard library's optional checks, which aborts the same way, with:
 
 ```
-thread 'an_unknown_phrase_is_reported' (...) panicked at src/ffi.rs:139:45:
-no such phrase
+unsafe precondition(s) violated: ptr::copy_nonoverlapping requires that both pointer arguments are aligned and non-null and the specified memory ranges do not overlap
 
-thread 'an_unknown_phrase_is_reported' (...) panicked at /rustc/.../library/core/src/panicking.rs:225:5:
-panic in a function that cannot unwind
-thread caused non-unwinding panic. aborting.
-  process didn't exit successfully: `...` (signal: 6, SIGABRT: process abort signal)
+This indicates a bug in the program. This Undefined Behavior check is optional, and cannot be relied on for safety.
 ```
 
-A null pointer that's read ends it with `(signal: 11, SIGSEGV: invalid memory reference)` instead. Reading a null pointer is undefined behaviour, so it may end some other way; under Miri it's reported by name.
+A null language or key that reaches `CStr::from_ptr` has no such check, and on a Mac the program ends with `(signal: 11, SIGSEGV: invalid memory reference)`; it may end some other way elsewhere. Under Miri, either is reported by name.
 
 <!-- stage: stretch3 -->
 Last, strings that Rust hands to C to keep. The firmware wants a phrase it can hold on to, and it can't know how Rust allocated it, so whoever allocates a string has to be the one who frees it.

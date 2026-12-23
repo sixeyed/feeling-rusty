@@ -32,10 +32,12 @@ id = "stretch2"
 title = "Functions C can call"
 checks = [
   { kind = "test" },
-  { kind = "test", target = "stretch2_guards" },
+  { kind = "test", target = "stretch2_errors" },
+  { kind = "test", target = "stretch2_nulls" },
   { kind = "clippy" },
   { kind = "miri" },
-  { kind = "miri", target = "stretch2_guards" },
+  { kind = "miri", target = "stretch2_errors" },
+  { kind = "miri", target = "stretch2_nulls" },
 ]
 
 [[stage]]

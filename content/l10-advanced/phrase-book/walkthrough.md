@@ -111,8 +111,9 @@ pub unsafe extern "C" fn phrase_book_lookup(
         return PB_TOO_SMALL;
     }
     // SAFETY: `out` has room for `out_len` bytes, which is more than
-    // `text.len()`, so the text and the NUL after it both fit, and the
-    // caller promises `out` doesn't overlap the phrase book's text.
+    // `text.len()`, so the text and the NUL after it both fit. `text` is in
+    // the phrase book this call built, which the caller can't point into, so
+    // the two don't overlap.
     unsafe {
         ptr::copy_nonoverlapping(text.as_ptr().cast::<c_char>(), out, text.len());
         out.add(text.len()).write(0);

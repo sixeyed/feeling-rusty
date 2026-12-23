@@ -1,45 +1,16 @@
-//! Calls a careless function can't survive. A null it reads through ends
-//! the test program with a segmentation fault, and a panic inside an
-//! `extern "C"` function aborts it, so check what these show before
-//! looking for a failed assertion.
+//! Calls that each need an error code. A panic inside an `extern "C"`
+//! function aborts this whole test program, so if this file's row shows a
+//! crash rather than a failed assertion, look for the panic.
 
 mod common;
 
 use std::ffi::c_char;
-use std::ptr;
 
 use common::FromC;
-use l10_phrase_book::ffi::{
-    PB_NOT_UTF8, PB_NULL_POINTER, PB_TOO_SMALL, PB_UNKNOWN_PHRASE, phrase_book_lookup,
-};
+use l10_phrase_book::ffi::{PB_NOT_UTF8, PB_TOO_SMALL, PB_UNKNOWN_PHRASE, phrase_book_lookup};
 
 /// A byte that isn't NUL, to show what was written over.
 const UNTOUCHED: c_char = 0x55;
-
-#[test]
-fn each_null_pointer_is_refused() {
-    let mut out = [UNTOUCHED; 64];
-    let (language, key) = (c"en".as_ptr(), c"hello".as_ptr());
-    // SAFETY: every pointer is null or valid, which is all the function asks.
-    unsafe {
-        assert_eq!(
-            phrase_book_lookup(ptr::null(), key, out.as_mut_ptr(), out.len()),
-            PB_NULL_POINTER,
-            "a null language"
-        );
-        assert_eq!(
-            phrase_book_lookup(language, ptr::null(), out.as_mut_ptr(), out.len()),
-            PB_NULL_POINTER,
-            "a null key"
-        );
-        assert_eq!(
-            phrase_book_lookup(language, key, ptr::null_mut(), 64),
-            PB_NULL_POINTER,
-            "a null out"
-        );
-    }
-    assert_eq!(out, [UNTOUCHED; 64], "nothing should be written");
-}
 
 #[test]
 fn an_unknown_phrase_is_reported() {
@@ -53,7 +24,7 @@ fn an_unknown_phrase_is_reported() {
             out.len(),
         )
     };
-    assert_eq!(code, PB_UNKNOWN_PHRASE);
+    assert_eq!(code, PB_UNKNOWN_PHRASE, "an unknown key");
     // SAFETY: as above.
     let code = unsafe {
         phrase_book_lookup(
@@ -63,7 +34,7 @@ fn an_unknown_phrase_is_reported() {
             out.len(),
         )
     };
-    assert_eq!(code, PB_UNKNOWN_PHRASE);
+    assert_eq!(code, PB_UNKNOWN_PHRASE, "an unknown language");
     assert_eq!(out, [UNTOUCHED; 64], "nothing should be written");
 }
 
@@ -79,7 +50,7 @@ fn a_key_that_is_not_utf8_is_refused() {
 }
 
 #[test]
-fn a_buffer_one_byte_short_is_refused() {
+fn a_buffer_too_small_is_refused() {
     // "Danke schön" is 12 bytes, so 12 leaves no room for the NUL.
     let mut out = [UNTOUCHED; 12];
     // SAFETY: as above.
@@ -91,16 +62,10 @@ fn a_buffer_one_byte_short_is_refused() {
             out.len(),
         )
     };
-    assert_eq!(code, PB_TOO_SMALL);
-    assert_eq!(out, [UNTOUCHED; 12], "nothing should be written");
-}
-
-#[test]
-fn an_empty_buffer_is_refused() {
-    let mut out = [UNTOUCHED; 1];
+    assert_eq!(code, PB_TOO_SMALL, "a buffer one byte short");
     // SAFETY: a length of 0 lets the function write nothing at all.
     let code =
         unsafe { phrase_book_lookup(c"en".as_ptr(), c"hello".as_ptr(), out.as_mut_ptr(), 0) };
-    assert_eq!(code, PB_TOO_SMALL);
-    assert_eq!(out, [UNTOUCHED; 1], "nothing should be written");
+    assert_eq!(code, PB_TOO_SMALL, "a buffer of length 0");
+    assert_eq!(out, [UNTOUCHED; 12], "nothing should be written");
 }

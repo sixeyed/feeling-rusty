@@ -20,40 +20,9 @@ mod firmware {
 }
 
 #[test]
-fn codes_match_the_c_header() {
-    assert_eq!(
-        [
-            PB_OK,
-            PB_NULL_POINTER,
-            PB_NOT_UTF8,
-            PB_UNKNOWN_PHRASE,
-            PB_TOO_SMALL
-        ],
-        [0, -1, -2, -3, -4]
-    );
-}
-
-#[test]
-fn lookup_is_a_c_function() {
-    let lookup: unsafe extern "C" fn(*const c_char, *const c_char, *mut c_char, usize) -> c_int =
-        phrase_book_lookup;
-    let mut out = [0 as c_char; 64];
-    // SAFETY: two C strings, and a buffer of the length given.
-    let code = unsafe {
-        lookup(
-            c"en".as_ptr(),
-            c"hello".as_ptr(),
-            out.as_mut_ptr(),
-            out.len(),
-        )
-    };
-    assert_eq!(code, PB_OK);
-}
-
-#[test]
 fn lookup_copies_the_phrase_and_its_nul() {
     let mut out = [0x55 as c_char; 64];
-    // SAFETY: as above.
+    // SAFETY: two C strings, and a buffer of the length given.
     let code = unsafe {
         phrase_book_lookup(
             c"fr".as_ptr(),
@@ -90,7 +59,21 @@ fn lookup_fits_a_buffer_of_exactly_the_right_size() {
 }
 
 #[test]
-fn lookup_is_exported_under_its_own_name() {
+fn lookup_is_the_c_function_the_header_declares() {
+    assert_eq!(
+        [
+            PB_OK,
+            PB_NULL_POINTER,
+            PB_NOT_UTF8,
+            PB_UNKNOWN_PHRASE,
+            PB_TOO_SMALL
+        ],
+        [0, -1, -2, -3, -4],
+        "the codes should match the C header"
+    );
+    // Only a function with C's calling convention fits this type.
+    let _: unsafe extern "C" fn(*const c_char, *const c_char, *mut c_char, usize) -> c_int =
+        phrase_book_lookup;
     let mut out = [0 as c_char; 64];
     // SAFETY: the declaration in `firmware` matches the function, and the
     // arguments are two C strings and a buffer of the length given.
