@@ -21,6 +21,7 @@ id = "stretch2"
 title = "A whole card, from any crate"
 checks = [
   { kind = "test" },
+  { kind = "source", file = "src/lib.rs", needs = ["mod from_inside"], forbids = ["extern crate self"], message = "Declare the from_inside module in src/lib.rs" },
   { kind = "unit" },
   { kind = "doctest" },
 ]
