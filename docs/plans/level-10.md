@@ -1,6 +1,6 @@
 # Plan: Level 10, "Advanced Rust"
 
-Status: proposed 2026-12-23. Nothing is built until the open questions are settled.
+Status: approved 2026-12-23, with every proposal under "Open questions" accepted as written.
 
 ## Goal
 
