@@ -59,8 +59,10 @@ interface ChallengeDetail extends ChallengeSummary {
 
 type CheckStatus = "running" | "passed" | "failed" | "build-error";
 
-// "not-run": the build failed, the tests were stopped for taking too long before this one finished, or Miri stopped
-// the test binary at undefined behaviour in an earlier test (that test is "failed", with Miri's report as its output).
+// "not-run": the build failed, the tests were stopped for taking too long before this one finished, the test binary
+// aborted or crashed before it finished (the item's output then starts by saying so and naming these tests, followed by
+// the panic message libtest had captured, then cargo's stderr), or Miri stopped the test binary at undefined behaviour
+// in an earlier test (that test is "failed", with Miri's report as its output).
 interface TestResult { name: string; status: "passed" | "failed" | "ignored" | "not-run"; output: string | null; }
 
 interface CheckItem {

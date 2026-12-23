@@ -604,10 +604,17 @@ fn sort_as_written(tests: &mut [TestResult], expected: &[String]) {
 /// What to say when the tests were stopped for taking too long. `unfinished` names the tests
 /// libtest hadn't reported by then: the one that hung, and any still waiting for a thread.
 fn stopped_message(limit: Duration, unfinished: &[String]) -> String {
-    let mut message = format!(
-        "The tests were stopped after {} seconds. Something never finished: a loop with no way out, or code waiting for a message, a lock or a wake-up that never comes.",
-        limit.as_secs()
-    );
+    naming_unfinished(
+        format!(
+            "The tests were stopped after {} seconds. Something never finished: a loop with no way out, or code waiting for a message, a lock or a wake-up that never comes.",
+            limit.as_secs()
+        ),
+        unfinished,
+    )
+}
+
+/// A message about a run that ended early, then the tests libtest hadn't reported by then.
+fn naming_unfinished(mut message: String, unfinished: &[String]) -> String {
     if !unfinished.is_empty() {
         message.push_str(&format!(
             "\n\nThese hadn't finished: {}.",
@@ -617,20 +624,50 @@ fn stopped_message(limit: Duration, unfinished: &[String]) -> String {
     message
 }
 
+/// What to say when the test binary died before libtest finished: an abort, a crash or a signal.
+fn crashed_message(unfinished: &[String]) -> String {
+    naming_unfinished(
+        "The test run stopped before it finished: the test program crashed or was aborted, so some tests have no result.".into(),
+        unfinished,
+    )
+}
+
+/// libtest's own text after the last test it reported, on stdout: where a test's captured output
+/// and panic message land when the binary dies before printing its failures.
+fn stdout_after_the_last_result(stdout: &str) -> String {
+    let lines: Vec<&str> = stdout.lines().collect();
+    let reported = |l: &str| {
+        l.strip_prefix("test ")
+            .and_then(|rest| rest.rsplit_once(" ... "))
+            .is_some_and(|(_, verdict)| {
+                let v = verdict.trim();
+                v == "ok" || v.starts_with("FAILED") || v.starts_with("ignored")
+            })
+    };
+    let from = lines
+        .iter()
+        .rposition(|l| reported(l) || l.starts_with("running "))
+        .map_or(0, |at| at + 1);
+    lines[from..]
+        .iter()
+        .filter(|l| !l.starts_with("note: run with `RUST_BACKTRACE"))
+        .copied()
+        .collect::<Vec<_>>()
+        .join("\n")
+        .trim()
+        .to_string()
+}
+
 /// What to say when Miri was stopped for taking too long, which is more often a test too big for
 /// it than a hang.
 fn miri_stopped_message(limit: Duration, unfinished: &[String]) -> String {
-    let mut message = format!(
-        "Miri was stopped after {} seconds. Miri runs code far more slowly than a normal test run, so a test with long loops or thousands of allocations can take minutes under it. If the stage's other tests finish quickly, that is more likely than a hang: keep what the tests do under Miri small.",
-        limit.as_secs()
-    );
-    if !unfinished.is_empty() {
-        message.push_str(&format!(
-            "\n\nThese hadn't finished: {}.",
-            unfinished.join(", ")
-        ));
-    }
-    message
+    naming_unfinished(
+        format!(
+            "Miri was stopped after {} seconds. Miri runs code far more slowly than a normal test run, so a test with long loops or thousands of allocations can take minutes under it. If the stage's other tests finish quickly, that is more likely than a hang: keep what the tests do under Miri small.",
+            limit.as_secs()
+        ),
+        unfinished,
+    )
 }
 
 /// A stopped run's message, then whatever cargo had written to stderr by then (warnings, say).
@@ -998,8 +1035,63 @@ fn stopped_tests(
     }
 }
 
-/// `run_tests`, and whether the run was stopped for taking too long; under Miri for a `miri`
-/// check.
+/// The rows and output for a test binary that died with libtest part way: what finished keeps
+/// its result, what didn't is named, and the panic message libtest had captured, which it leaves
+/// on stdout, goes back in before cargo's stderr.
+fn after_a_crash(
+    stdout: &str,
+    expected: &[String],
+    diagnostics: &str,
+) -> (Vec<TestResult>, String) {
+    let mut tests = rows_once_stopped(stdout, expected);
+    sort_as_written(&mut tests, expected);
+    let unfinished: Vec<String> = tests
+        .iter()
+        .filter(|t| t.status == "not-run")
+        .map(|t| t.name.clone())
+        .collect();
+    let output = [
+        crashed_message(&unfinished),
+        stdout_after_the_last_result(stdout),
+        diagnostics.to_string(),
+    ]
+    .into_iter()
+    .filter(|p| !p.is_empty())
+    .collect::<Vec<_>>()
+    .join("\n\n");
+    (tests, output)
+}
+
+/// A test run's stderr, tidied. Cargo's "test failed, to rerun pass ..." trailer adds nothing the
+/// test list doesn't say, once libtest has finished, so it goes. If libtest didn't finish (an
+/// abort, a signal), the trailer stays: it names the signal. Under Miri, its report ends
+/// "error: aborting due to ..." before the trailer, and says more than the trailer does.
+fn test_run_stderr(under: Under, ran: &Ran, tests_ran: bool) -> String {
+    let mut diagnostics = tidy_stderr(&ran.stderr);
+    let reported = ran.stdout.contains("test result: ")
+        || (under == Under::Miri && diagnostics.contains("error: aborting due to"));
+    if tests_ran
+        && reported
+        && let Some(at) = diagnostics.find("error: test failed, to rerun")
+    {
+        diagnostics.truncate(at);
+        diagnostics = diagnostics.trim().to_string();
+    }
+    diagnostics
+}
+
+/// How a test run ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Ended {
+    /// libtest finished, or never started (a build error, a missing file).
+    Normally,
+    /// Stopped for taking too long.
+    Stopped,
+    /// The test binary died before libtest finished: an abort, a crash or a signal.
+    Died,
+}
+
+/// `run_tests`, and how the run ended; under Miri for a `miri` check.
 async fn run_tests_noting_a_stop(
     under: Under,
     dir: &Path,
@@ -1008,7 +1100,7 @@ async fn run_tests_noting_a_stop(
     features: &[String],
     expected: Option<&[String]>,
     title: String,
-) -> (CheckItem, bool) {
+) -> (CheckItem, Ended) {
     let learners;
     let expected = if let Some(names) = expected {
         names
@@ -1025,7 +1117,7 @@ async fn run_tests_noting_a_stop(
                         "tests/{target}.rs doesn't exist yet. Create it and add at least one #[test]."
                     ),
                 },
-                false,
+                Ended::Normally,
             );
         };
         learners = crate::content::test_names_in(&source);
@@ -1060,29 +1152,19 @@ async fn run_tests_noting_a_stop(
                     tidy_stderr(&built.stderr)
                 },
             },
-            false,
+            Ended::Normally,
         );
     }
     let limit = under.limit(env);
     let ran = cargo_on(toolchain, dir, env, &run_args, limit).await;
     if ran.timed_out {
-        return (stopped_tests(under, &ran, expected, limit, title), true);
+        return (
+            stopped_tests(under, &ran, expected, limit, title),
+            Ended::Stopped,
+        );
     }
     let (tests_ran, mut tests) = parse_test_output(&ran.stdout);
-    let mut diagnostics = tidy_stderr(&ran.stderr);
-    // Cargo's "test failed, to rerun pass ..." trailer adds nothing the test list doesn't say,
-    // once libtest has finished. If it didn't (an abort, a signal), the trailer is all there is.
-    // Under Miri, its report ends "error: aborting due to ..." before the trailer, and says
-    // more than the trailer does.
-    let reported = ran.stdout.contains("test result: ")
-        || (under == Under::Miri && diagnostics.contains("error: aborting due to"));
-    if tests_ran
-        && reported
-        && let Some(at) = diagnostics.find("error: test failed, to rerun")
-    {
-        diagnostics.truncate(at);
-        diagnostics = diagnostics.trim().to_string();
-    }
+    let mut diagnostics = test_run_stderr(under, &ran, tests_ran);
     if !tests_ran {
         return (
             CheckItem {
@@ -1092,11 +1174,17 @@ async fn run_tests_noting_a_stop(
                 tests: not_run(),
                 output: diagnostics,
             },
-            false,
+            Ended::Normally,
         );
     }
-    if under == Under::Miri && !ran.success && !ran.stdout.contains("test result: ") {
+    let finished = ran.success || ran.stdout.contains("test result: ");
+    let miri_found = under == Under::Miri && diagnostics.contains("error: aborting due to");
+    let mut ended = Ended::Normally;
+    if !finished && miri_found {
         tests = rows_once_miri_stopped(&ran.stdout, expected, &diagnostics);
+    } else if !finished {
+        ended = Ended::Died;
+        (tests, diagnostics) = after_a_crash(&ran.stdout, expected, &diagnostics);
     }
     sort_as_written(&mut tests, expected);
     let (status, message) = tests_verdict(target, ran.success, &tests);
@@ -1108,7 +1196,7 @@ async fn run_tests_noting_a_stop(
             tests,
             output: message.unwrap_or(diagnostics),
         },
-        false,
+        ended,
     )
 }
 
@@ -1284,11 +1372,14 @@ async fn run_unit(dir: &Path, env: &CheckEnv) -> CheckItem {
 /// reporting, or ran no tests, caught nothing. A stop is passed in rather than read from the
 /// rows: two tests with the same name in different modules can't be told apart by name, so a
 /// stopped run's rows can look complete.
-fn failed_on_baseline(tests: &[TestResult], stopped: bool) -> bool {
-    stopped
-        || tests
-            .iter()
-            .any(|t| matches!(t.status, "failed" | "not-run"))
+fn failed_on_baseline(tests: &[TestResult], ended: Ended) -> bool {
+    ended == Ended::Stopped
+        || tests.iter().any(|t| match t.status {
+            "failed" => true,
+            // A test the binary died before reaching caught nothing.
+            "not-run" => ended != Ended::Died,
+            _ => false,
+        })
 }
 
 /// The learner's own test must fail on the untouched starter and pass on their code.
@@ -1350,7 +1441,7 @@ async fn run_regression(
         target_dir: env.scratch_dir.join("baseline-target"),
         ..env.clone()
     };
-    let (mut on_baseline, stopped) = run_tests_noting_a_stop(
+    let (mut on_baseline, ended) = run_tests_noting_a_stop(
         Under::Cargo,
         &baseline,
         &baseline_env,
@@ -1364,7 +1455,7 @@ async fn run_regression(
     on_baseline.title = fail_title;
     on_baseline.status = match on_baseline.status {
         // Inverted: we want to see it fail there.
-        Outcome::Failed if failed_on_baseline(&on_baseline.tests, stopped) => Outcome::Passed,
+        Outcome::Failed if failed_on_baseline(&on_baseline.tests, ended) => Outcome::Passed,
         Outcome::Passed => {
             on_baseline.output = "Your test passes on the original, buggy code, so it doesn't catch the bug. A regression test must fail before the fix and pass after it.".into();
             Outcome::Failed
@@ -2013,12 +2104,27 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
     fn a_baseline_counts_as_failing_only_when_a_test_failed_there() {
         assert!(failed_on_baseline(
             &[result("a", "passed"), result("b", "failed")],
-            false
+            Ended::Normally
         ));
-        assert!(failed_on_baseline(&[result("a", "not-run")], false));
-        assert!(!failed_on_baseline(&[], false));
-        assert!(!failed_on_baseline(&[result("a", "ignored")], false));
-        assert!(!failed_on_baseline(&[result("a", "passed")], false));
+        assert!(failed_on_baseline(
+            &[result("a", "not-run")],
+            Ended::Normally
+        ));
+        assert!(!failed_on_baseline(&[], Ended::Normally));
+        assert!(!failed_on_baseline(
+            &[result("a", "ignored")],
+            Ended::Normally
+        ));
+        assert!(!failed_on_baseline(
+            &[result("a", "passed")],
+            Ended::Normally
+        ));
+        // A test the binary died before reaching caught nothing.
+        assert!(!failed_on_baseline(&[result("a", "not-run")], Ended::Died));
+        assert!(failed_on_baseline(
+            &[result("a", "failed"), result("b", "not-run")],
+            Ended::Died
+        ));
     }
 
     #[test]
@@ -2030,8 +2136,8 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
             &strings(&["works", "works"]),
         );
         assert!(rows.iter().all(|t| t.status == "passed"), "{rows:?}");
-        assert!(!failed_on_baseline(&rows, false));
-        assert!(failed_on_baseline(&rows, true));
+        assert!(!failed_on_baseline(&rows, Ended::Normally));
+        assert!(failed_on_baseline(&rows, Ended::Stopped));
     }
 
     /// A crate in `dir` named `aborts`, with these test files.
@@ -2080,6 +2186,92 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
         let i = run_tests(&dir, &env, "core", &[], Some(&names), "Tests".into()).await;
         assert_eq!(i.status, Outcome::Failed);
         assert!(i.output.contains("SIGABRT"), "{}", i.output);
+    }
+
+    /// The library's `look_up`, a C ABI function, panics on a phrase it doesn't have: a panic
+    /// can't unwind out of it, so the test binary aborts.
+    const PANICS_ACROSS_FFI: &str = "pub extern \"C\" fn look_up(n: u32) -> u32 {\n    let phrases = [1u32, 2, 3];\n    *phrases.get(n as usize).expect(\"no such phrase\")\n}\n";
+
+    #[tokio::test]
+    async fn a_test_binary_that_aborts_keeps_the_learners_panic_message_and_names_the_tests_with_no_result()
+     {
+        let work = tempfile::tempdir().unwrap();
+        let dir = work.path().join("crate");
+        crate_with_tests(
+            &dir,
+            &[(
+                "core",
+                "#[test]\nfn a_finds_one() {\n    assert_eq!(aborts::look_up(0), 1);\n}\n\n#[test]\nfn b_missing() {\n    std::thread::sleep(std::time::Duration::from_millis(500));\n    println!(\"looking up phrase 9\");\n    aborts::look_up(9);\n}\n",
+            )],
+        );
+        std::fs::write(dir.join("src/lib.rs"), PANICS_ACROSS_FFI).unwrap();
+        let env = CheckEnv::new(work.path().join("target"), work.path().join("scratch"));
+        let names = strings(&["a_finds_one", "b_missing"]);
+        let i = run_tests(&dir, &env, "core", &[], Some(&names), "Tests".into()).await;
+        assert_eq!(i.status, Outcome::Failed);
+        // The test that finished keeps its result; the one that aborted has none.
+        assert_eq!(rows_of(&i), ["a_finds_one passed", "b_missing not-run"]);
+        assert!(
+            i.output
+                .starts_with(&crashed_message(&strings(&["b_missing"]))),
+            "{}",
+            i.output
+        );
+        // The learner's own message, from stdout, before the abort's from stderr.
+        let theirs = i.output.find("panicked at src/lib.rs:3:").expect(&i.output);
+        assert!(
+            i.output[theirs..].contains("no such phrase"),
+            "{}",
+            i.output
+        );
+        assert!(i.output.contains("looking up phrase 9"), "{}", i.output);
+        let abort = i
+            .output
+            .find("panic in a function that cannot unwind")
+            .expect(&i.output);
+        assert!(theirs < abort, "{}", i.output);
+    }
+
+    #[tokio::test]
+    async fn a_test_that_calls_abort_is_named_as_having_no_result() {
+        let work = tempfile::tempdir().unwrap();
+        let dir = work.path().join("crate");
+        crate_with_tests(
+            &dir,
+            &[(
+                "core",
+                "#[test]\nfn a_says_hello() {\n    println!(\"hello\");\n}\n\n#[test]\nfn b_boom() {\n    std::thread::sleep(std::time::Duration::from_millis(500));\n    std::process::abort();\n}\n",
+            )],
+        );
+        let env = CheckEnv::new(work.path().join("target"), work.path().join("scratch"));
+        let names = strings(&["a_says_hello", "b_boom"]);
+        let i = run_tests(&dir, &env, "core", &[], Some(&names), "Tests".into()).await;
+        assert_eq!(i.status, Outcome::Failed);
+        assert_eq!(rows_of(&i), ["a_says_hello passed", "b_boom not-run"]);
+        assert!(
+            i.output
+                .starts_with(&crashed_message(&strings(&["b_boom"]))),
+            "{}",
+            i.output
+        );
+        assert!(i.output.contains("SIGABRT"), "{}", i.output);
+    }
+
+    #[test]
+    fn the_text_after_the_last_result_is_what_libtest_had_captured() {
+        let stdout = "\nrunning 3 tests\ntest a ... ok\nlooking up phrase 9\n\nthread 'b' (1) panicked at src/ffi.rs:139:45:\nno such phrase\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n";
+        assert_eq!(
+            stdout_after_the_last_result(stdout),
+            "looking up phrase 9\n\nthread 'b' (1) panicked at src/ffi.rs:139:45:\nno such phrase"
+        );
+        assert_eq!(
+            stdout_after_the_last_result("\nrunning 1 test\noops\n"),
+            "oops"
+        );
+        assert_eq!(
+            stdout_after_the_last_result("running 1 test\ntest a ... ok\n"),
+            ""
+        );
     }
 
     #[tokio::test]
