@@ -1,0 +1,29 @@
+id = "l10-parcel-scanner"
+title = "Parcel scanner"
+level = 10
+order = 80
+kind = "fix-bug"
+summary = "The sorting depot's label reader falls over on input nobody thought of, allocates more than it needs to, and prints labels it can't read back. Find all three with tools rather than by reading: a fuzz target and a scan that finds the crash, a regression test for it, a counting allocator that measures the waste, and a round-trip property that catches what no crash shows."
+estimate_minutes = 50
+topics = ["fuzzing", "profiling"]
+prerequisites = ["l10-phrase-book"]
+
+[[stage]]
+id = "core"
+title = "Bytes in, nothing out"
+
+[[stage]]
+id = "stretch1"
+title = "Smaller and smaller"
+checks = [
+  { kind = "regression", test = "regression" },
+  { kind = "test" },
+]
+
+[[stage]]
+id = "stretch2"
+title = "Counting the cost"
+
+[[stage]]
+id = "stretch3"
+title = "There and back again"
