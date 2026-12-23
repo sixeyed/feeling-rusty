@@ -13,6 +13,8 @@ pub fn derive_badge(input: DeriveInput) -> syn::Result<TokenStream>
 
 `lib.rs` parses the compiler's tokens into a `syn::DeriveInput` and calls `derive_badge`; if that gives back an error, `into_compile_error` turns it into a compile error for the user. Keeping the work in a function of `proc_macro2` types, not the compiler's own `proc_macro` ones, is the usual way to write a macro you can test, and stretch 3's tests call it directly.
 
+**Keep `expand.rs` to itself.** Stretch 3's tests compile `expand.rs` a second time, as a module of the test crate, so it can only use what it would find there: `syn`, `quote`, `proc_macro2`, `std`, and modules of its own. Splitting it is fine: `mod options;` in `expand.rs` with the code in `badge-derive/src/expand/options.rs` works in both crates. What doesn't work is reaching outside it. `crate::` and `super::` mean the test crate there, not `badge-derive`, and `proc_macro` only exists inside a proc-macro crate. You'll see it only in stretch 3, as errors that point at `tests/../badge-derive/src/expand.rs`: **E0425** "cannot find function `...` in the crate root" (or "in module `super`"), and **E0432** "unresolved import `proc_macro`". Move whatever it was into `expand.rs` or a module under `expand/`.
+
 **The first build** compiles `syn` twice, once for the macro and once for stretch 3's tests, which takes a few seconds. After that, each change to the macro rebuilds only the macro and the tests.
 
 **Seeing what you wrote.** A derive's output never appears in your files, and `cargo expand` isn't installed. To see it, print the tokens from the macro before returning them:
@@ -23,9 +25,9 @@ eprintln!("{tokens}");
 Ok(tokens)
 ```
 
-It prints when the compiler runs the macro, while the tests are being built: in a terminal in the challenge's folder, `cargo test --test core` shows it every time the macro has changed. The runner shows a build's output only when the build fails. Take the line out when you're done.
+It prints when the compiler runs the macro, while the tests are being built: in a terminal in the challenge's folder, `cargo test --test core` shows it in the output of every build until you take it out (cargo only rebuilds when something has changed, so change the macro or the test file to see it again). The runner shows a build's output only when the build fails. Take the line out when you're done.
 
-**When the macro goes wrong**, the errors point at `#[derive(Badge)]` in the test file rather than at your code, because that's where the code you generated is. Three you're likely to meet, as rustc 1.100 prints them:
+**When the macro goes wrong**, the errors mostly point at `#[derive(Badge)]` in the test file rather than at your code, because that's where the code you generated is. Three you're likely to meet, as rustc 1.100 prints them:
 
 - A panic in the macro, such as a `todo!()` or an `unwrap()` on `None` in `derive_badge`, is "proc-macro derive panicked", with your panic's message under it as `= help: message: ...`. A `todo!()` inside the code you generate is different: that compiles, and panics when a test calls it.
 - Generated code that isn't valid Rust is a parse error such as "expected one of `.`, `;`, `?`, `where`, or an operator, found keyword `fn`", followed by "proc-macro derive produced unparsable tokens". Print the tokens and look for the missing piece.
@@ -120,7 +122,7 @@ quote! {
 }
 ```
 
-Without it, `impl Badge for #name` on `DayVisitor<'a>` is **E0726** "implicit elided lifetime not allowed here", and on `Exhibitor<T>` it's **E0107** "missing generics for struct `Exhibitor`", with a note that "this derive macro might not support items with generic parameters".
+Without it, `impl Badge for #name` on `DayVisitor<'a>` is **E0726** "implicit elided lifetime not allowed here", and on `Exhibitor<T>` it's **E0107** "missing generics for struct `Exhibitor`" (this one points at the struct's name), with a label on the derive: "this derive macro might not support items with generic parameters".
 
 <!-- stage: stretch2 -->
 **A helper attribute.** Some fields don't belong on a badge, and some need a friendlier name. Two field attributes say so:
@@ -169,7 +171,7 @@ attr.parse_nested_meta(|meta| {
 `meta.value()` steps over the `=`, and `.parse()` reads what follows as the type you ask for. Every option you don't recognise should be an error, through `meta.error`; stretch 3 says what its message is. Turning the attribute into a string and searching it would pass this stage's tests, but not stretch 3's, which give the parser things it must refuse.
 
 <!-- stage: stretch3 -->
-**Errors a user can act on.** A badge needs a struct with named fields. Until now, an enum got a broken impl or a panic; now each mistake is a `syn::Error`, with a message saying what's wrong and a span saying where, which `lib.rs` turns into a `compile_error!` for the user. `syn::Error::new(span, message)` takes a `Span`; `syn::Error::new_spanned(&node, message)` takes anything that can be printed as tokens and points at all of it. A keyword's token has its span in a field, such as `data.enum_token.span`, and an `Ident` has a `.span()` method.
+**Errors a user can act on.** A badge needs a struct with named fields. Until now, an enum got a title-only badge or a panic; now each mistake is a `syn::Error`, with a message saying what's wrong and a span saying where, which `lib.rs` turns into a `compile_error!` for the user. `syn::Error::new(span, message)` takes a `Span`; `syn::Error::new_spanned(&node, message)` takes anything that can be printed as tokens and points at all of it. A keyword's token has its span in a field, such as `data.enum_token.span`, and an `Ident` has a `.span()` method.
 
 `derive_badge` gives back `Err` with exactly these messages:
 
@@ -192,7 +194,7 @@ error: Badge can't be derived for an enum: a badge needs a struct with named fie
   |     ^^^^
 ```
 
-**How the tests see it.** A test file can't watch the compiler fail, so these tests call `derive_badge` directly. `tests/stretch3.rs` compiles your `badge-derive/src/expand.rs` again, as a module of its own (with `#[path = "../badge-derive/src/expand.rs"] mod expand;`), parses a type from a string with `syn::parse_str`, and reads the error's message and where its span starts, with `error.span().start()`. That's why the root crate has `syn`, `quote` and `proc-macro2` as dev-dependencies, the last with its `span-locations` feature, which gives a span a line and column outside the compiler. It's also why `expand.rs` may use only `syn`, `quote`, `proc_macro2` and `std`: nothing from `proc_macro`, `crate::` or another module of `badge-derive`. The span tests turn away `Span::call_site()`, which points at the derive rather than the mistake, and a span over the whole input, which starts at its first attribute.
+**How the tests see it.** A test file can't watch the compiler fail, so these tests call `derive_badge` directly. `tests/stretch3.rs` compiles your `badge-derive/src/expand.rs` again, as a module of its own (a `#[path]` attribute on a module points it at `badge-derive/src/`), parses a type from a string with `syn::parse_str`, and reads the error's message and where its span starts, with `error.span().start()`. That's why the root crate has `syn`, `quote` and `proc-macro2` as dev-dependencies, the last with its `span-locations` feature, which gives a span a line and column outside the compiler. It's also why `expand.rs` keeps to itself, as the start of this brief says. The span tests turn away `Span::call_site()`, which points at the derive rather than the mistake, and a span over the whole input, which starts at its first attribute.
 
 **A doc test that mustn't compile.** Add docs to the `Badge` trait in the root crate's `src/lib.rs` with two examples: one that derives `Badge` and shows a badge, and one, in a code block marked `compile_fail`, that derives `Badge` on an enum:
 

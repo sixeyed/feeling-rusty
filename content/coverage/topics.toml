@@ -2076,7 +2076,7 @@ title = "Procedural macros"
 links = [
   { title = "Custom derive macros (The Rust Book)", url = "https://doc.rust-lang.org/book/ch20-05-macros.html#custom-derive-macros" },
   { title = "The proc_macro_derive attribute (The Rust Reference)", url = "https://doc.rust-lang.org/reference/procedural-macros.html#the-proc_macro_derive-attribute" },
-  { title = "syn (docs.rs)", url = "https://docs.rs/syn/latest/syn/" },
+  { title = "syn (docs.rs)", url = "https://docs.rs/syn/2/syn/" },
 ]
 
 # ---- Level 11 ----

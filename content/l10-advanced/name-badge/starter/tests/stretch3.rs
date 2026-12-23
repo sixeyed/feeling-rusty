@@ -5,10 +5,15 @@
 use std::fs;
 use std::path::Path;
 
-// The macro's own file, compiled again here as an ordinary module.
+// The macro's own expand.rs, compiled again here as an ordinary module. The
+// wrapper module stands in for badge-derive's crate root, so a module that
+// expand.rs declares is found in badge-derive/src/expand/, as in the macro.
 #[allow(dead_code)]
-#[path = "../badge-derive/src/expand.rs"]
-mod expand;
+#[path = "../badge-derive/src"]
+mod badge_derive_src {
+    pub mod expand;
+}
+use badge_derive_src::expand;
 
 /// Parses `source` as the compiler would hand it to the derive, and expands
 /// it. A test that expects an error unwraps that with `expect_err`.
