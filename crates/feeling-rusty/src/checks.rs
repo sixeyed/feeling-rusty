@@ -113,6 +113,9 @@ struct Ran {
 /// Building may download and compile dependencies; running the learner's tests should be quick.
 const BUILD_TIMEOUT: Duration = Duration::from_secs(600);
 const TEST_TIMEOUT: Duration = Duration::from_secs(30);
+/// What a `clippy` or `miri` check says when it didn't run because a check before it failed.
+pub const WAITS_FOR_EARLIER: &str = "Runs once the checks above pass.";
+
 /// Miri interprets the code, and allocation-heavy tests take minutes under it: one that finishes
 /// in milliseconds normally took 201 seconds in Level 10's probes. Tests are meant to be small
 /// enough to take seconds, so this is only reached by a hang or by a test far too big for Miri.
@@ -791,43 +794,82 @@ async fn miri_missing(dir: &Path, env: &CheckEnv) -> Option<String> {
         }
         return Some(message);
     }
-    let sysroot = tokio::time::timeout(
+    // With MIRI_SYSROOT set, cargo-miri uses that standard library as it is and never builds one
+    // (the image's), so it must hold one for this machine, and no source is needed.
+    if let Some(sysroot) = miri_sysroot_set(env) {
+        let host = rustc_says(toolchain, &["-vV"]).await.and_then(|out| {
+            out.lines()
+                .find_map(|l| l.strip_prefix("host: "))
+                .map(|h| h.trim().to_string())
+        });
+        return match host {
+            Some(host) if holds_std_for(Path::new(&sysroot), &host) => None,
+            _ => Some(format!(
+                "Miri didn't run: MIRI_SYSROOT is set to {}, which doesn't hold a standard library for Miri. The stage's other checks decide whether it passes. To run Miri too, unset MIRI_SYSROOT, or build one there with `cargo +{toolchain} miri setup`, then run the checks again.",
+                Path::new(&sysroot).display()
+            )),
+        };
+    }
+    let sysroot = rustc_says(toolchain, &["--print", "sysroot"]).await;
+    let has_source = sysroot.is_some_and(|out| {
+        Path::new(out.trim())
+            .join("lib/rustlib/src/rust/library")
+            .is_dir()
+    });
+    (!has_source).then_some(message)
+}
+
+/// What `rustc +toolchain <args>` prints, if it runs and succeeds.
+async fn rustc_says(toolchain: &str, args: &[&str]) -> Option<String> {
+    let out = tokio::time::timeout(
         PROBE_TIMEOUT,
         Command::new("rustc")
             .arg(format!("+{toolchain}"))
-            .args(["--print", "sysroot"])
+            .args(args)
             .env("RUSTUP_AUTO_INSTALL", "0")
             .stdin(Stdio::null())
             .kill_on_drop(true)
             .output(),
     )
-    .await;
-    let has_source = matches!(&sysroot, Ok(Ok(out)) if out.status.success()
-        && Path::new(String::from_utf8_lossy(&out.stdout).trim())
-            .join("lib/rustlib/src/rust/library")
-            .is_dir());
-    // A prebuilt standard library for Miri (the image's) needs no source: with MIRI_SYSROOT set,
-    // cargo-miri uses it as it is and never builds one.
-    (!has_source && !prebuilt_miri_sysroot(env)).then_some(message)
+    .await
+    .ok()?
+    .ok()?;
+    out.status
+        .success()
+        .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-/// Is `MIRI_SYSROOT` set, for cargo, to a directory that exists?
-fn prebuilt_miri_sysroot(env: &CheckEnv) -> bool {
-    let set = env
-        .cargo_env
+/// Does a sysroot hold a built standard library for `target`, a
+/// `lib/rustlib/<target>/lib/libstd-*.rlib`?
+fn holds_std_for(sysroot: &Path, target: &str) -> bool {
+    let lib = sysroot.join("lib/rustlib").join(target).join("lib");
+    std::fs::read_dir(lib).is_ok_and(|entries| {
+        entries.flatten().any(|e| {
+            let name = e.file_name();
+            let name = name.to_string_lossy();
+            name.starts_with("libstd-") && name.ends_with(".rlib")
+        })
+    })
+}
+
+/// `MIRI_SYSROOT` as cargo will see it, if it is set.
+fn miri_sysroot_set(env: &CheckEnv) -> Option<std::ffi::OsString> {
+    env.cargo_env
         .iter()
         .rev()
         .find(|(k, _)| k == "MIRI_SYSROOT")
         .map(|(_, v)| std::ffi::OsString::from(v))
-        .or_else(|| std::env::var_os("MIRI_SYSROOT"));
-    set.is_some_and(|dir| Path::new(&dir).is_dir())
+        .or_else(|| std::env::var_os("MIRI_SYSROOT"))
 }
 
 /// cargo-miri builds Miri's own copy of the standard library the first time it runs for a
 /// toolchain, and that needs the crates the standard library uses: offline, with none cached, it
 /// fails before anything of the learner's is built.
 fn miri_setup_failed(stderr: &str) -> bool {
-    stderr.contains("failed to build sysroot")
+    stderr.lines().any(|l| {
+        l.contains("Preparing a sysroot for Miri")
+            && l.contains("fatal error: failed to build sysroot")
+    })
 }
 
 /// The skipped row for a Miri that couldn't build its standard library; `output` is what it said,
@@ -887,7 +929,7 @@ async fn run_miri(
             title,
             status: Outcome::Failed,
             tests: Vec::new(),
-            output: "Runs once the checks above pass.".into(),
+            output: WAITS_FOR_EARLIER.into(),
         };
     }
     let mut item =
@@ -1608,7 +1650,7 @@ pub async fn run_stage(
                         title: "Clippy is clean".into(),
                         status: Outcome::Failed,
                         tests: Vec::new(),
-                        output: "Runs once the checks above pass.".into(),
+                        output: WAITS_FOR_EARLIER.into(),
                     });
                 }
             }
@@ -2867,12 +2909,97 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
     }
 
     #[test]
+    fn a_sysroot_holds_a_standard_library_only_with_libstd_for_the_target() {
+        let root = tempfile::tempdir().unwrap();
+        assert!(!holds_std_for(root.path(), "aarch64-unknown-linux-gnu"));
+        let lib = root
+            .path()
+            .join("lib/rustlib/aarch64-unknown-linux-gnu/lib");
+        std::fs::create_dir_all(&lib).unwrap();
+        std::fs::write(lib.join("libcore-1234.rlib"), "").unwrap();
+        assert!(!holds_std_for(root.path(), "aarch64-unknown-linux-gnu"));
+        std::fs::write(lib.join("libstd-903b7247582105d9.rlib"), "").unwrap();
+        assert!(holds_std_for(root.path(), "aarch64-unknown-linux-gnu"));
+        assert!(!holds_std_for(root.path(), "x86_64-unknown-linux-gnu"));
+    }
+
+    #[tokio::test]
+    async fn a_miri_sysroot_with_no_standard_library_in_it_skips_the_check() {
+        let work = tempfile::tempdir().unwrap();
+        let dir = work.path().join("crate");
+        crate_with_tests(&dir, &[("core", UB_TESTS)]);
+        std::fs::write(dir.join("src/lib.rs"), READS_PAST_THE_END).unwrap();
+        let env = CheckEnv::new(work.path().join("target"), work.path().join("scratch"));
+        assert_miri_installed(&env).await;
+        let empty = work.path().join("empty-sysroot");
+        std::fs::create_dir_all(&empty).unwrap();
+        let env = CheckEnv {
+            cargo_env: vec![("MIRI_SYSROOT".into(), empty.display().to_string())],
+            ..env
+        };
+        let stage = miri_stage(
+            vec![CheckSpec::default_test(), miri_check()],
+            &["a_first", "b_reads", "c_last"],
+        );
+        let challenge = challenge_in(&dir, vec![stage.clone()]);
+        let r = run_stage(&challenge, &stage, &dir, &dir, &env).await;
+        let miri = &r.items[1];
+        assert_eq!(miri.status, Outcome::Skipped, "{}", miri.output);
+        assert!(
+            miri.output
+                .contains("which doesn't hold a standard library for Miri"),
+            "{}",
+            miri.output
+        );
+        assert_eq!(r.status, Outcome::Passed);
+    }
+
+    #[tokio::test]
+    async fn a_miri_sysroot_that_holds_one_is_used_without_the_library_source() {
+        let work = tempfile::tempdir().unwrap();
+        let dir = work.path().join("crate");
+        crate_with_tests(&dir, &[("core", UB_TESTS)]);
+        std::fs::write(dir.join("src/lib.rs"), READS_PAST_THE_END).unwrap();
+        let env = CheckEnv::new(work.path().join("target"), work.path().join("scratch"));
+        assert_miri_installed(&env).await;
+        // The sysroot cargo-miri built for this machine, named the way the image names its own.
+        let printed = std::process::Command::new("cargo")
+            .arg(format!("+{}", env.miri_toolchain))
+            .args(["miri", "setup", "--print-sysroot"])
+            .output()
+            .unwrap();
+        assert!(printed.status.success());
+        let sysroot = String::from_utf8_lossy(&printed.stdout).trim().to_string();
+        let env = CheckEnv {
+            cargo_env: vec![("MIRI_SYSROOT".into(), sysroot)],
+            ..env
+        };
+        let stage = miri_stage(
+            vec![CheckSpec::default_test(), miri_check()],
+            &["a_first", "b_reads", "c_last"],
+        );
+        let challenge = challenge_in(&dir, vec![stage.clone()]);
+        let r = run_stage(&challenge, &stage, &dir, &dir, &env).await;
+        let miri = &r.items[1];
+        assert_eq!(miri.status, Outcome::Failed, "{}", miri.output);
+        assert!(
+            miri.output.contains("Undefined Behavior"),
+            "{}",
+            miri.output
+        );
+    }
+
+    #[test]
     fn only_a_failed_sysroot_build_counts_as_miri_being_unable_to_set_up() {
         assert!(miri_setup_failed(
             "Preparing a sysroot for Miri (target: aarch64-unknown-linux-gnu)... fatal error: failed to build sysroot: detected a concurrent sysroot build with different settings"
         ));
         assert!(!miri_setup_failed(
             "error[E0658]: use of unstable library feature"
+        ));
+        // Only cargo-miri's own line counts, not the words in someone else's output.
+        assert!(!miri_setup_failed(
+            "thread 'x' panicked: failed to build sysroot\nPreparing a sysroot for Miri (target: x)... done"
         ));
     }
 

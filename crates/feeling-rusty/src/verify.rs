@@ -371,12 +371,25 @@ fn without_miri(stage: &Stage) -> Stage {
     }
 }
 
+/// Does the starter fail one of the stage's ordinary checks on its own account: its own status
+/// `Failed`, not a build error (a declared module, say, would make it build and maybe pass) and
+/// not a check that only waits on one that didn't build?
+fn fails_an_ordinary_check(items: &[checks::CheckItem]) -> bool {
+    items
+        .iter()
+        .any(|i| i.status == Outcome::Failed && i.output != checks::WAITS_FOR_EARLIER)
+}
+
 /// Did a `miri` check fail because Miri found something, rather than for a failed assertion, an
 /// operation Miri doesn't support or the time limit? Miri reports undefined behaviour (data races
 /// and Stacked or Tree Borrows violations included) as "Undefined Behavior", and a leak as
-/// "memory leaked".
+/// "memory leaked", and a deadlock as "a thread deadlocked". An abort ("abnormal termination")
+/// isn't counted: an ordinary run aborts too, so it isn't something only Miri finds.
 fn miri_found_something(output: &str) -> bool {
-    output.contains("Undefined Behavior") || output.contains("memory leaked")
+    output.contains("Undefined Behavior")
+        || output.contains("memory leaked")
+        // A deadlock Miri sees at once, where an ordinary run would only hang until the limit.
+        || output.contains("error: a thread deadlocked")
 }
 
 /// On the starter, with all its test files in `dir`: every stage after the core that has a `miri`
@@ -403,11 +416,20 @@ async fn miri_on_starter(c: &Challenge, dir: &Path, env: &CheckEnv) -> Dynamic {
         {
             return failed(format!("could not copy the starter: {e:#}"));
         }
-        if i > 0 {
+        if i > 0 || starter_fails {
             let r = checks::run_stage(c, &without_miri(stage), dir, &c.starter_dir(), env).await;
-            if r.status == Outcome::Passed {
+            // The core's passing starter is reported by step 1.
+            if r.status == Outcome::Passed && i > 0 {
                 found.problems.push(format!(
                     "{}: the starter already passes this stage's checks other than miri. {NEEDS_AN_ORDINARY_CHECK}",
+                    stage.id
+                ));
+            } else if r.status != Outcome::Passed
+                && starter_fails
+                && !fails_an_ordinary_check(&r.items)
+            {
+                found.problems.push(format!(
+                    "{}: the starter has a bug only Miri finds (starter_fails), but none of the stage's other checks fails on it: they don't build, or are waiting on ones that don't. A stage whose starter has a bug only Miri finds needs an ordinary check, such as a source check or a lint, that the starter fails, so the stage can't be passed unchanged without Miri.",
                     stage.id
                 ));
             }
@@ -431,7 +453,7 @@ async fn miri_on_starter(c: &Challenge, dir: &Path, env: &CheckEnv) -> Dynamic {
                 Outcome::Skipped => found.miri_skipped += 1,
                 status => {
                     let problem = format!(
-                        "{}: {} has starter_fails, so Miri should find undefined behaviour in the starter, but it is {status:?} with no \"Undefined Behavior\" or \"memory leaked\" from Miri\n{}",
+                        "{}: {} has starter_fails, so Miri should find undefined behaviour in the starter, but it is {status:?} with no \"Undefined Behavior\", \"memory leaked\" or \"a thread deadlocked\" from Miri\n{}",
                         stage.id,
                         item.title,
                         item.output.lines().take(8).collect::<Vec<_>>().join("\n")
@@ -1345,13 +1367,46 @@ checks = [
         ] {
             assert!(miri_found_something(found), "{found}");
         }
+        assert!(miri_found_something("error: a thread deadlocked"));
         for not_found in [
+            "error: abnormal termination: the program aborted execution",
             "error: unsupported operation: `open` not available when isolation is enabled",
             "assertion `left == right` failed",
             "Miri was stopped after 300 seconds.",
         ] {
             assert!(!miri_found_something(not_found), "{not_found}");
         }
+    }
+
+    fn item(status: Outcome, output: &str) -> checks::CheckItem {
+        checks::CheckItem {
+            kind: "test",
+            title: "Tests".into(),
+            status,
+            tests: Vec::new(),
+            output: output.into(),
+        }
+    }
+
+    #[test]
+    fn a_starter_with_a_miri_only_bug_must_fail_an_ordinary_check_itself() {
+        // Tests that don't build, and a clippy check waiting on them: nothing failed on its own.
+        let unbuilt = [
+            item(
+                Outcome::BuildError,
+                "error[E0425]: cannot find function `last`",
+            ),
+            item(Outcome::Failed, checks::WAITS_FOR_EARLIER),
+        ];
+        assert!(!fails_an_ordinary_check(&unbuilt));
+        // A source check that fails, beside the same build error, is enough.
+        let pinned = [
+            item(Outcome::BuildError, "error[E0425]"),
+            item(Outcome::Failed, "src/stretch3.rs still has `unsafe`."),
+        ];
+        assert!(fails_an_ordinary_check(&pinned));
+        // So is a test that builds and fails.
+        assert!(fails_an_ordinary_check(&[item(Outcome::Failed, "")]));
     }
 
     #[test]
