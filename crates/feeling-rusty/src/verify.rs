@@ -377,7 +377,7 @@ fn without_miri(stage: &Stage) -> Stage {
 fn fails_an_ordinary_check(items: &[checks::CheckItem]) -> bool {
     items
         .iter()
-        .any(|i| i.status == Outcome::Failed && i.output != checks::WAITS_FOR_EARLIER)
+        .any(|i| i.status == Outcome::Failed && !i.waiting)
 }
 
 /// Did a `miri` check fail because Miri found something, rather than for a failed assertion, an
@@ -416,23 +416,19 @@ async fn miri_on_starter(c: &Challenge, dir: &Path, env: &CheckEnv) -> Dynamic {
         {
             return failed(format!("could not copy the starter: {e:#}"));
         }
-        if i > 0 || starter_fails {
-            let r = checks::run_stage(c, &without_miri(stage), dir, &c.starter_dir(), env).await;
-            // The core's passing starter is reported by step 1.
-            if r.status == Outcome::Passed && i > 0 {
-                found.problems.push(format!(
-                    "{}: the starter already passes this stage's checks other than miri. {NEEDS_AN_ORDINARY_CHECK}",
-                    stage.id
-                ));
-            } else if r.status != Outcome::Passed
-                && starter_fails
-                && !fails_an_ordinary_check(&r.items)
-            {
-                found.problems.push(format!(
-                    "{}: the starter has a bug only Miri finds (starter_fails), but none of the stage's other checks fails on it: they don't build, or are waiting on ones that don't. A stage whose starter has a bug only Miri finds needs an ordinary check, such as a source check or a lint, that the starter fails, so the stage can't be passed unchanged without Miri.",
-                    stage.id
-                ));
-            }
+        let r = checks::run_stage(c, &without_miri(stage), dir, &c.starter_dir(), env).await;
+        // The core's passing starter is reported by step 1.
+        if r.status == Outcome::Passed && i > 0 {
+            found.problems.push(format!(
+                "{}: the starter already passes this stage's checks other than miri. {NEEDS_AN_ORDINARY_CHECK}",
+                stage.id
+            ));
+        } else if r.status != Outcome::Passed && starter_fails && !fails_an_ordinary_check(&r.items)
+        {
+            found.problems.push(format!(
+                "{}: the starter has a bug only Miri finds (starter_fails), but none of the stage's other checks fails on it: they don't build, or are waiting on ones that don't. A stage whose starter has a bug only Miri finds needs an ordinary check, such as a source check or a lint, that the starter fails, so the stage can't be passed unchanged without Miri.",
+                stage.id
+            ));
         }
         for check in &stage.checks {
             let CheckSpec::Miri {
@@ -481,18 +477,19 @@ fn miri_count(n: usize) -> String {
     }
 }
 
-/// The line after the run when some `miri` checks didn't run.
+/// The line after the run when some `miri` checks didn't run: the nightly or its components
+/// aren't installed, or Miri couldn't build its standard library.
 fn skipped_summary(n: usize, toolchain: &str) -> String {
     let were = if n == 1 { "was" } else { "were" };
     format!(
-        "Miri isn't installed, so {} {were} skipped. To run them, install it with: rustup toolchain install {toolchain} --profile minimal --component miri,rust-src",
+        "Miri didn't run here, so {} {were} skipped. If the nightly isn't installed, install it with: rustup toolchain install {toolchain} --profile minimal --component miri,rust-src. If it is, build Miri's standard library once while online with: cargo +{toolchain} miri setup",
         miri_count(n)
     )
 }
 
 /// The line under a challenge's `ok` when some of its `miri` checks didn't run.
 fn skipped_note(n: usize) -> String {
-    format!("({} skipped: Miri isn't installed)", miri_count(n))
+    format!("({} skipped: Miri didn't run here)", miri_count(n))
 }
 
 /// `learner_adds` only means something for the kinds whose starter must compile: for any other
@@ -1385,6 +1382,7 @@ checks = [
             status,
             tests: Vec::new(),
             output: output.into(),
+            waiting: false,
         }
     }
 
@@ -1396,7 +1394,7 @@ checks = [
                 Outcome::BuildError,
                 "error[E0425]: cannot find function `last`",
             ),
-            item(Outcome::Failed, checks::WAITS_FOR_EARLIER),
+            checks::CheckItem::waiting("clippy", "Clippy is clean".into()),
         ];
         assert!(!fails_an_ordinary_check(&unbuilt));
         // A source check that fails, beside the same build error, is enough.
@@ -1428,12 +1426,19 @@ checks = [
     fn a_skipped_miri_check_is_counted_in_words() {
         assert_eq!(
             skipped_note(1),
-            "(1 miri check skipped: Miri isn't installed)"
+            "(1 miri check skipped: Miri didn't run here)"
         );
         assert_eq!(
             skipped_note(3),
-            "(3 miri checks skipped: Miri isn't installed)"
+            "(3 miri checks skipped: Miri didn't run here)"
         );
+        // Both reasons Miri doesn't run get their command: not installed, or no standard library.
+        let summary = skipped_summary(2, "nightly-2026-12-23");
+        assert!(summary.starts_with("Miri didn't run here, so 2 miri checks were skipped."));
+        assert!(summary.contains(
+            "rustup toolchain install nightly-2026-12-23 --profile minimal --component miri,rust-src"
+        ));
+        assert!(summary.contains("cargo +nightly-2026-12-23 miri setup"));
     }
 
     #[test]

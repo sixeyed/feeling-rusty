@@ -34,10 +34,10 @@ RUN apt-get update \
 # now into a fixed place any user can read. With MIRI_SYSROOT set, cargo-miri uses that copy as
 # it is and never tries to build one, so a check needs no network, no home directory and no
 # cache. (Left to find its own, it looks in ~/.cache/miri and rebuilds whenever the hash of the
-# library source's file times changes, and an image layer keeps those times only to the second:
-# the copy built here was always stale at run time, and the rebuild couldn't replace it.) The
-# library source is only needed for that build, so it goes again, and so do the crates the
-# build downloaded.
+# library source's file times changes, and an image layer keeps those times only to the second,
+# so a copy built in a layer would always look stale at run time, and the runtime user can't
+# rebuild it.) The library source is only needed for that build, so it goes again, and so do
+# the crates the build downloaded.
 ENV MIRI_SYSROOT=/usr/local/lib/miri-sysroot
 COPY miri-toolchain /tmp/miri-toolchain
 RUN toolchain=$(grep -m1 -v -E '^[[:space:]]*(#|$)' /tmp/miri-toolchain | tr -d '[:space:]') \

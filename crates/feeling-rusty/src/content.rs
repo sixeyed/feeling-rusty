@@ -53,7 +53,8 @@ pub enum CheckSpec {
     },
     /// `cargo +<pinned nightly> miri test --test <target>`: the same tests run under Miri, which
     /// stops at the first undefined behaviour. Skipped, never failed, when that toolchain or its
-    /// Miri isn't installed, so it can't decide a pass on its own. With `starter_fails`, verify
+    /// Miri isn't installed or Miri can't build its standard library, so it can't decide a pass
+    /// on its own. With `starter_fails`, verify
     /// also checks that it fails on the starter.
     Miri {
         #[serde(default)]

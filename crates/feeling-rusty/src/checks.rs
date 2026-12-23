@@ -37,6 +37,24 @@ pub struct CheckItem {
     pub status: Outcome,
     pub tests: Vec<TestResult>,
     pub output: String,
+    /// Didn't run because a check before it failed: a `clippy` or `miri` check waiting on the
+    /// others. Only verify reads it; the API doesn't carry it.
+    #[serde(skip)]
+    pub waiting: bool,
+}
+
+impl CheckItem {
+    /// A check that didn't run because a check before it failed.
+    pub fn waiting(kind: &'static str, title: String) -> Self {
+        Self {
+            kind,
+            title,
+            status: Outcome::Failed,
+            tests: Vec::new(),
+            output: WAITS_FOR_EARLIER.into(),
+            waiting: true,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -114,7 +132,7 @@ struct Ran {
 const BUILD_TIMEOUT: Duration = Duration::from_secs(600);
 const TEST_TIMEOUT: Duration = Duration::from_secs(30);
 /// What a `clippy` or `miri` check says when it didn't run because a check before it failed.
-pub const WAITS_FOR_EARLIER: &str = "Runs once the checks above pass.";
+const WAITS_FOR_EARLIER: &str = "Runs once the checks above pass.";
 
 /// Miri interprets the code, and allocation-heavy tests take minutes under it: one that finishes
 /// in milliseconds normally took 201 seconds in Level 10's probes. Tests are meant to be small
@@ -949,17 +967,12 @@ async fn run_miri(
             status: Outcome::Skipped,
             tests: Vec::new(),
             output: message,
+            waiting: false,
         };
     }
     if !ready {
         // Miri is slow, and undefined behaviour is worth hunting only in code that works.
-        return CheckItem {
-            kind: "miri",
-            title,
-            status: Outcome::Failed,
-            tests: Vec::new(),
-            output: WAITS_FOR_EARLIER.into(),
-        };
+        return CheckItem::waiting("miri", title);
     }
     let mut item =
         run_tests_noting_a_stop(Under::Miri, dir, env, target, features, expected, title)
@@ -1024,6 +1037,7 @@ fn stopped_tests(
         status: Outcome::Failed,
         tests,
         output: with_output_so_far(under.stopped_message(limit, &unfinished), &ran.stderr),
+        waiting: false,
     }
 }
 
@@ -1159,6 +1173,7 @@ async fn run_tests_noting_a_stop(
                     output: format!(
                         "tests/{target}.rs doesn't exist yet. Create it and add at least one #[test]."
                     ),
+                    waiting: false,
                 },
                 Ended::Normally,
             );
@@ -1179,24 +1194,24 @@ async fn run_tests_noting_a_stop(
             })
             .collect()
     };
+    let build_error = |output: String| CheckItem {
+        kind: under.kind(),
+        title: title.clone(),
+        status: Outcome::BuildError,
+        tests: not_run(),
+        output,
+        waiting: false,
+    };
     // Build first with a generous limit, then run with a short one to catch infinite loops.
     let toolchain = under.toolchain(env);
     let built = cargo_on(toolchain, dir, env, &build_args, BUILD_TIMEOUT).await;
     if !built.success {
-        return (
-            CheckItem {
-                kind: under.kind(),
-                title: title.clone(),
-                status: Outcome::BuildError,
-                tests: not_run(),
-                output: if built.timed_out {
-                    "The build took too long and was stopped.".into()
-                } else {
-                    tidy_stderr(&built.stderr)
-                },
-            },
-            Ended::Normally,
-        );
+        let output = if built.timed_out {
+            "The build took too long and was stopped.".into()
+        } else {
+            tidy_stderr(&built.stderr)
+        };
+        return (build_error(output), Ended::Normally);
     }
     let limit = under.limit(env);
     let ran = cargo_on(toolchain, dir, env, &run_args, limit).await;
@@ -1209,16 +1224,7 @@ async fn run_tests_noting_a_stop(
     let (tests_ran, mut tests) = parse_test_output(&ran.stdout);
     let mut diagnostics = test_run_stderr(under, &ran, tests_ran);
     if !tests_ran {
-        return (
-            CheckItem {
-                kind: under.kind(),
-                title: title.clone(),
-                status: Outcome::BuildError,
-                tests: not_run(),
-                output: diagnostics,
-            },
-            Ended::Normally,
-        );
+        return (build_error(diagnostics), Ended::Normally);
     }
     let finished = libtest_finished(&ran.stdout);
     let miri_found = under == Under::Miri && diagnostics.contains("error: aborting due to");
@@ -1238,6 +1244,7 @@ async fn run_tests_noting_a_stop(
             status,
             tests,
             output: message.unwrap_or(diagnostics),
+            waiting: false,
         },
         ended,
     )
@@ -1265,6 +1272,7 @@ async fn run_clippy(dir: &Path, env: &CheckEnv) -> CheckItem {
         status,
         tests: Vec::new(),
         output,
+        waiting: false,
     }
 }
 
@@ -1295,6 +1303,7 @@ async fn run_fmt(dir: &Path, env: &CheckEnv) -> CheckItem {
         status,
         tests: Vec::new(),
         output,
+        waiting: false,
     }
 }
 
@@ -1341,6 +1350,7 @@ async fn run_doctest(dir: &Path, env: &CheckEnv) -> CheckItem {
         status,
         tests,
         output,
+        waiting: false,
     }
 }
 
@@ -1383,6 +1393,7 @@ async fn run_unit(dir: &Path, env: &CheckEnv) -> CheckItem {
             } else {
                 tidy_stderr(&built.stderr)
             },
+            waiting: false,
         };
     }
     let ran = cargo(dir, env, &["test", "--lib"], env.test_timeout).await;
@@ -1394,6 +1405,7 @@ async fn run_unit(dir: &Path, env: &CheckEnv) -> CheckItem {
             status: Outcome::Failed,
             tests: parse_test_output(&ran.stdout).1,
             output: with_output_so_far(stopped_message(env.test_timeout, &[]), &ran.stderr),
+            waiting: false,
         };
     }
     let (tests_ran, tests) = parse_test_output(&ran.stdout);
@@ -1407,6 +1419,7 @@ async fn run_unit(dir: &Path, env: &CheckEnv) -> CheckItem {
         status,
         tests,
         output,
+        waiting: false,
     }
 }
 
@@ -1446,6 +1459,7 @@ async fn run_regression(
             output: format!(
                 "tests/{test}.rs doesn't exist yet. Create it and add at least one #[test]."
             ),
+            waiting: false,
         }];
     };
     let names = crate::content::test_names_in(&source);
@@ -1456,6 +1470,7 @@ async fn run_regression(
             status: Outcome::Failed,
             tests: Vec::new(),
             output: format!("tests/{test}.rs has no #[test] functions yet."),
+            waiting: false,
         }];
     }
     // Baseline: pristine starter sources plus only the learner's regression test.
@@ -1476,6 +1491,7 @@ async fn run_regression(
             status: Outcome::BuildError,
             tests: Vec::new(),
             output: format!("could not prepare the baseline copy: {e:#}"),
+            waiting: false,
         }];
     }
     // The baseline is the same package at a different path. Sharing a target directory would let
@@ -1543,6 +1559,7 @@ fn run_answer(dir: &Path, file: &str, expect: &str) -> CheckItem {
         } else {
             format!("The answer in {file} isn't right yet.")
         },
+        waiting: false,
     }
 }
 
@@ -1714,6 +1731,7 @@ pub fn run_source(
         status,
         tests: Vec::new(),
         output,
+        waiting: false,
     }
 }
 
@@ -1779,13 +1797,7 @@ pub async fn run_stage(
                 if items.iter().all(|i: &CheckItem| ran_clean(i.status)) {
                     items.push(run_clippy(dir, env).await);
                 } else {
-                    items.push(CheckItem {
-                        kind: "clippy",
-                        title: "Clippy is clean".into(),
-                        status: Outcome::Failed,
-                        tests: Vec::new(),
-                        output: WAITS_FOR_EARLIER.into(),
-                    });
+                    items.push(CheckItem::waiting("clippy", "Clippy is clean".into()));
                 }
             }
             CheckSpec::Fmt => items.push(run_fmt(dir, env).await),

@@ -79,7 +79,7 @@ export interface ChallengeDetail extends ChallengeSummary {
 
 export type CheckStatus = 'running' | 'passed' | 'failed' | 'build-error';
 export type ItemStatus = 'passed' | 'failed' | 'build-error';
-/** 'skipped': a miri check where Miri isn't installed. It neither passes nor fails the stage. */
+/** 'skipped': a miri check where the pinned nightly or its Miri isn't installed, or Miri couldn't build its standard library. It neither passes nor fails the stage. */
 export type CheckItemStatus = ItemStatus | 'skipped';
 
 export interface TestResult {

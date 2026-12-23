@@ -1,7 +1,5 @@
 # Level 10 "Advanced Rust" Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development to implement this plan task-by-task.
-
 **Goal:** Build the eight Level 10 challenges, a `miri` check kind with a pinned nightly in the image, and open the level.
 
 **Architecture:** Content only, except the `miri` check: challenges under `content/l10-advanced/`, each a library crate with `challenge.toml`, `brief.md`, `hints.toml`, `walkthrough.md`, `starter/`, `solution/` and per-stage tests, as in Levels 2 to 9. The engine gains one check kind that runs `cargo +<pinned nightly> miri test` and is skipped, with instructions, when that toolchain is missing.
