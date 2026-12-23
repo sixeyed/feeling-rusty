@@ -3,7 +3,7 @@
   import { api } from '../lib/api';
   import { toastError } from '../lib/stores';
   import { formatDuration, shortStageLabel } from '../lib/format';
-  import type { CheckItem, CheckResult, ItemStatus, Stage, TestResult } from '../lib/types';
+  import type { CheckItem, CheckResult, CheckItemStatus, Stage, TestResult } from '../lib/types';
   import Icon from './Icon.svelte';
 
   export let id: string;
@@ -65,7 +65,7 @@
 
   /** Raw output is open by default when it is the only thing explaining a failure. */
   function rawDefault(item: CheckItem): boolean {
-    if (item.status === 'build-error') return true;
+    if (item.status === 'build-error' || item.status === 'skipped') return true;
     return item.status === 'failed' && !item.tests.some((x) => x.status === 'failed');
   }
 
@@ -106,7 +106,8 @@
   }
   const lines = (text: string) => text.replace(/\n$/, '').split('\n');
 
-  const STATUS_TEXT: Record<ItemStatus, string> = { passed: 'Passed', failed: 'Failed', 'build-error': 'Build error' };
+  const STATUS_TEXT: Record<CheckItemStatus, string> = { passed: 'Passed', failed: 'Failed', 'build-error': 'Build error', skipped: 'Skipped' };
+  const badgeClass = (status: CheckItemStatus) => (status === 'passed' ? 'ok' : status === 'skipped' ? 'warn' : 'err');
   const explainTitle = (available: boolean, busy: boolean) =>
     !available ? 'The tutor is unavailable' : busy ? 'The tutor is replying…' : 'Ask the tutor to explain this';
 </script>
@@ -169,10 +170,10 @@
                 {#if item.status === 'build-error'}
                   <span class="badge err">build error</span>
                 {:else if item.tests.length === 0}
-                  <span class="badge {item.status === 'passed' ? 'ok' : 'err'}">{STATUS_TEXT[item.status].toLowerCase()}</span>
+                  <span class="badge {badgeClass(item.status)}">{STATUS_TEXT[item.status].toLowerCase()}</span>
                 {/if}
                 <span class="panel-spacer"></span>
-                {#if item.status !== 'passed' && rawDefault(item) && hasOutput}
+                {#if item.status !== 'passed' && item.status !== 'skipped' && rawDefault(item) && hasOutput}
                   <button class="btn small explain" disabled={!tutorAvailable || tutorBusy} title={explainTitle(tutorAvailable, tutorBusy)} on:click={() => explainItem(item)}>
                     <Icon name="spark" size={12} /> Explain
                   </button>

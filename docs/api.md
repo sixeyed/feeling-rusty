@@ -59,13 +59,14 @@ interface ChallengeDetail extends ChallengeSummary {
 
 type CheckStatus = "running" | "passed" | "failed" | "build-error";
 
-// "not-run": the build failed, or the tests were stopped for taking too long before this one finished.
+// "not-run": the build failed, the tests were stopped for taking too long before this one finished, or Miri stopped
+// the test binary at undefined behaviour in an earlier test (that test is "failed", with Miri's report as its output).
 interface TestResult { name: string; status: "passed" | "failed" | "ignored" | "not-run"; output: string | null; }
 
 interface CheckItem {
-  kind: "test" | "clippy" | "fmt" | "doctest" | "unit" | "regression" | "answer" | "source";
-  title: string;            // human label, e.g. "Tests", "Tests with the serde feature", "Clippy is clean", "tests/regression.rs fails on the original code"
-  status: "passed" | "failed" | "build-error";
+  kind: "test" | "clippy" | "fmt" | "doctest" | "unit" | "regression" | "answer" | "source" | "miri";
+  title: string;            // human label, e.g. "Tests", "Tests with the serde feature", "Clippy is clean", "tests/regression.rs fails on the original code", "Tests under Miri"
+  status: "passed" | "failed" | "build-error" | "skipped"; // skipped: a miri check where the pinned nightly or its Miri isn't installed; output says how to install it
   tests: TestResult[];      // empty for non-test checks
   output: string;           // raw compiler / tool output, plain text, may be long; past 8 MB a stream keeps its first and last 4 MB, with a line saying how much was cut
 }
@@ -111,7 +112,7 @@ Every endpoint except `healthz` checks where the request comes from, before anyt
 
 The API sends no CORS headers: it is same-origin only.
 
-Every `/challenges/{id}` endpoint returns 404 for a challenge in a level that isn't open yet, unless the server runs with `--all-levels`. `files`, `file`, `open` and `POST tutor` return 409 until the challenge is started. `give-up` returns 409 unless the stage is the active one. `file` returns 400 for a path outside the workspace, one with a control character in it, or one under `target/` or `.git/` or named `Cargo.lock` or `.DS_Store` in any spelling a filesystem might treat as the same (any letter case, a trailing dot or space, a `:` stream, an NTFS short name, characters HFS+ ignores). So no name may contain `:` or end in a dot or a space, and none may be a Windows short name of those four (`GIT~1`, `TARGET~1`, `CARGO~1.LOC`, `DS_STO~1`, or the hashed form such as `GI7EBA~1` or `GI7EB~12`); a `~` and digits in other names, like `notes~1.md`, is fine. It also returns 400 for a path that goes through a link, or into the workspace's `.git` or `target` folder by a spelling those rules don't know. `POST tutor` returns 400 for an empty message; `kind` defaults to `chat`, and `attachment` may be left out. `heartbeat` counts at most 60 seconds per call. A `regression` check produces two `CheckItem`s: one for the test failing on the original code, one for it passing on the learner's.
+Every `/challenges/{id}` endpoint returns 404 for a challenge in a level that isn't open yet, unless the server runs with `--all-levels`. `files`, `file`, `open` and `POST tutor` return 409 until the challenge is started. `give-up` returns 409 unless the stage is the active one. `file` returns 400 for a path outside the workspace, one with a control character in it, or one under `target/` or `.git/` or named `Cargo.lock` or `.DS_Store` in any spelling a filesystem might treat as the same (any letter case, a trailing dot or space, a `:` stream, an NTFS short name, characters HFS+ ignores). So no name may contain `:` or end in a dot or a space, and none may be a Windows short name of those four (`GIT~1`, `TARGET~1`, `CARGO~1.LOC`, `DS_STO~1`, or the hashed form such as `GI7EBA~1` or `GI7EB~12`); a `~` and digits in other names, like `notes~1.md`, is fine. It also returns 400 for a path that goes through a link, or into the workspace's `.git` or `target` folder by a spelling those rules don't know. `POST tutor` returns 400 for an empty message; `kind` defaults to `chat`, and `attachment` may be left out. `heartbeat` counts at most 60 seconds per call. A `regression` check produces two `CheckItem`s: one for the test failing on the original code, one for it passing on the learner's. A `miri` check runs the stage's tests under Miri with the nightly pinned in the repo's `miri-toolchain` file; where that toolchain, its `miri` component or its `rust-src` isn't installed, its item is `skipped`, which counts neither for nor against the stage (a stage is never all `miri` checks), and a stage's status is never `skipped`. When Miri finds undefined behaviour the item is `failed` and `output` is Miri's report.
 
 ### Event stream: `GET /challenges/{id}/events`
 

@@ -54,6 +54,7 @@ fn static_problems(c: &Challenge) -> Vec<String> {
             problems.push(format!("{}: no walkthrough", s.id));
         }
         problems.extend(test_target_problems(s, &c.solution_dir().join("tests")));
+        problems.extend(miri_only_problem(s));
         // A source check that the starter already passes would teach nothing.
         for check in &s.checks {
             if let CheckSpec::Source {
@@ -79,7 +80,21 @@ fn static_problems(c: &Challenge) -> Vec<String> {
     problems
 }
 
-/// Every file a stage's `test` checks run must have at least one test: in the starter, or, for a
+/// A `miri` check is skipped wherever Miri isn't installed, and a skipped check can't pass a
+/// stage, so a stage needs a check of another kind to be passable without it.
+fn miri_only_problem(s: &Stage) -> Option<String> {
+    s.checks
+        .iter()
+        .all(|c| matches!(c, CheckSpec::Miri { .. }))
+        .then(|| {
+            format!(
+                "{}: every check is a miri check, which is skipped where Miri isn't installed: add a check of another kind, such as {{ kind = \"test\" }}, so the stage can pass without it",
+                s.id
+            )
+        })
+}
+
+/// Every file a stage's `test` and `miri` checks run must have at least one test: in the starter, or, for a
 /// file the learner writes, in the solution (`solution_tests` is its `tests/` directory).
 fn test_target_problems(s: &Stage, solution_tests: &Path) -> Vec<String> {
     let targets: BTreeSet<&str> = s.test_targets().collect();
@@ -115,15 +130,19 @@ fn test_target_problems(s: &Stage, solution_tests: &Path) -> Vec<String> {
     problems
 }
 
-/// A `test` check's `target` names a file directly in `tests/`, without `.rs`, and not a stage's
-/// own `tests/<stage id>.rs`: that file belongs to its stage, which runs it without a target.
+/// A `test` or `miri` check's `target` names a file directly in `tests/`, without `.rs`, and not
+/// a stage's own `tests/<stage id>.rs`: that file belongs to its stage, which runs it without a
+/// target.
 fn test_target_name_problems(stages: &[Stage]) -> Vec<String> {
     let mut problems = Vec::new();
     for s in stages {
         for check in &s.checks {
-            let CheckSpec::Test {
+            let (CheckSpec::Test {
                 target: Some(t), ..
-            } = check
+            }
+            | CheckSpec::Miri {
+                target: Some(t), ..
+            }) = check
             else {
                 continue;
             };
@@ -149,8 +168,9 @@ fn test_target_name_problems(stages: &[Stage]) -> Vec<String> {
     problems
 }
 
-/// `target` and `features` belong to a `test` check. Loading ignores keys a check doesn't
-/// have, so on any other kind they'd do nothing: `challenge_toml` is the file's text.
+/// `target` and `features` belong to a `test` or `miri` check, and `starter_fails` to a `miri`
+/// check. Loading ignores keys a check doesn't have, so on any other kind they'd do nothing:
+/// `challenge_toml` is the file's text.
 fn test_key_problems(challenge_toml: &str) -> Vec<String> {
     let Ok(doc) = challenge_toml.parse::<toml::Table>() else {
         // Unreachable in practice: a challenge is only loaded once this same file has parsed.
@@ -166,29 +186,42 @@ fn test_key_problems(challenge_toml: &str) -> Vec<String> {
                 .get("kind")
                 .and_then(toml::Value::as_str)
                 .unwrap_or("?");
-            if kind == "test" {
-                continue;
-            }
-            for key in ["target", "features"] {
-                if check.get(key).is_some() {
-                    problems.push(format!(
-                        "{id}: a {kind} check can't take {key}: only a test check can"
-                    ));
+            if kind != "test" && kind != "miri" {
+                for key in ["target", "features"] {
+                    if check.get(key).is_some() {
+                        problems.push(format!(
+                            "{id}: a {kind} check can't take {key}: only a test or miri check can"
+                        ));
+                    }
                 }
+            }
+            if kind != "miri" && check.get("starter_fails").is_some() {
+                problems.push(format!(
+                    "{id}: a {kind} check can't take starter_fails: only a miri check can"
+                ));
             }
         }
     }
     problems
 }
 
-async fn dynamic_problems(c: &Challenge, env: &CheckEnv) -> Vec<String> {
+/// What the cargo runs found: the problems, and how many `miri` checks were skipped because Miri
+/// isn't installed.
+#[derive(Default)]
+struct Dynamic {
+    problems: Vec<String>,
+    miri_skipped: usize,
+}
+
+async fn dynamic_problems(c: &Challenge, env: &CheckEnv) -> Dynamic {
     let mut problems = Vec::new();
+    let mut miri_skipped = 0;
     let Some(core) = c.stages.first() else {
-        return problems;
+        return Dynamic::default();
     };
     let work = match tempfile::tempdir() {
         Ok(d) => d,
-        Err(e) => return vec![format!("could not create a temp dir: {e}")],
+        Err(e) => return failed(format!("could not create a temp dir: {e}")),
     };
     let dir = work.path().join(&c.id);
     let starter = c.starter_dir();
@@ -197,7 +230,7 @@ async fn dynamic_problems(c: &Challenge, env: &CheckEnv) -> Vec<String> {
     if let Err(e) = copy_tree(&starter, &dir, &|rel| {
         c.stage_of_test_file(rel).is_some_and(|s| s.id != core.id)
     }) {
-        return vec![format!("could not copy the starter: {e:#}")];
+        return failed(format!("could not copy the starter: {e:#}"));
     }
     let r = checks::run_stage(c, core, &dir, &starter, env).await;
     if r.status == Outcome::Passed {
@@ -216,17 +249,31 @@ async fn dynamic_problems(c: &Challenge, env: &CheckEnv) -> Vec<String> {
     }
     problems.extend(core_problem);
 
+    // 1b. Each miri check with starter_fails must fail on the starter.
+    let on_starter = miri_on_starter(c, &work.path().join(format!("{}-starter", c.id)), env).await;
+    problems.extend(on_starter.problems);
+    miri_skipped += on_starter.miri_skipped;
+
     // 2. With the solution laid over the full starter, every stage must pass.
     let _ = std::fs::remove_dir_all(&dir);
     let overlay = copy_tree(&starter, &dir, &|_| false)
         .and_then(|()| copy_tree(&c.solution_dir(), &dir, &|_| false));
     if let Err(e) = overlay {
-        return vec![format!("could not overlay the solution: {e:#}")];
+        return failed(format!("could not overlay the solution: {e:#}"));
     }
     for stage in &c.stages {
         let r = checks::run_stage(c, stage, &dir, &starter, env).await;
+        miri_skipped += r
+            .items
+            .iter()
+            .filter(|i| i.status == Outcome::Skipped)
+            .count();
         if r.status != Outcome::Passed {
-            for item in r.items.iter().filter(|i| i.status != Outcome::Passed) {
+            let unpassed = r
+                .items
+                .iter()
+                .filter(|i| !matches!(i.status, Outcome::Passed | Outcome::Skipped));
+            for item in unpassed {
                 let failed: Vec<&str> = item
                     .tests
                     .iter()
@@ -247,6 +294,16 @@ async fn dynamic_problems(c: &Challenge, env: &CheckEnv) -> Vec<String> {
     }
 
     // 3. The solution is the example the learner will read: lint- and format-clean.
+    problems.extend(solution_lint_problems(&dir, env).await);
+    Dynamic {
+        problems,
+        miri_skipped,
+    }
+}
+
+/// Clippy and rustfmt on the solution, laid over the starter in `dir`.
+async fn solution_lint_problems(dir: &Path, env: &CheckEnv) -> Vec<String> {
+    let mut problems = Vec::new();
     for (label, args) in [
         (
             "clippy",
@@ -256,7 +313,7 @@ async fn dynamic_problems(c: &Challenge, env: &CheckEnv) -> Vec<String> {
     ] {
         let out = tokio::process::Command::new("cargo")
             .args(&args)
-            .current_dir(&dir)
+            .current_dir(dir)
             .env("CARGO_TARGET_DIR", &env.target_dir)
             .env("CARGO_TERM_COLOR", "never")
             .output()
@@ -283,6 +340,78 @@ async fn dynamic_problems(c: &Challenge, env: &CheckEnv) -> Vec<String> {
         }
     }
     problems
+}
+
+/// Each `miri` check with `starter_fails` must find undefined behaviour in the starter, with all
+/// its test files in `dir`, wherever Miri is installed. It runs alone, not after the stage's other
+/// checks, so it runs even where the starter's tests fail.
+async fn miri_on_starter(c: &Challenge, dir: &Path, env: &CheckEnv) -> Dynamic {
+    let mut found = Dynamic::default();
+    for stage in &c.stages {
+        for check in &stage.checks {
+            let CheckSpec::Miri {
+                starter_fails: true,
+                ..
+            } = check
+            else {
+                continue;
+            };
+            if !dir.exists()
+                && let Err(e) = copy_tree(&c.starter_dir(), dir, &|_| false)
+            {
+                return failed(format!("could not copy the starter: {e:#}"));
+            }
+            let alone = Stage {
+                checks: vec![check.clone()],
+                ..stage.clone()
+            };
+            let r = checks::run_stage(c, &alone, dir, &c.starter_dir(), env).await;
+            let item = &r.items[0];
+            match item.status {
+                Outcome::Failed => {}
+                Outcome::Skipped => found.miri_skipped += 1,
+                status => {
+                    let problem = format!(
+                        "{}: {} has starter_fails, so Miri should find undefined behaviour in the starter, but it is {status:?}\n{}",
+                        stage.id,
+                        item.title,
+                        item.output.lines().take(8).collect::<Vec<_>>().join("\n")
+                    );
+                    found.problems.push(problem.trim_end().to_string());
+                }
+            }
+        }
+    }
+    found
+}
+
+fn failed(problem: String) -> Dynamic {
+    Dynamic {
+        problems: vec![problem],
+        miri_skipped: 0,
+    }
+}
+
+fn miri_count(n: usize) -> String {
+    if n == 1 {
+        "1 miri check".into()
+    } else {
+        format!("{n} miri checks")
+    }
+}
+
+/// The line after the run when some `miri` checks didn't run.
+fn skipped_summary(n: usize, toolchain: &str) -> String {
+    let were = if n == 1 { "was" } else { "were" };
+    format!(
+        "Miri isn't installed, so {} {were} skipped. To run them, install it with: rustup toolchain install {toolchain} --profile minimal --component miri,rust-src",
+        miri_count(n)
+    )
+}
+
+/// The line under a challenge's `ok` when some of its `miri` checks didn't run.
+fn skipped_note(n: usize) -> String {
+    format!("({} skipped: Miri isn't installed)", miri_count(n))
 }
 
 /// `learner_adds` only means something for the kinds whose starter must compile: for any other
@@ -485,6 +614,28 @@ fn only_missing_crates(output: &str, learner_adds: &[String]) -> Result<(), Stri
     }
 }
 
+/// Everything wrong with one challenge: the cargo runs only once the structure is sound.
+async fn challenge_problems(
+    content: &Content,
+    c: &Challenge,
+    env: &CheckEnv,
+    static_only: bool,
+) -> Dynamic {
+    let mut problems = static_problems(c);
+    for p in &c.prerequisites {
+        if content.get(p).is_none() {
+            problems.push(format!("unknown prerequisite {p}"));
+        }
+    }
+    if !problems.is_empty() || static_only {
+        return Dynamic {
+            problems,
+            miri_skipped: 0,
+        };
+    }
+    dynamic_problems(c, env).await
+}
+
 /// Returns true when everything is fine.
 pub async fn run(content: &Content, data_dir: &Path, opts: Options) -> bool {
     let env = CheckEnv::new(
@@ -499,22 +650,22 @@ pub async fn run(content: &Content, data_dir: &Path, opts: Options) -> bool {
         }
     }
     let mut checked = 0;
+    let mut miri_skipped = 0;
     for c in &content.challenges {
         if opts.only.as_ref().is_some_and(|o| o != &c.id) {
             continue;
         }
         checked += 1;
-        let mut problems = static_problems(c);
-        for p in &c.prerequisites {
-            if content.get(p).is_none() {
-                problems.push(format!("unknown prerequisite {p}"));
-            }
-        }
-        if problems.is_empty() && !opts.static_only {
-            problems.extend(dynamic_problems(c, &env).await);
-        }
+        let Dynamic {
+            problems,
+            miri_skipped: skipped,
+        } = challenge_problems(content, c, &env, opts.static_only).await;
+        miri_skipped += skipped;
         if problems.is_empty() {
             println!("ok    {}", c.id);
+            if skipped > 0 {
+                println!("      {}", skipped_note(skipped));
+            }
         } else {
             ok = false;
             println!("FAIL  {}", c.id);
@@ -524,6 +675,9 @@ pub async fn run(content: &Content, data_dir: &Path, opts: Options) -> bool {
         }
     }
     println!("\n{checked} challenge(s) checked.");
+    if miri_skipped > 0 {
+        println!("{}", skipped_summary(miri_skipped, &env.miri_toolchain));
+    }
 
     // Topic coverage: every topic in the curriculum should have a challenge, and vice versa.
     if opts.only.is_none() && !content.topics.is_empty() {
@@ -1053,14 +1207,82 @@ checks = [
   { kind = "test", target = "stretch2_serde", features = ["serde"] },
   { kind = "clippy", features = ["serde"] },
   { kind = "regression", test = "regression", target = "other" },
+  { kind = "miri", target = "stretch2_ub", features = ["serde"], starter_fails = true },
+  { kind = "test", starter_fails = true },
 ]
 "#;
         assert_eq!(
             test_key_problems(toml),
             [
-                "stretch2: a clippy check can't take features: only a test check can",
-                "stretch2: a regression check can't take target: only a test check can",
+                "stretch2: a clippy check can't take features: only a test or miri check can",
+                "stretch2: a regression check can't take target: only a test or miri check can",
+                "stretch2: a test check can't take starter_fails: only a miri check can",
             ]
+        );
+    }
+
+    fn miri() -> CheckSpec {
+        CheckSpec::Miri {
+            target: None,
+            features: Vec::new(),
+            starter_fails: false,
+        }
+    }
+
+    #[test]
+    fn a_stage_with_only_miri_checks_is_rejected() {
+        let only_miri = stage_with(vec![miri(), miri()], &[("stretch2", &["plain"])]);
+        assert_eq!(
+            miri_only_problem(&only_miri).as_deref(),
+            Some(
+                "stretch2: every check is a miri check, which is skipped where Miri isn't installed: add a check of another kind, such as { kind = \"test\" }, so the stage can pass without it"
+            )
+        );
+        let with_tests = stage_with(
+            vec![CheckSpec::default_test(), miri()],
+            &[("stretch2", &["plain"])],
+        );
+        assert_eq!(miri_only_problem(&with_tests), None);
+        let with_a_lint = stage_with(vec![miri(), CheckSpec::Clippy], &[]);
+        assert_eq!(miri_only_problem(&with_a_lint), None);
+    }
+
+    #[test]
+    fn a_miri_check_needs_tests_and_a_plain_target_as_a_test_check_does() {
+        let no_solution = Path::new("no/such/solution/tests");
+        let stage = stage_with(
+            vec![CheckSpec::default_test(), miri()],
+            &[("stretch2", &[])],
+        );
+        assert_eq!(
+            test_target_problems(&stage, no_solution),
+            ["stretch2: starter/tests/stretch2.rs has no tests"]
+        );
+        let stage = stage_with(
+            vec![CheckSpec::Miri {
+                target: Some("ub.rs".into()),
+                features: Vec::new(),
+                starter_fails: false,
+            }],
+            &[],
+        );
+        assert_eq!(
+            test_target_name_problems(&[stage]),
+            [
+                "stretch2: the test target \"ub.rs\" must be a file name in tests/ without .rs, such as stretch2_serde"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_skipped_miri_check_is_counted_in_words() {
+        assert_eq!(
+            skipped_note(1),
+            "(1 miri check skipped: Miri isn't installed)"
+        );
+        assert_eq!(
+            skipped_note(3),
+            "(3 miri checks skipped: Miri isn't installed)"
         );
     }
 

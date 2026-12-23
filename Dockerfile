@@ -12,7 +12,7 @@ ARG DEBIAN=trixie
 
 FROM rust:${RUST_VERSION}-slim-${DEBIAN} AS build
 WORKDIR /src
-COPY Cargo.toml Cargo.lock ./
+COPY Cargo.toml Cargo.lock miri-toolchain ./
 COPY crates crates
 COPY web/dist web/dist
 COPY content content
@@ -23,10 +23,16 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 FROM rust:${RUST_VERSION}-slim-${DEBIAN}
 ARG CLAUDE_CODE_VERSION=2.1.333
 
+# The nightly the miri check runs Miri with, pinned in miri-toolchain (its first line that isn't
+# a comment). It goes beside the stable toolchain, with the standard library's source that Miri
+# builds its own copy of the standard library from.
+COPY --chown=10001:10001 miri-toolchain /tmp/miri-toolchain
 RUN apt-get update \
  && apt-get install -y --no-install-recommends git ca-certificates curl \
  && rm -rf /var/lib/apt/lists/* \
  && rustup component add clippy rustfmt \
+ && rustup toolchain install "$(grep -m1 -v -E '^[[:space:]]*(#|$)' /tmp/miri-toolchain | tr -d '[:space:]')" \
+      --profile minimal --component miri,rust-src \
  && useradd --create-home --uid 10001 --shell /bin/bash rusty \
  && mkdir -p /data && chown rusty:rusty /data
 
@@ -40,6 +46,11 @@ ENV CARGO_HOME=/home/rusty/.cargo \
 
 RUN curl -fsSL https://claude.ai/install.sh | bash -s ${CLAUDE_CODE_VERSION} \
  && claude --version
+
+# Build Miri's standard library now, as this user, into ~/.cache/miri where Miri looks for it, so
+# a miri check needs no network and doesn't spend its first run building it.
+RUN cargo "+$(grep -m1 -v -E '^[[:space:]]*(#|$)' /tmp/miri-toolchain | tr -d '[:space:]')" miri setup \
+ && rm /tmp/miri-toolchain
 
 # Download the crates the challenges use, so the first check of a Level 7 or
 # later challenge doesn't wait on serde, proptest and tokio. A solution can

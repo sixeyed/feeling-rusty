@@ -2,6 +2,7 @@
 # any cargo command run in the repo, and CI uses it too.
 # Keep it in step with RUST_VERSION in the Dockerfile. When you bump it, re-capture
 # the rustc output in verify.rs's tests: its learner_adds rule reads rustc's wording.
+# The nightly the miri check runs Miri with is pinned separately, in miri-toolchain.
 [toolchain]
 channel = "1.100"
 components = ["clippy", "rustfmt"]

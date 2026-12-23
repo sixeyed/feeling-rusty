@@ -51,6 +51,18 @@ pub enum CheckSpec {
         forbids: Vec<String>,
         message: String,
     },
+    /// `cargo +<pinned nightly> miri test --test <target>`: the same tests run under Miri, which
+    /// stops at the first undefined behaviour. Skipped, never failed, when that toolchain or its
+    /// Miri isn't installed, so it can't decide a pass on its own. With `starter_fails`, verify
+    /// also checks that it fails on the starter.
+    Miri {
+        #[serde(default)]
+        target: Option<String>,
+        #[serde(default)]
+        features: Vec<String>,
+        #[serde(default)]
+        starter_fails: bool,
+    },
 }
 
 impl CheckSpec {
@@ -62,11 +74,13 @@ impl CheckSpec {
         }
     }
 
-    /// The test file a `test` check runs, `tests/<target>.rs`, in a stage with this id;
-    /// `None` for any other kind.
+    /// The test file a `test` or `miri` check runs, `tests/<target>.rs`, in a stage with this
+    /// id; `None` for any other kind.
     pub fn test_target<'a>(&'a self, stage_id: &'a str) -> Option<&'a str> {
         match self {
-            CheckSpec::Test { target, .. } => Some(target.as_deref().unwrap_or(stage_id)),
+            CheckSpec::Test { target, .. } | CheckSpec::Miri { target, .. } => {
+                Some(target.as_deref().unwrap_or(stage_id))
+            }
             _ => None,
         }
     }
@@ -108,14 +122,15 @@ pub struct Stage {
     pub brief: String,
     pub hints: Vec<String>,
     pub walkthrough: String,
-    /// Test names found in `starter/tests/<target>.rs` for each target of the stage's `test`
-    /// checks, so the runner can list them before a build works. A target with no file in the
-    /// starter has no entry: it's a file the learner writes.
+    /// Test names found in `starter/tests/<target>.rs` for each target of the stage's `test` and
+    /// `miri` checks, so the runner can list them before a build works. A target with no file in
+    /// the starter has no entry: it's a file the learner writes.
     pub test_names: BTreeMap<String, Vec<String>>,
 }
 
 impl Stage {
-    /// The test files the stage's `test` checks run, `tests/<target>.rs`, in check order.
+    /// The test files the stage's `test` and `miri` checks run, `tests/<target>.rs`, in check
+    /// order.
     pub fn test_targets(&self) -> impl Iterator<Item = &str> {
         self.checks.iter().filter_map(|c| c.test_target(&self.id))
     }
@@ -584,6 +599,37 @@ mod tests {
         assert!(!stage.test_names.contains_key("card_text"));
         assert_eq!(
             c.stage_of_test_file(Path::new("tests/card_text.rs"))
+                .map(|s| s.id.as_str()),
+            Some("core")
+        );
+    }
+
+    #[test]
+    fn a_miri_check_takes_the_keys_a_test_check_does_and_its_file_belongs_to_the_stage() {
+        let dir = write_challenge(
+            r#"{ kind = "test" }, { kind = "miri" }, { kind = "miri", target = "core_ub", features = ["x"], starter_fails = true }"#,
+        );
+        let tests = dir.path().join("starter/tests");
+        std::fs::create_dir_all(&tests).unwrap();
+        std::fs::write(tests.join("core.rs"), "#[test]\nfn plain() {}").unwrap();
+        std::fs::write(tests.join("core_ub.rs"), "#[test]\nfn reads() {}").unwrap();
+        let c = load_challenge(dir.path()).unwrap();
+        let stage = &c.stages[0];
+        assert!(matches!(
+            &stage.checks[1],
+            CheckSpec::Miri { target: None, features, starter_fails: false } if features.is_empty()
+        ));
+        assert!(matches!(
+            &stage.checks[2],
+            CheckSpec::Miri { target: Some(t), features, starter_fails: true } if t == "core_ub" && features == &["x"]
+        ));
+        assert_eq!(
+            stage.test_targets().collect::<Vec<_>>(),
+            ["core", "core", "core_ub"]
+        );
+        assert_eq!(stage.test_names["core_ub"], ["reads"]);
+        assert_eq!(
+            c.stage_of_test_file(Path::new("tests/core_ub.rs"))
                 .map(|s| s.id.as_str()),
             Some("core")
         );

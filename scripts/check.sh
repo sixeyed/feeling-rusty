@@ -6,7 +6,8 @@
 # here too.
 #
 # Needs rustup, cargo-deny (cargo install cargo-deny --locked), Node with npm,
-# and Helm.
+# and Helm. It installs the nightly pinned in miri-toolchain with Miri (about
+# 600 MB), which the miri check's tests and verify run.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -15,6 +16,10 @@ step() { printf '\n==> %s\n' "$*"; }
 # rust
 step "Install the Rust toolchain from rust-toolchain.toml"
 rustup toolchain install
+step "Install the nightly for Miri from miri-toolchain"
+miri_toolchain=$(grep -m1 -v -E '^[[:space:]]*(#|$)' miri-toolchain | tr -d '[:space:]')
+rustup toolchain install "$miri_toolchain" --profile minimal --component miri,rust-src
+cargo "+$miri_toolchain" miri setup
 step "Formatting"
 cargo fmt --check
 step "Clippy"

@@ -20,6 +20,7 @@ on:
       - .dockerignore
       - Cargo.toml
       - Cargo.lock
+      - miri-toolchain
       - crates/**
       - web/dist/**
       - content/**
