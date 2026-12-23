@@ -63,7 +63,7 @@ Prerequisites chain in order; Seating plan lists `l9-status-page`.
 - stretch2: `static mut`: a counter that is a data race. Replace it with an atomic or a `OnceLock`, and see why the 2024 edition rejects references to a `static mut`.
 - stretch3: Miri: see "Open questions". The stage is two bugs no ordinary test catches.
 
-**Phrase book** (extend)
+**Pocket translator** (extend)
 - core: `CString::new` and why it can fail; `as_ptr` and the dangling pointer you get from a temporary.
 - stretch1: `CStr::from_ptr`, `to_str` and `to_string_lossy`: taking a string from C that may not be UTF-8. The tests call C library functions that are already linked, such as `strlen`, so no C compiler is needed.
 - stretch2: `extern "C" fn` with `#[unsafe(no_mangle)]`: Rust functions C could call, which must not panic across the boundary and must check for null.
@@ -131,15 +131,15 @@ Every stage's checks, as committed in its `challenge.toml`. A stage with no `che
 | Leaky tap | stretch1 | test; miri (`starter_fails`); clippy; source |
 | Leaky tap | stretch2 | test; miri (`stretch2_miri`, `starter_fails`); source |
 | Leaky tap | stretch3 | test; miri (`starter_fails`); source |
-| Phrase book | core | test; source; clippy; miri |
-| Phrase book | stretch1 | test; clippy; miri |
-| Phrase book | stretch2 | test; test (`stretch2_errors`); test (`stretch2_nulls`); clippy; miri; miri (`stretch2_errors`); miri (`stretch2_nulls`) |
-| Phrase book | stretch3 | test; clippy; miri (`stretch3_ownership`) |
+| Pocket translator | core | test; source; clippy; miri |
+| Pocket translator | stretch1 | test; clippy; miri |
+| Pocket translator | stretch2 | test; test (`stretch2_errors`); test (`stretch2_nulls`); clippy; miri; miri (`stretch2_errors`); miri (`stretch2_nulls`) |
+| Pocket translator | stretch3 | test; clippy; miri (`stretch3_ownership`) |
 | Parcel scanner | core | test |
 | Parcel scanner | stretch1 | regression (`regression`, a file the learner writes); test |
 | Parcel scanner | stretch2, stretch3 | test |
 
-Every `clippy` check is `cargo clippy --all-targets -- -D warnings` with the default features. Coat check, Leaky tap and Phrase book deny `clippy::undocumented_unsafe_blocks` and `clippy::missing_safety_doc` at the top of `src/lib.rs`, and Coat check denies `unsafe_op_in_unsafe_fn` as well, so an `unsafe fn`'s body needs its own blocks in the 2021 edition too.
+Every `clippy` check is `cargo clippy --all-targets -- -D warnings` with the default features. Coat check, Leaky tap and Pocket translator deny `clippy::undocumented_unsafe_blocks` and `clippy::missing_safety_doc` at the top of `src/lib.rs`, and Coat check denies `unsafe_op_in_unsafe_fn` as well, so an `unsafe fn`'s body needs its own blocks in the 2021 edition too.
 
 The `source` checks. Strings count, comments don't.
 
@@ -154,7 +154,7 @@ The `source` checks. Strings count, comments don't.
 | Leaky tap | stretch1 | `src/fill.rs` | `MaybeUninit::` | `uninit().assume_init()`, `uninit() .assume_init()`, `zeroed().assume_init()`, `zeroed() .assume_init()`, `mem::zeroed` | Use MaybeUninit, with no uninit().assume_init(), zeroed().assume_init() or mem::zeroed |
 | Leaky tap | stretch2 | `src/usage.rs` | | `static mut`, `unsafe` | Keep the total and the tariff with no static mut and no unsafe |
 | Leaky tap | stretch3 | `src/history.rs` | | `unsafe` | Fix the history in safe code, with no unsafe left in src/history.rs |
-| Phrase book | core | `src/ffi.rs` | `strlen` | | Ask C's strlen for the length, through a pointer from a CString |
+| Pocket translator | core | `src/ffi.rs` | `strlen` | | Ask C's strlen for the length, through a pointer from a CString |
 
 Some lessons are pinned by a test that reads `src/` as text, rather than a `source` check: Seating plan's stretch 2 looks for a `const { assert!(` block, Smoke alarm's core fails on any `allow(` under `src/` or in `Cargo.toml`, or a `clippy.toml` or `.cargo/config.toml`, and Name badge's stretch 3 looks for a `compile_fail` block that derives `Badge` on an enum.
 
@@ -173,7 +173,7 @@ Where the level differs from the design above, and why.
   - Not enforced: a stage whose bug only Miri finds, written without `starter_fails`, isn't protected by the last two rules. `docs/authoring.md` tells authors to use it.
 - **The image.** It installs the pinned nightly with the `miri` and `rust-src` components and builds Miri's standard library at build time into `/usr/local/lib/miri-sysroot`, named by `MIRI_SYSROOT`, readable by any user. `rust-src` is removed after that, since nothing needs it once the sysroot exists. The first attempt built the sysroot in the runtime user's cache, and every run in the container tried to rebuild it and failed: Miri decides whether a sysroot is current from the times and sizes of its source files, and the image layer kept the times only to the second. With `MIRI_SYSROOT` set, a run never builds or checks a sysroot, so it needs no network, no home directory and no particular user.
 - **A test program that dies.** Level 10 is the first level where a learner's mistake commonly aborts the test binary (a panic out of an `extern "C"` function, a failed check in the standard library, a segfault), so the engine now reports it. When the binary ends without libtest's own summary line, the stage fails with "The test run stopped before it finished: the test program crashed or was aborted, so some tests have no result.", then "These hadn't finished: ..." naming the tests with no result, which show as not run. Tests that had finished keep their results. Then comes what the program printed after the last result, which holds the learner's own panic message and its file and line, then stderr. A run counts as finished only when libtest's summary is there and its counts match the number of tests the run started with, so a test that calls `std::process::exit(0)` is a crash too; before, it passed the stage.
-- **Editions.** Leaky tap and Phrase book use the 2024 edition, because what it changed is part of their lessons: references to a `static mut` are rejected, `extern` blocks are `unsafe extern`, and `no_mangle` is written `#[unsafe(no_mangle)]`. Both briefs say so. The other six use 2021, like the rest of the course.
+- **Editions.** Leaky tap and Pocket translator use the 2024 edition, because what it changed is part of their lessons: references to a `static mut` are rejected, `extern` blocks are `unsafe extern`, and `no_mangle` is written `#[unsafe(no_mangle)]`. Both briefs say so. The other six use 2021, like the rest of the course.
 - **syn 2.** Name badge asks for `syn = { version = "2", features = ["derive"] }`, `quote = "1"` and `proc-macro2 = "1"`. syn 3 came out before the build; the challenge stays on 2, as the design says, because far more documentation and examples are written for it. The build resolved syn 2.0.119, quote 1.0.47 and proc-macro2 1.0.107. The three crates are also dev-dependencies of the root crate, a departure from "the member crate only": stretch 3's tests compile the learner's `badge-derive/src/expand.rs` again as a module, so they can check each error's message and where its span starts, which a `compile_fail` doc test can't see. So `expand.rs` may use only syn, quote, proc-macro2 and std, and the brief says so.
 - **Seating plan:** the higher-ranked bound is `F: for<'a> Fn(&'a [Seat; SEATS]) -> &'a Seat`, not the design's `&'a Row`, since `SeatRow` is stretch 2's trait and a row is an array. Stretch 2's `const { assert!(..) }` is pinned by a test that reads `src/` as text.
 - **Smoke alarm:**
@@ -191,12 +191,13 @@ Where the level differs from the design above, and why.
   - Every module is declared in the starter, so every stage's Miri target builds against the starter and `starter_fails` sees real undefined behaviour, not a build error. Three of the four `source` checks forbid `unsafe` in the stage's file: once the bug is gone, nothing defined can show that the undefined behaviour has gone with it.
   - The stretch 2 tests start their threads together at a `Barrier`, so the lost update in the starter fails every run (100 of 100 on macOS and Linux, debug and release) and Miri finds the data race on every seed tried (64 of 64).
   - The starter's `static mut` code was rewritten so it doesn't trip `clippy::deref_addrof`: it had failed a correct stretch 1 answer's `clippy` check while stretch 2 was still at its starter code, which verify couldn't see, as it overlays the whole solution.
-- **Phrase book:** stretch 2's tests are in three files, `stretch2`, `stretch2_errors` and `stretch2_nulls`, each with a `test` and a `miri` check, so a careless export that aborts on a bad input leaves the other files' rows standing. Stretch 3's Miri target, `stretch3_ownership`, has no counting allocator: with one, Miri counts every allocation as C heap and can't report a `CString` freed with C's `free`. The tests call only `strlen`, `malloc` and `free`, which Miri can run; most other C string functions stop it with "unsupported operation".
+- **Pocket translator's title.** The challenge was designed as "Phrase book" and retitled because Level 5 already has a challenge of that name; its id, `l10-phrase-book`, its folder and its crate were kept.
+- **Pocket translator:** stretch 2's tests are in three files, `stretch2`, `stretch2_errors` and `stretch2_nulls`, each with a `test` and a `miri` check, so a careless export that aborts on a bad input leaves the other files' rows standing. Stretch 3's Miri target, `stretch3_ownership`, has no counting allocator: with one, Miri counts every allocation as C heap and can't report a `CString` freed with C's `free`. The tests call only `strlen`, `malloc` and `free`, which Miri can run; most other C string functions stop it with "unsupported operation".
 - **Parcel scanner:** a core test checks that the fuzz target lets a panic in the parser through, so a target that catches it can't pass once the parser is fixed. Stretch 1's tests don't name the bug or the input that finds it. Stretch 2's budget is one allocation per label: the natural fix makes none, and a design that gathers a label's fields into one `Vec` makes one, which is still the lesson.
 - **Limits, declared in the briefs.**
   - Leaky tap stretch 1: an `assume_init` that is still too early, written so the `source` check doesn't see it (split across statements, or called as `MaybeUninit::assume_init(x)`), passes every check but Miri. Nothing defined can tell.
   - Leaky tap: a `source` check reads one file, so moving the `unsafe` into `src/lib.rs` or a new module passes core, stretch 2 and stretch 3 without Miri. With Miri, its checks still find the undefined behaviour there.
-  - Phrase book: a double free, or freeing with the wrong allocator, is caught only by Miri. The counting tests catch a leak.
+  - Pocket translator: a double free, or freeing with the wrong allocator, is caught only by Miri. The counting tests catch a leak.
   - Parcel scanner: shrinking the crash by hand is taught, not checked. Any input that crashes the starter's parser makes a valid regression test.
   - Coat check: whether the `// SAFETY:` comments and the `# Invariants` section are true. Clippy only checks that they are there.
 - **Parked engine notes.** Found during the build and left for later, since they affect every level: a `source` check also matches text inside string literals; a regression test that fails after the fix shows its row with no output; and a learner who prints a summary line with the right counts can hide a crash, though the stage still fails.

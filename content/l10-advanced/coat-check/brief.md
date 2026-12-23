@@ -36,7 +36,7 @@ The Miri check runs once the stage's other checks pass. Where the nightly isn't 
 
 All but the fourth happen inside an `unsafe` block; the fourth is written `unsafe impl`, as in `unsafe impl Send for Thing {}`. For a union, it's reading a field that's unsafe: assigning to one is safe.
 
-The Reference's list of unsafe operations today is longer: it also counts calling a function marked with `#[target_feature]` from code without those features, declaring an `extern` block, which from the 2024 edition must be written `unsafe extern`, and applying an unsafe attribute such as `no_mangle`, which the 2024 edition makes you write as `#[unsafe(no_mangle)]`. Phrase book meets those last two.
+The Reference's list of unsafe operations today is longer: it also counts calling a function marked with `#[target_feature]` from code without those features, declaring an `extern` block, which from the 2024 edition must be written `unsafe extern`, and applying an unsafe attribute such as `no_mangle`, which the 2024 edition makes you write as `#[unsafe(no_mangle)]`. Pocket translator meets those last two.
 
 **What it doesn't allow.** Everything else. The borrow checker still checks every reference inside the block, the types still have to match, and indexing a slice is still bounds-checked. `unsafe` doesn't switch anything off. It's you telling the compiler "I've checked the rules you can't check here", and if you're wrong, the behaviour of the whole program is undefined: not a crash you can count on, but anything at all, including passing its tests.
 

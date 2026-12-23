@@ -1,5 +1,5 @@
 id = "l10-phrase-book"
-title = "Phrase book"
+title = "Pocket translator"
 level = 10
 order = 70
 kind = "extend"
