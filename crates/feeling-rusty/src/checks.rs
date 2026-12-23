@@ -636,17 +636,9 @@ fn crashed_message(unfinished: &[String]) -> String {
 /// and panic message land when the binary dies before printing its failures.
 fn stdout_after_the_last_result(stdout: &str) -> String {
     let lines: Vec<&str> = stdout.lines().collect();
-    let reported = |l: &str| {
-        l.strip_prefix("test ")
-            .and_then(|rest| rest.rsplit_once(" ... "))
-            .is_some_and(|(_, verdict)| {
-                let v = verdict.trim();
-                v == "ok" || v.starts_with("FAILED") || v.starts_with("ignored")
-            })
-    };
     let from = lines
         .iter()
-        .rposition(|l| reported(l) || l.starts_with("running "))
+        .rposition(|l| is_verdict_line(l) || tests_announced(l).is_some())
         .map_or(0, |at| at + 1);
     lines[from..]
         .iter()
@@ -1062,13 +1054,64 @@ fn after_a_crash(
     (tests, output)
 }
 
+/// A libtest line reporting one test: `test name ... ok`, `... FAILED` or `... ignored`.
+fn is_verdict_line(line: &str) -> bool {
+    line.strip_prefix("test ")
+        .and_then(|rest| rest.rsplit_once(" ... "))
+        .is_some_and(|(_, verdict)| {
+            let v = verdict.trim();
+            v == "ok" || v.starts_with("FAILED") || v.starts_with("ignored")
+        })
+}
+
+/// The number of tests in libtest's header line, `running 3 tests`.
+fn tests_announced(line: &str) -> Option<usize> {
+    let n = line.strip_prefix("running ")?;
+    let n = n
+        .strip_suffix(" tests")
+        .or_else(|| n.strip_suffix(" test"))?;
+    n.parse().ok()
+}
+
+/// Did libtest finish the run and print its own summary? The summary comes after the last test's
+/// verdict, and its passed, failed and ignored add up to the count libtest announced at the start,
+/// so a summary-looking line the learner's code printed, which libtest dumps on stdout when the
+/// binary dies, doesn't pass for one. An exit status says nothing: a test that calls
+/// `process::exit(0)` ends the run with status 0 and no summary.
+fn libtest_finished(stdout: &str) -> bool {
+    static SUMMARY: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(
+            r"^test result: (?:ok|FAILED)\. (\d+) passed; (\d+) failed; (\d+) ignored;",
+        )
+        .unwrap()
+    });
+    let lines: Vec<&str> = stdout.lines().collect();
+    let Some((header, announced)) = lines
+        .iter()
+        .enumerate()
+        .find_map(|(i, l)| tests_announced(l).map(|n| (i, n)))
+    else {
+        return false;
+    };
+    let after = lines
+        .iter()
+        .rposition(|l| is_verdict_line(l))
+        .map_or(header, |at| at.max(header));
+    lines[after + 1..].iter().any(|l| {
+        SUMMARY.captures(l).is_some_and(|c| {
+            let n = |i: usize| c[i].parse::<usize>().unwrap_or(usize::MAX / 4);
+            n(1) + n(2) + n(3) == announced
+        })
+    })
+}
+
 /// A test run's stderr, tidied. Cargo's "test failed, to rerun pass ..." trailer adds nothing the
 /// test list doesn't say, once libtest has finished, so it goes. If libtest didn't finish (an
 /// abort, a signal), the trailer stays: it names the signal. Under Miri, its report ends
 /// "error: aborting due to ..." before the trailer, and says more than the trailer does.
 fn test_run_stderr(under: Under, ran: &Ran, tests_ran: bool) -> String {
     let mut diagnostics = tidy_stderr(&ran.stderr);
-    let reported = ran.stdout.contains("test result: ")
+    let reported = libtest_finished(&ran.stdout)
         || (under == Under::Miri && diagnostics.contains("error: aborting due to"));
     if tests_ran
         && reported
@@ -1177,7 +1220,7 @@ async fn run_tests_noting_a_stop(
             Ended::Normally,
         );
     }
-    let finished = ran.success || ran.stdout.contains("test result: ");
+    let finished = libtest_finished(&ran.stdout);
     let miri_found = under == Under::Miri && diagnostics.contains("error: aborting due to");
     let mut ended = Ended::Normally;
     if !finished && miri_found {
@@ -1187,7 +1230,7 @@ async fn run_tests_noting_a_stop(
         (tests, diagnostics) = after_a_crash(&ran.stdout, expected, &diagnostics);
     }
     sort_as_written(&mut tests, expected);
-    let (status, message) = tests_verdict(target, ran.success, &tests);
+    let (status, message) = tests_verdict(target, ran.success && ended != Ended::Died, &tests);
     (
         CheckItem {
             kind: under.kind(),
@@ -2257,6 +2300,111 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
         assert!(i.output.contains("SIGABRT"), "{}", i.output);
     }
 
+    const EXITS_EARLY: &str = "#[test]\nfn a_first() {}\n\n#[test]\nfn b_exits() {\n    std::thread::sleep(std::time::Duration::from_millis(500));\n    std::process::exit(0);\n}\n\n#[test]\nfn c_last() {\n    std::thread::sleep(std::time::Duration::from_millis(2000));\n}\n";
+
+    #[tokio::test]
+    async fn a_test_that_exits_with_status_zero_fails_the_run_as_a_crash() {
+        let work = tempfile::tempdir().unwrap();
+        let dir = work.path().join("crate");
+        crate_with_tests(&dir, &[("core", EXITS_EARLY)]);
+        let env = CheckEnv::new(work.path().join("target"), work.path().join("scratch"));
+        let names = strings(&["a_first", "b_exits", "c_last"]);
+        let i = run_tests(&dir, &env, "core", &[], Some(&names), "Tests".into()).await;
+        assert_eq!(i.status, Outcome::Failed, "{}", i.output);
+        assert_eq!(
+            rows_of(&i),
+            ["a_first passed", "b_exits not-run", "c_last not-run"]
+        );
+        assert!(
+            i.output
+                .starts_with(&crashed_message(&strings(&["b_exits", "c_last"]))),
+            "{}",
+            i.output
+        );
+    }
+
+    #[tokio::test]
+    async fn a_test_that_exits_with_status_zero_fails_under_miri_too() {
+        let work = tempfile::tempdir().unwrap();
+        let dir = work.path().join("crate");
+        crate_with_tests(&dir, &[("core", EXITS_EARLY)]);
+        let env = CheckEnv::new(work.path().join("target"), work.path().join("scratch"));
+        assert_miri_installed(&env).await;
+        let stage = miri_stage(
+            vec![CheckSpec::default_test(), miri_check()],
+            &["a_first", "b_exits", "c_last"],
+        );
+        let challenge = challenge_in(&dir, vec![stage.clone()]);
+        let alone = Stage {
+            checks: vec![miri_check()],
+            ..stage
+        };
+        let r = run_stage(&challenge, &alone, &dir, &dir, &env).await;
+        let miri = &r.items[0];
+        assert_eq!(miri.status, Outcome::Failed, "{}", miri.output);
+        assert!(
+            miri.output
+                .starts_with("The test run stopped before it finished"),
+            "{}",
+            miri.output
+        );
+        assert!(
+            miri.tests.iter().any(|t| t.status == "not-run"),
+            "{:?}",
+            miri.tests
+        );
+    }
+
+    #[tokio::test]
+    async fn a_summary_the_learner_printed_before_an_abort_does_not_pass_for_libtests() {
+        let work = tempfile::tempdir().unwrap();
+        let dir = work.path().join("crate");
+        crate_with_tests(
+            &dir,
+            &[(
+                "core",
+                "#[test]\nfn a_finds_one() {\n    assert_eq!(aborts::look_up(0), 1);\n}\n\n#[test]\nfn b_missing() {\n    std::thread::sleep(std::time::Duration::from_millis(500));\n    println!(\"running the lookup\");\n    println!(\"test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\");\n    aborts::look_up(9);\n}\n",
+            )],
+        );
+        std::fs::write(dir.join("src/lib.rs"), PANICS_ACROSS_FFI).unwrap();
+        let env = CheckEnv::new(work.path().join("target"), work.path().join("scratch"));
+        let names = strings(&["a_finds_one", "b_missing"]);
+        let i = run_tests(&dir, &env, "core", &[], Some(&names), "Tests".into()).await;
+        assert_eq!(i.status, Outcome::Failed);
+        assert_eq!(rows_of(&i), ["a_finds_one passed", "b_missing not-run"]);
+        assert!(
+            i.output
+                .starts_with(&crashed_message(&strings(&["b_missing"]))),
+            "{}",
+            i.output
+        );
+        assert!(i.output.contains("running the lookup"), "{}", i.output);
+        assert!(
+            i.output.contains("panicked at src/lib.rs:3:"),
+            "{}",
+            i.output
+        );
+    }
+
+    #[test]
+    fn only_libtests_own_summary_says_the_run_finished() {
+        let done = "\nrunning 2 tests\ntest a ... ok\ntest b ... FAILED\n\nfailures:\n\n---- b stdout ----\ntest result: ok. 9 passed; 0 failed; 0 ignored;\n\nfailures:\n    b\n\ntest result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
+        assert!(libtest_finished(done));
+        assert!(libtest_finished(
+            "\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n"
+        ));
+        // Died: the only summary is the learner's, and its counts aren't libtest's.
+        assert!(!libtest_finished(
+            "\nrunning 2 tests\ntest a ... ok\ntest result: ok. 9 passed; 0 failed; 0 ignored;\n"
+        ));
+        // A summary before the last verdict isn't the end of the run.
+        assert!(!libtest_finished(
+            "\nrunning 2 tests\ntest result: ok. 2 passed; 0 failed; 0 ignored;\ntest a ... ok\n"
+        ));
+        assert!(!libtest_finished("\nrunning 2 tests\ntest a ... ok\n"));
+        assert!(!libtest_finished(""));
+    }
+
     #[test]
     fn the_text_after_the_last_result_is_what_libtest_had_captured() {
         let stdout = "\nrunning 3 tests\ntest a ... ok\nlooking up phrase 9\n\nthread 'b' (1) panicked at src/ffi.rs:139:45:\nno such phrase\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n";
@@ -2271,6 +2419,11 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
         assert_eq!(
             stdout_after_the_last_result("running 1 test\ntest a ... ok\n"),
             ""
+        );
+        // The learner's own "running ..." line is theirs, not libtest's header.
+        assert_eq!(
+            stdout_after_the_last_result("\nrunning 1 test\nrunning the lookup\nboom\n"),
+            "running the lookup\nboom"
         );
     }
 
