@@ -1,0 +1,18 @@
+[workspace]
+members = ["badge-derive"]
+
+[package]
+name = "l10-name-badge"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+badge-derive = { path = "badge-derive" }
+
+[dev-dependencies]
+# Stretch 3's tests compile badge-derive/src/expand.rs as a module of their
+# own, to call derive_badge directly, so they need the crates it uses.
+# span-locations lets a test ask which line and column an error points at.
+syn = { version = "2", features = ["derive"] }
+quote = "1"
+proc-macro2 = { version = "1", features = ["span-locations"] }
