@@ -29,7 +29,7 @@ The default is `= 12` after `SEATS`'s type. The impl is `impl<const N: usize> Se
 
 ---
 
-The default goes on the `struct` line, not the `impl`. In `find_block`, the `const` block comes first, and its condition is the brief's two limits on `K`. The search after it is the only part that runs with the program, and its answer is a seat number, not an index.
+In `find_block`, the `const` block comes first, and its condition is the brief's two limits on `K`, joined with `&&`. The search after it is the only part that runs with the program; walk the windows with their positions, and remember its answer is a seat number, not an index.
 
 <!-- stage: stretch3 -->
 The picker is handed a row and hands back a reference into it. The method has to read which seat that was, and then change the same row. Think about how long the picker's borrow needs to last for both of those to be allowed.

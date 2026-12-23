@@ -179,7 +179,7 @@ The coats here are `&'static str`s, numbers and `Tally`s, none of them on the he
 
 As in the core, `tests/stretch1_freed.rs` counts bytes with its own allocator, and fails with "the carousel's pegs were never freed: does Drop turn the pointer back into a boxed slice?" if `Drop` hands the coats back without freeing the pegs.
 
-One mistake no test can catch cleanly: leave the `%` out of the ring arithmetic and `add` goes past the end of the allocation. That's undefined behaviour, and on the stable toolchain the test binary may crash ("signal: 10, SIGBUS", SIGSEGV or SIGABRT), may hang until the runner stops it after 30 seconds, or may even pass, and the runner shows no rows for the tests that hadn't finished. Miri says what happened: "Undefined Behavior: memory access failed: attempting to access 16 bytes, but got alloc50007+0x20 which is at or beyond the end of the allocation of size 32 bytes".
+One mistake no test can catch cleanly: leave the `%` out of the ring arithmetic and `add` goes past the end of the allocation. That's undefined behaviour, and on the stable toolchain the test binary may crash (cargo reports "signal: 10, SIGBUS", SIGSEGV or SIGABRT), may hang until the runner stops it after 30 seconds, or may even pass. When it crashes, the runner says "The test run stopped before it finished: the test program crashed or was aborted, so some tests have no result.", names the tests that hadn't finished, which show as not run, and ends with cargo's line naming the signal. Miri says what happened: "Undefined Behavior: memory access failed: attempting to access 16 bytes, but got alloc50007+0x20 which is at or beyond the end of the allocation of size 32 bytes".
 
 <!-- stage: stretch2 -->
 `hang` checks there's a free peg every time, and a `get` that looks down the queue would check the position every time. A caller who already knows the answer, say inside a loop up to `len()`, can skip the check, if they promise. That promise is what an `unsafe fn` is.
@@ -265,7 +265,7 @@ This indicates a bug in the program. This Undefined Behavior check is optional, 
 thread caused non-unwinding panic. aborting.
 ```
 
-That panic can't unwind, so it ends the whole test binary, and the tests still running get no result. Miri reports it as:
+That panic can't unwind, so it ends the whole test binary: the runner says the test run stopped before it finished, and names the tests that have no result. Miri reports it as:
 
 ```
 error: Undefined Behavior: entering unreachable code

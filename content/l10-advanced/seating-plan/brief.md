@@ -194,7 +194,7 @@ Put a `const { assert!(..) }` at the start of `find_block` that fails unless `K`
 What the tests read:
 
 - One test sends rows of 3, 12 and 40 seats through a generic helper, `fn free_in<R: SeatRow>(row: &R)`, which needs `[Seat; N]` itself to implement the trait. An impl for slices, `impl SeatRow for [Seat]`, works on arrays through a method call but not through that bound: **E0277** "the trait bound `[Seat; 3]: SeatRow` is not satisfied".
-- No test can make a build fail, so one test reads the `.rs` files under `src/` as text, with `//` comments and all spacing removed, and looks for a `const { assert!(` block. An `assert!` without `const` around it would check the same numbers while the program runs, and that test fails, saying what's missing. The test can't tell which condition you assert, so asserting the right one is taught, not checked.
+- No test can make a build fail, so one test reads the `.rs` files under `src/` as text, with `//` comments and all spacing removed, and looks for a `const { assert!(` block. Write it with a plain `assert!`: `std::assert!`, or `if` with `panic!` inside the `const` block, does the same job but isn't what the test looks for. An `assert!` without `const` around it would check the same numbers while the program runs, and that test fails, saying what's missing. The test can't tell which condition you assert, so asserting the right one is taught, not checked.
 - The tests build their rows with a helper, `row::<N>(&[...])`, which takes a fresh plan's first row and books the seats whose numbers it's given.
 
 <!-- stage: stretch3 -->
@@ -248,7 +248,7 @@ error[E0502]: cannot borrow `self.seats[_][_]` as mutable because it is also bor
     |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ mutable borrow occurs here
 ```
 
-Writing `&'a mut self` takes the first error away and leaves the second. What the method needs is a picker that works for a borrow of any length, including one that ends inside the method, and that's a higher-ranked trait bound: `for<'a>` in front of the trait reads "for every lifetime `'a`". The Reference's page on trait bounds has the rule, with a closure called on a local.
+Writing `&'a mut self` takes the first error away and leaves the second. If your loop goes through `&mut self.seats` and reaches the seat in a closure, such as `.and_then(|i| row.get_mut(i))`, the second error is **E0500** "closure requires unique access to `*row` but it is already borrowed" instead: the same borrow, held for `'a`. What the method needs is a picker that works for a borrow of any length, including one that ends inside the method, and that's a higher-ranked trait bound: `for<'a>` in front of the trait reads "for every lifetime `'a`". The Reference's page on trait bounds has the rule, with a closure called on a local.
 
 `Fn(&[Seat; SEATS]) -> &Seat`, with the lifetimes left out, is the same bound: lifetimes elided in `Fn(..)` are higher-ranked. So the elided form passes too, and the tests can't tell the two apart; this stage asks you to write `for<'a>` so you've seen what the short form means.
 

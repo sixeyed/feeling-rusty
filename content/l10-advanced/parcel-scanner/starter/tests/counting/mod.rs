@@ -22,8 +22,7 @@ thread_local! {
 pub struct Counting;
 
 fn count_one() {
-    // `try_with` because a thread that's shutting down may free memory
-    // after its count has gone; those frees aren't counted anyway.
+    // `try_with`, not `with`, so counting can never panic inside the allocator.
     let _ = ALLOCATIONS.try_with(|count| count.set(count.get() + 1));
 }
 

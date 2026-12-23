@@ -46,9 +46,11 @@ fn the_target_lets_a_panic_in_the_parser_through() {
     let outcome = panic::catch_unwind(AssertUnwindSafe(|| {
         fuzz_one(b"name: Ada Lovelace", |_| panic!("the parser fell over"));
     }));
-    let payload = outcome.expect_err(
-        "a panic in the parser is the bug the fuzzer is looking for: the target must let it through, not catch it",
-    );
+    let Err(payload) = outcome else {
+        panic!(
+            "a panic in the parser is the bug the fuzzer is looking for: the target must let it through, not catch it"
+        );
+    };
     assert_eq!(
         payload.downcast_ref::<&str>().copied(),
         Some("the parser fell over"),

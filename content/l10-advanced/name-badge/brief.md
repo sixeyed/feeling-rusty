@@ -13,7 +13,7 @@ pub fn derive_badge(input: DeriveInput) -> syn::Result<TokenStream>
 
 `lib.rs` parses the compiler's tokens into a `syn::DeriveInput` and calls `derive_badge`; if that gives back an error, `into_compile_error` turns it into a compile error for the user. Keeping the work in a function of `proc_macro2` types, not the compiler's own `proc_macro` ones, is the usual way to write a macro you can test, and stretch 3's tests call it directly.
 
-**Keep `expand.rs` to itself.** Stretch 3's tests compile `expand.rs` a second time, as a module of the test crate, so it can only use what it would find there: `syn`, `quote`, `proc_macro2`, `std`, and modules of its own. Splitting it is fine: `mod options;` in `expand.rs` with the code in `badge-derive/src/expand/options.rs` works in both crates. What doesn't work is reaching outside it. `crate::` and `super::` mean the test crate there, not `badge-derive`, and `proc_macro` only exists inside a proc-macro crate. You'll see it only in stretch 3, as errors that point at `tests/../badge-derive/src/expand.rs`: **E0425** "cannot find function `...` in the crate root" (or "in module `super`"), and **E0432** "unresolved import `proc_macro`". Move whatever it was into `expand.rs` or a module under `expand/`.
+**Keep `expand.rs` to itself.** Stretch 3's tests compile `expand.rs` a second time, as a module of the test crate, so it can only use what it would find there: `syn`, `quote`, `proc_macro2`, `std`, and modules of its own. Splitting it is fine: `mod options;` in `expand.rs` with the code in `badge-derive/src/expand/options.rs` works in both crates. What doesn't work is reaching outside it. `crate::` and `super::` mean the test crate there, not `badge-derive`, and `proc_macro` is only in scope in a proc-macro crate, and only works while a macro runs. You'll see it only in stretch 3, as errors that point at `tests/../badge-derive/src/expand.rs`: **E0425** "cannot find function `...` in the crate root" (or "in module `super`"), and **E0432** "unresolved import `proc_macro`". Move whatever it was into `expand.rs` or a module under `expand/`.
 
 **The first build** compiles `syn` twice, once for the macro and once for stretch 3's tests, which takes a few seconds. After that, each change to the macro rebuilds only the macro and the tests.
 
@@ -25,7 +25,7 @@ eprintln!("{tokens}");
 Ok(tokens)
 ```
 
-It prints when the compiler runs the macro, while the tests are being built: in a terminal in the challenge's folder, `cargo test --test core` shows it in the output of every build until you take it out (cargo only rebuilds when something has changed, so change the macro or the test file to see it again). The runner shows a build's output only when the build fails. Take the line out when you're done.
+It prints when the compiler runs the macro, while the tests are being built: in a terminal in the challenge's folder, `cargo test --test core` shows it every time you run it, until you take it out: cargo keeps what a build printed and shows it again when nothing has changed. The runner shows a build's output only when the build fails. Take the line out when you're done.
 
 **When the macro goes wrong**, the errors mostly point at `#[derive(Badge)]` in the test file rather than at your code, because that's where the code you generated is. Three you're likely to meet, as rustc 1.100 prints them:
 

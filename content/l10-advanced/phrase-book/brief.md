@@ -19,7 +19,7 @@ The standard book has the keys `hello`, `thank-you`, `station`, `bill` and `my-n
 
 **`c_char` has no sign you can count on.** C's `char` is signed on some targets and unsigned on others: Rust's `std::ffi::c_char` is `i8` on macOS and on x86-64 Linux, and `u8` on ARM Linux, which is what the app's container runs on an Apple Silicon Mac. Code that writes `i8` or `u8` where it means `c_char` builds on one and fails on the other with **E0308** "mismatched types". Always name `c_char`, and turn a `*const u8` into a `*const c_char` with `.cast::<c_char>()`.
 
-**Miri.** Each stage has a `miri` check, which runs that stage's tests under Miri once the others pass, as in Coat check and Leaky tap. Miri can't run most C functions, since it isn't running the C library, only Rust; it has its own versions of a few, including `strlen`, `malloc`, `free` and `memcpy`, and stops at the rest with "unsupported operation: can't call foreign function". The tests only call those few, so Miri runs every test here. Don't call any other C function from your code either: C's `strncpy` would work, and stop Miri.
+**Miri.** Each stage has a `miri` check, which runs that stage's tests under Miri once the others pass, as in Coat check and Leaky tap. Where the pinned nightly isn't installed, the check shows as skipped with the command that installs it, `rustup toolchain install nightly-2026-12-23 --profile minimal --component miri,rust-src`, and the stage's other checks decide. Miri can't run most C functions, since it isn't running the C library, only Rust; it has its own versions of a few, including `strlen`, `malloc`, `free` and `memcpy`, and stops at the rest with "unsupported operation: can't call foreign function". The tests only call those few, so Miri runs every test here. Don't call any other C function from your code either: C's `strncpy` would work, and stop Miri.
 
 <!-- stage: core -->
 First, hand a phrase to C.
@@ -157,11 +157,24 @@ The tests call it in three ways: by its Rust path; as a value of type `unsafe ex
 
 The tests pass their language and key as C string literals: `c"en"` is a `&'static CStr`, written like a string literal with a `c` in front (since Rust 1.77), and the compiler adds the NUL, so `c"en".as_ptr()` is exactly the pointer C would pass.
 
-The calls a careless function can't survive are in files of their own, each with its own row: `tests/stretch2_errors.rs` for the unknown phrase, the key that isn't UTF-8 and the buffers that are too small, and `tests/stretch2_nulls.rs` for null pointers. When one of these goes wrong it doesn't fail an assertion: it ends the whole test program, so the tests in that file that had already finished keep their result, and the one that was running has none.
+The calls a careless function can't survive are in files of their own, each with its own row: `tests/stretch2_errors.rs` for the unknown phrase, the key that isn't UTF-8 and the buffers that are too small, and `tests/stretch2_nulls.rs` for null pointers. When one of these goes wrong it doesn't fail an assertion: it ends the whole test program. The tests in that file that had already finished keep their result and the rest have none, and since a file's tests run side by side, that can be every one of them. The runner says so first:
 
-A panic inside `phrase_book_lookup`, from an `unwrap`, say, or slicing past the end of `out`, prints your own panic message first, as usual, and then a second panic from the standard library, "panic in a function that cannot unwind", with a long stack backtrace (always printed for this kind of panic), then "thread caused non-unwinding panic. aborting.", and cargo's report that the test program ended with `SIGABRT`.
+```
+The test run stopped before it finished: the test program crashed or was aborted, so some tests have no result.
 
-A null pointer is worse, because what happens to it is undefined behaviour. In a debug build, as the tests run, a null `out` that reaches `copy_nonoverlapping` is caught by one of the standard library's optional checks, which aborts the same way, with:
+These hadn't finished: an_unknown_phrase_is_reported, a_key_that_is_not_utf8_is_refused, a_buffer_too_small_is_refused.
+```
+
+Then comes what the program printed. A panic inside `phrase_book_lookup`, from an `unwrap`, say, or slicing past the end of `out`, shows your own panic message first, with your file and line (the number after the thread's name changes every run):
+
+```
+thread 'a_buffer_too_small_is_refused' (16885944) panicked at src/ffi.rs:146:5:
+index out of bounds: the len is 12 but the index is 12
+```
+
+then a second panic from the standard library, "panic in a function that cannot unwind", with a long stack backtrace (always printed for this kind of panic), then "thread caused non-unwinding panic. aborting.", and last cargo's report that the test program ended with `(signal: 6, SIGABRT: process abort signal)`.
+
+A null pointer is worse, because what happens to it is undefined behaviour. In a debug build, as the tests run, a null `out` that reaches `copy_nonoverlapping` is caught by one of the standard library's optional checks, which aborts the same way. Its panic line names a file in the standard library, not yours, and its message is:
 
 ```
 unsafe precondition(s) violated: ptr::copy_nonoverlapping requires that both pointer arguments are aligned and non-null and the specified memory ranges do not overlap

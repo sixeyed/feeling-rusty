@@ -164,15 +164,17 @@ They check that no litre is lost when eight threads, started together at a `Barr
 
 ```text
 error: creating a mutable reference to mutable static
-  --> src/usage.rs:73:14
+  --> src/usage.rs:74:14
    |
-73 |     unsafe { TARIFF.get_or_insert_with(Tariff::load) }
+74 |     unsafe { TARIFF.get_or_insert_with(Tariff::load) }
    |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ mutable reference to mutable static
    |
    = note: mutable references to mutable statics are dangerous; it's undefined behavior if any other pointer to the static is used or if any other reference is created for the static while the mutable reference lives
 ...
    = note: `#[deny(static_mut_refs)]` (part of `#[deny(rust_2024_compatibility)]`) on by default
 ```
+
+(Put back in place of line 74, it also warns that `tariff`, on line 71, is unused.)
 
 The method call takes `&mut TARIFF` without your writing `&mut`. Someone silenced the error with `&raw mut`, which makes a raw pointer without a reference, and the reference is still made, one step later, where the lint can't see it.
 
