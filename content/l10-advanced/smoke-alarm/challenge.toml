@@ -32,7 +32,7 @@ checks = [
   { kind = "test" },
   { kind = "test", target = "stretch2_celsius", features = ["celsius"] },
   { kind = "unit" },
-  { kind = "source", file = "src/reading.rs", needs = ["cfg_attr"], message = "Make the dead_code expectation on celsius_tenths depend on the feature with cfg_attr" },
+  { kind = "source", file = "src/reading.rs", needs = ["cfg_attr", "not(feature"], message = "Make the dead_code expectation on celsius_tenths depend on the feature with cfg_attr" },
   { kind = "clippy" },
 ]
 

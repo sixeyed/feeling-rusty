@@ -50,3 +50,29 @@ mod without_the_feature {
         );
     }
 }
+
+/// Only built without the feature, where there should be no `heat_limit_c`.
+#[cfg(not(feature = "celsius"))]
+mod no_celsius_limit {
+    use super::frame;
+    use l10_smoke_alarm::{Alarm, Alert};
+
+    /// Stands in for `Alarm::heat_limit_c`, leaving the alarm as it was.
+    trait NoCelsiusLimitHere: Sized {
+        fn heat_limit_c(self, _degrees: f32) -> Self {
+            self
+        }
+    }
+
+    impl NoCelsiusLimitHere for Alarm {}
+
+    #[test]
+    fn there_is_no_heat_limit_c_method() {
+        let alarm = Alarm::new().heat_limit_c(0.0);
+        assert_eq!(
+            alarm.check(&frame(700, 211)),
+            Alert::Quiet,
+            "Alarm::heat_limit_c changed the limit without the celsius feature: it should only exist with it"
+        );
+    }
+}

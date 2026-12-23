@@ -5,6 +5,9 @@
 // arm that can never be reached.
 #![deny(unfulfilled_lint_expectations, unreachable_patterns)]
 
+use std::fs;
+use std::path::{Path, PathBuf};
+
 use l10_smoke_alarm::{Alarm, Alert, Reading};
 
 /// A frame from sensor 1 with the given smoke, carbon monoxide and
@@ -80,6 +83,49 @@ fn lib_rs_still_warns_about_allow_attributes() {
         assert!(
             lib.lines().any(|line| line.trim() == lint),
             "keep `{lint}` at the top of src/lib.rs: it's how clippy checks this stage"
+        );
+    }
+}
+
+/// Every `.rs` file under `dir`, with its path and its text.
+fn rust_files(dir: &Path) -> Vec<(PathBuf, String)> {
+    let mut found = Vec::new();
+    for entry in fs::read_dir(dir).expect("src/ can be read") {
+        let path = entry.expect("src/ can be read").path();
+        if path.is_dir() {
+            found.extend(rust_files(&path));
+        } else if path.extension().is_some_and(|extension| extension == "rs") {
+            let text = fs::read_to_string(&path).expect("a file in src/ can be read");
+            found.push((path, text));
+        }
+    }
+    found
+}
+
+#[test]
+fn no_lint_is_allowed_anywhere_else() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    for (path, text) in rust_files(&root.join("src")) {
+        assert!(
+            !text.contains("allow("),
+            "{} has an allow: use #[expect(..., reason = \"...\")] instead",
+            path.strip_prefix(root).unwrap_or(&path).display()
+        );
+    }
+    let manifest = fs::read_to_string(root.join("Cargo.toml")).expect("Cargo.toml can be read");
+    assert!(
+        !manifest.contains("\"allow\"") && !manifest.contains("'allow'"),
+        "Cargo.toml allows a lint: use #[expect(..., reason = \"...\")] in the code instead"
+    );
+    for config in [
+        "clippy.toml",
+        ".clippy.toml",
+        ".cargo/config.toml",
+        ".cargo/config",
+    ] {
+        assert!(
+            !root.join(config).exists(),
+            "{config} changes what the lints check: this stage is about the attributes in the code"
         );
     }
 }

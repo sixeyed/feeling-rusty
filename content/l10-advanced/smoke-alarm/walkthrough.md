@@ -38,7 +38,7 @@ What they change is what the compiler says, and to whom. `#[must_use]` and `#[de
 
 `#[expect]` is `#[allow]` with a tripwire. Both silence the lint, but when stretch 1 starts reading `celsius_tenths`, an `#[allow]` would go on silencing nothing for ever, and an `#[expect]` says "this lint expectation is unfulfilled". The `reason` is for the next reader: the lint's message is shown with it, and clippy's `allow_attributes_without_reason` makes leaving it out a warning.
 
-The clippy lints at the top of `lib.rs` are restriction lints, off unless a crate asks for them, which is why the starter turns them on. A crate can set the same in `Cargo.toml`'s `[lints.clippy]` table, from Level 8.
+The clippy lints at the top of `lib.rs` are restriction lints, off unless a crate asks for them, which is why the starter turns them on. A crate can set the same in `Cargo.toml`'s `[lints.clippy]` table, from Level 8; this stage's tests rule out an `allow` there, since it would silence a lint for the whole crate with no item to hang a reason on.
 
 <!-- stage: stretch1 -->
 The feature is one line in `Cargo.toml`, and each item it adds carries the `cfg`:
@@ -66,7 +66,7 @@ impl Alarm {
 }
 ```
 
-`#[cfg]` works before the compiler checks anything: when the condition is false, the item is gone, as if it had never been written. So without the feature there's no `celsius` to call, to document or to keep compatible, and the stand-in trait in `tests/stretch1.rs` is what answers instead.
+`#[cfg]` works straight after parsing: when the condition is false, the item is removed before any name in it is looked up or any type checked. It has to be valid syntax, and that's all. So without the feature there's no `celsius` to call, to document or to keep compatible, and the stand-in trait in `tests/stretch1.rs` is what answers instead.
 
 `heat_limit_c` converts once, when the alarm is set up, and leaves `check` alone, so there's still one comparison and one field, and a Celsius limit behaves exactly like the same limit in Fahrenheit. The Fahrenheit limit on the alarm and the Celsius reading on the frame are two different things, which is why the frame carries both.
 
@@ -131,7 +131,7 @@ mod tests {
 
 `cfg!` suits `build_info` because both answers are ordinary strings that compile everywhere. It couldn't call `reading.celsius()`: `cfg!` only becomes `true` or `false`, so the code in both branches is still compiled, and without the feature the method isn't there.
 
-The sequence check is the other way round. The field doesn't exist in a release build, so everything that touches it has to be removed with it, by the same `cfg`, and that's the trap: a debug build checks only the debug code. Forget the `cfg` on the line in `new` and `cargo test` is perfectly happy, while `cargo build --release` stops with E0560. Anything behind a `cfg` is only checked in the build that turns it on, so a crate with features and debug-only code needs each combination built, which is what a CI matrix is for. `debug_assert!` is the shorthand when the check needs no state of its own.
+The sequence check is the other way round. The field doesn't exist in a release build, so everything that touches it has to be removed with it, by the same `cfg`, and that's the trap: a debug build checks only the debug code. Forget the `cfg` on the line in `new` and `cargo test` is perfectly happy, while `cargo build --release` stops with E0560. Anything behind a `cfg`, beyond its syntax, is only checked in the build that turns it on, so a crate with features and debug-only code needs each combination built, which is what a CI matrix is for. `debug_assert!` is the shorthand when the check needs no state of its own.
 
 `#[cfg_attr]` keeps the field and makes the expectation true in both builds: expected without the feature, no attribute at all with it. Putting `#[cfg(feature = "celsius")]` on the field instead would work too, but `from_frame` would then need a `cfg` on its struct literal and an unused parameter in one build.
 
