@@ -1,0 +1,47 @@
+id = "l10-coat-check"
+title = "Coat check"
+level = 10
+order = 50
+kind = "write"
+summary = "A cloakroom's carousel of pegs, built on raw pointers behind a safe interface. Write your first unsafe block, a ring buffer that moves coats with read and write, unsafe functions with the promises their callers must keep, and the invariant that holds it all together."
+estimate_minutes = 45
+topics = ["unsafe-basics", "raw-pointers", "unsafe-invariants-and-safety-docs"]
+prerequisites = ["l10-name-badge"]
+
+[[stage]]
+id = "core"
+title = "One peg, one pointer"
+checks = [
+  { kind = "test" },
+  { kind = "source", file = "src/lib.rs", needs = ["unsafe"], message = "Reach the coat through the peg's raw pointer, in an unsafe block" },
+  { kind = "clippy" },
+  { kind = "miri" },
+]
+
+[[stage]]
+id = "stretch1"
+title = "A ring of pegs"
+checks = [
+  { kind = "test" },
+  { kind = "source", file = "src/lib.rs", needs = ["add(", "read(", "write("], message = "Reach each peg with add, and move coats on and off with read and write" },
+  { kind = "clippy" },
+  { kind = "miri" },
+]
+
+[[stage]]
+id = "stretch2"
+title = "Promises the caller keeps"
+checks = [
+  { kind = "test" },
+  { kind = "clippy" },
+  { kind = "miri" },
+]
+
+[[stage]]
+id = "stretch3"
+title = "What must always be true"
+checks = [
+  { kind = "test" },
+  { kind = "clippy" },
+  { kind = "miri" },
+]
