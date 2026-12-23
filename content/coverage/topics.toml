@@ -1892,7 +1892,6 @@ links = [
 ]
 
 # ---- Level 10 ----
-# not yet covered
 [[topic]]
 id = "const-generics"
 level = 10

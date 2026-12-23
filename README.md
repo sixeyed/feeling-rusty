@@ -10,7 +10,7 @@ A challenge is one core exercise plus three stretches, 30–50 minutes in all. E
 
 ## Status
 
-Levels 1 to 9 are complete: 63 challenges covering every topic planned for them. Level 10, "Advanced Rust", has no challenges yet, and Level 11, the Maintainer track, has one; both are greyed out until they're finished. Developed on macOS. CI builds and tests everything on Linux, and the container image is Linux (amd64 and arm64). Windows hasn't been tried yet.
+Levels 1 to 10 are complete: 71 challenges covering every topic planned for them. Level 11, the Maintainer track, has one challenge so far and is greyed out until it's finished. Developed on macOS. CI builds and tests everything on Linux, and the container image is Linux (amd64 and arm64). Windows hasn't been tried yet.
 
 ## Inspiration
 

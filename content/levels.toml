@@ -54,6 +54,7 @@ description = "Async and await on tokio: tasks, timeouts, cancellation, channels
 
 [[level]]
 level = 10
+ready = true
 title = "Advanced Rust"
 description = "Unsafe, macros and the sharper corners of the type system."
 
