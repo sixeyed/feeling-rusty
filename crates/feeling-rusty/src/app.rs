@@ -203,6 +203,19 @@ async fn run_check(app: &Arc<App>, id: &str, hub: &Arc<Hub>) {
     };
     let _ = hub.tx.send(Event::Check(result.clone()));
 
+    // Every check, from the API or the watcher, comes through here: the unlocked stages' test
+    // files go back first if the learner (or `git clean -fdx`) removed them. Putting one back is
+    // a file event, so the watcher asks for one more check, which finds nothing to restore.
+    let unlocked: Vec<String> = challenge
+        .stages
+        .iter()
+        .filter(|s| progress.stage_state(&s.id) != StageState::Locked)
+        .map(|s| s.id.clone())
+        .collect();
+    if let Err(e) = workspace::restore_test_files(challenge, &ws, &unlocked) {
+        eprintln!("warning: could not put back {id}'s test files: {e:#}");
+    }
+
     let starter = challenge.starter_dir();
     for stage in &challenge.stages {
         if progress.stage_state(&stage.id) == StageState::Locked {
@@ -303,7 +316,12 @@ mod tests {
 
     /// An app over the fixture challenge with a history; the challenge isn't started.
     fn app(dir: &Path) -> App {
-        fixture::write(&dir.join("content"), fixture::HISTORY);
+        app_with(dir, fixture::HISTORY)
+    }
+
+    /// An app over the fixture challenge with `history` as its history tables (`""` for none).
+    fn app_with(dir: &Path, history: &str) -> App {
+        fixture::write(&dir.join("content"), history);
         let content = Content::load(&dir.join("content")).unwrap();
         assert!(content.load_errors.is_empty(), "{:?}", content.load_errors);
         let cfg = Config {
@@ -387,5 +405,82 @@ mod tests {
             std::fs::read_to_string(ws.join("src/lib.rs")).unwrap(),
             "// mine\n"
         );
+    }
+
+    /// Start the fixture challenge with `stages` unlocked, run a check and return the app, the
+    /// workspace and each stage's outcome.
+    async fn checked(
+        dir: &Path,
+        history: &str,
+        stages: &[&str],
+    ) -> (Arc<App>, PathBuf, Vec<(String, Outcome)>) {
+        let app = Arc::new(app_with(dir, history));
+        let c = app.content.get("l11-greeter").unwrap();
+        app.start(c).unwrap();
+        for s in stages.iter().skip(1) {
+            app.progress.lock().unwrap().update(&c.id, |p| {
+                p.stages.entry((*s).to_string()).or_default().state = StageState::Active;
+            });
+            workspace::unlock_stage(c, &app.workspace(&c.id), s).unwrap();
+        }
+        let ws = app.workspace(&c.id);
+        let outcomes = check(&app).await;
+        (app, ws, outcomes)
+    }
+
+    async fn check(app: &Arc<App>) -> Vec<(String, Outcome)> {
+        let hub = app.hub("l11-greeter");
+        run_check(app, "l11-greeter", &hub).await;
+        let result = hub.last_check.lock().unwrap().clone().unwrap();
+        result
+            .stages
+            .iter()
+            .map(|s| (s.stage.clone(), s.status))
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn a_check_puts_back_the_unlocked_stages_missing_test_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let (app, ws, before) = checked(dir.path(), "", &["core", "stretch1"]).await;
+        assert_eq!(before.len(), 2, "{before:?}");
+        for f in ["tests/core.rs", "tests/stretch1.rs"] {
+            std::fs::remove_file(ws.join(f)).unwrap();
+        }
+        assert_eq!(check(&app).await, before);
+        assert!(ws.join("tests/core.rs").exists());
+        assert!(ws.join("tests/stretch1.rs").exists());
+    }
+
+    #[tokio::test]
+    async fn a_check_never_makes_a_locked_stages_test_file_or_overwrites_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = Arc::new(app_with(dir.path(), ""));
+        let c = app.content.get("l11-greeter").unwrap();
+        app.start(c).unwrap();
+        let ws = app.workspace(&c.id);
+        // The learner's own edit to the core's tests, which fails, so stretch1 stays locked.
+        let mine = "#[test]\nfn core() {\n    panic!(\"mine\");\n}\n";
+        std::fs::write(ws.join("tests/core.rs"), mine).unwrap();
+        assert_eq!(check(&app).await, [("core".to_string(), Outcome::Failed)]);
+        assert_eq!(
+            std::fs::read_to_string(ws.join("tests/core.rs")).unwrap(),
+            mine
+        );
+        assert!(!ws.join("tests/stretch1.rs").exists());
+    }
+
+    #[tokio::test]
+    async fn a_history_workspace_checks_as_before_after_git_clean() {
+        let dir = tempfile::tempdir().unwrap();
+        let (app, ws, before) = checked(dir.path(), fixture::HISTORY, &["core", "stretch1"]).await;
+        let git = |args: &[&str]| fixture::git(&ws, args);
+        let cleaned = git(&["clean", "-fdx"]);
+        assert!(cleaned.contains("Removing tests/"), "{cleaned}");
+        assert!(!ws.join("tests/core.rs").exists());
+        assert!(ws.join(".git/info/exclude").exists());
+        assert_eq!(check(&app).await, before);
+        assert!(ws.join("tests/stretch1.rs").exists());
+        assert_eq!(git(&["status", "--porcelain", "--untracked-files=all"]), "");
     }
 }

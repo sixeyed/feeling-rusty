@@ -93,7 +93,7 @@ interface TutorMessage { role: "user" | "assistant"; kind: "chat" | "explain" | 
 | GET | `/challenges/{id}` | | `ChallengeDetail` | |
 | POST | `/challenges/{id}/start` | | `ChallengeDetail` | Creates the workspace from the starter. Idempotent. Kicks off a first check. For a challenge with a history the workspace is a git repository replayed from the challenge's patches; where git isn't installed this returns 500 with an `error` that says so, and makes no workspace. |
 | POST | `/challenges/{id}/reset` | | `ChallengeDetail` | Deletes workspace and progress for this challenge, then starts it again, replaying a history from the start. |
-| POST | `/challenges/{id}/check` | | `202` | Run checks now. Results arrive on the event stream. |
+| POST | `/challenges/{id}/check` | | `202` | Run checks now. Results arrive on the event stream. Every check, this one or one the file watcher starts, first puts back any test file of an unlocked stage that's missing from the workspace (never overwriting one that's there). |
 | POST | `/challenges/{id}/hint` | `{ "stage": "core" }` | `ChallengeDetail` | Reveals that stage's next hint. |
 | POST | `/challenges/{id}/give-up` | `{ "stage": "core" }` | `ChallengeDetail` | Marks stage revealed, unlocks the next. |
 | POST | `/challenges/{id}/open` | | `204` | Opens the workspace in VS Code (`code <path>`). 409 if `code` isn't on the PATH. |

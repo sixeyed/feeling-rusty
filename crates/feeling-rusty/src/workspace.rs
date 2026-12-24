@@ -151,6 +151,17 @@ pub fn unlock_stage(challenge: &Challenge, ws: &Path, stage: &str) -> Result<()>
     Ok(())
 }
 
+/// Put back any test file of the `unlocked` stages that's missing from the workspace (deleted by
+/// hand, or by `git clean -fdx`, which removes the ignored ones in a workspace with a history).
+/// Only files the starter provides; one that exists is never overwritten, and a locked stage's
+/// files never appear.
+pub fn restore_test_files(challenge: &Challenge, ws: &Path, unlocked: &[String]) -> Result<()> {
+    for stage in unlocked {
+        unlock_stage(challenge, ws, stage)?;
+    }
+    Ok(())
+}
+
 fn git(dir: &Path, args: &[&str]) -> Result<()> {
     history::run(history::git(dir).args(args)).map(|_| ())
 }
@@ -381,6 +392,22 @@ mod tests {
         unlock_stage(challenge, &ws, "stretch2").unwrap();
         assert!(ws.join("tests/stretch2.rs").exists());
         assert!(ws.join("tests/stretch2_serde.rs").exists());
+    }
+
+    #[test]
+    fn restoring_puts_back_only_the_unlocked_stages_missing_files() {
+        let dir = tempfile::tempdir().unwrap();
+        fixture::write(dir.path(), "");
+        let content = load(dir.path());
+        let challenge = content.get("l11-greeter").unwrap();
+        let ws = dir.path().join("ws");
+        create(challenge, &ws, &["core".into()]).unwrap();
+        std::fs::remove_dir_all(ws.join("tests")).unwrap();
+        std::fs::write(ws.join("src/repro.rs"), "// mine\n").unwrap();
+        restore_test_files(challenge, &ws, &["core".into()]).unwrap();
+        assert!(ws.join("tests/core.rs").exists());
+        assert!(!ws.join("tests/stretch1.rs").exists());
+        assert_eq!(std::fs::read_dir(ws.join("tests")).unwrap().count(), 1);
     }
 
     #[test]
