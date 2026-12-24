@@ -1,0 +1,23 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Tom Birchwood <tbirchwood@example.org>
+Date: Wed, 7 Oct 2026 14:03:00 +0100
+Subject: [PATCH 03/11] report: Loop over the text table's rows directly (#126)
+
+---
+ crates/hourline-report/src/render/text.rs | 3 +--
+ 1 file changed, 1 insertion(+), 2 deletions(-)
+
+diff --git a/crates/hourline-report/src/render/text.rs b/crates/hourline-report/src/render/text.rs
+index e596a71..dfb069c 100644
+--- a/crates/hourline-report/src/render/text.rs
++++ b/crates/hourline-report/src/render/text.rs
+@@ -55,8 +55,7 @@ pub(crate) fn render(report: &Report) -> String {
+         .max()
+         .unwrap_or_default();
+ 
+-    for i in 0..rows.len() {
+-        let (indent, label, time) = &rows[i];
++    for (indent, label, time) in &rows {
+         let width = label_width - indent;
+         let _ = writeln!(out, "{:indent$}{label:<width$}  {time:>time_width$}", "");
+     }

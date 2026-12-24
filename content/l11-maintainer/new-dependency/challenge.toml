@@ -1,0 +1,43 @@
+id = "l11-new-dependency"
+title = "PR #190: one new dependency"
+level = 11
+kind = "issue"
+summary = "A pull request adds one crate to hourline, and it brings eleven more. Review what it pulls in, read what runs at build time, write the dependency policy that would have caught it as a deny.toml, and then do the job in thirty lines of hourline's own."
+estimate_minutes = 60
+topics = ["dependency-audit", "supply-chain-review", "cargo-deny", "unsafe-in-dependencies"]
+prerequisites = ["l11-key-in-history"]
+order = 90
+
+[[stage]]
+id = "core"
+title = "What did it pull in?"
+checks = [
+  { kind = "test" },
+  { kind = "answer", file = "ADDED.txt", expect = "12" },
+  { kind = "answer", file = "TWICE.txt", expect = "glyphspan" },
+  { kind = "answer", file = "SECOND.txt", expect = "wrapline" },
+]
+
+[[stage]]
+id = "stretch1"
+title = "Read what you're about to run"
+checks = [
+  { kind = "test" },
+  { kind = "answer", file = "BUILD.txt", expect = "hueprobe" },
+  { kind = "answer", file = "MISSPELT.txt", expect = "glyhpspan" },
+  { kind = "answer", file = "UNSAFE.txt", expect = "numalign" },
+]
+
+[[stage]]
+id = "stretch2"
+title = "Rule 5 as a deny.toml"
+
+[[stage]]
+id = "stretch3"
+title = "Do without it"
+checks = [
+  { kind = "test" },
+  { kind = "deny" },
+  { kind = "clippy" },
+  { kind = "fmt" },
+]

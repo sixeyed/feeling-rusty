@@ -1,0 +1,47 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Tom Birchwood <tbirchwood@example.org>
+Date: Mon, 30 Nov 2026 13:13:00 +0000
+Subject: [PATCH 33/50] core: Ask a Weekday whether it is the weekend (#139)
+
+---
+ CHANGELOG.md                     | 1 +
+ crates/hourline-core/src/date.rs | 7 ++++++-
+ 2 files changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 52ce177..8549677 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -15,6 +15,7 @@ version number.
+ - `Duration::from_hours_and_minutes`, for programs that use `hourline-core` (#96).
+ - `Timesheet::tags`, every tag a timesheet uses, for programs that use `hourline-core` (#133).
+ - `--dates FROM..TO`, for `--from` and `--to` at once (#135).
++- `Weekday::is_weekend`, for programs that use `hourline-core` (#139).
+ 
+ ### Changed
+ 
+diff --git a/crates/hourline-core/src/date.rs b/crates/hourline-core/src/date.rs
+index 5906aaa..6d5bce8 100644
+--- a/crates/hourline-core/src/date.rs
++++ b/crates/hourline-core/src/date.rs
+@@ -41,6 +41,11 @@ impl Weekday {
+         Weekday::Sunday,
+     ];
+ 
++    /// Whether this is Saturday or Sunday.
++    pub fn is_weekend(self) -> bool {
++        matches!(self, Weekday::Saturday | Weekday::Sunday)
++    }
++
+     /// How many days this is after Monday: 0 for Monday, 6 for Sunday.
+     pub fn days_from_monday(self) -> u8 {
+         self as u8
+@@ -239,7 +244,7 @@ impl Date {
+ 
+     /// Whether the date is a Saturday or a Sunday.
+     pub fn is_weekend(self) -> bool {
+-        matches!(self.weekday(), Weekday::Saturday | Weekday::Sunday)
++        self.weekday().is_weekend()
+     }
+ 
+     /// The first day of this date's month.

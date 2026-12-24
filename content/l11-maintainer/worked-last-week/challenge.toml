@@ -1,0 +1,41 @@
+id = "l11-worked-last-week"
+title = "Issue #131: it worked last week"
+level = 11
+kind = "issue"
+summary = "A client's total went wrong somewhere in forty-nine commits since the last release. Write the test that tells good from bad, let git bisect find the commit, fix it forward without losing what else that commit did, then bisect a second regression past commits that don't build."
+estimate_minutes = 60
+topics = ["bisecting"]
+prerequisites = ["l11-first-issue"]
+order = 30
+
+[[history]]
+branch = "main"
+patches = "history/main"
+tags = { "v0.4.0" = 1 }
+checkout = true
+
+[[stage]]
+id = "core"
+title = "Reproduce it as a test"
+
+[[stage]]
+id = "stretch1"
+title = "Let git bisect find it"
+checks = [
+  { kind = "answer", file = "COMMIT.txt", expect = "86" },
+]
+
+[[stage]]
+id = "stretch2"
+title = "Fix it forward"
+checks = [
+  { kind = "test" },
+  { kind = "regression", test = "repro" },
+]
+
+[[stage]]
+id = "stretch3"
+title = "Step round what doesn't build"
+checks = [
+  { kind = "answer", file = "SLOW_COMMIT.txt", expect = "146" },
+]

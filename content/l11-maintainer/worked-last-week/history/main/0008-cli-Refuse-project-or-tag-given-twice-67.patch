@@ -1,0 +1,75 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Freya Fenwick <ffenwick@example.org>
+Date: Fri, 16 Oct 2026 12:20:00 +0100
+Subject: [PATCH 08/50] cli: Refuse --project or --tag given twice (#67)
+
+---
+ CHANGELOG.md                    |  4 ++++
+ crates/hourline-cli/src/args.rs | 27 +++++++++++++++++++++++++--
+ 2 files changed, 29 insertions(+), 2 deletions(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index e203c17..1f12dd9 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -11,6 +11,10 @@ version number.
+ 
+ - `Date::is_weekend`, for programs that use `hourline-core` (#128).
+ 
++### Changed
++
++- `--project` or `--tag` given twice is refused. The last one given used to win, so `--project acme --project bramble` was a total for `bramble` alone (#67).
++
+ ## [0.4.0] - 2026-10-05
+ 
+ ### Added
+diff --git a/crates/hourline-cli/src/args.rs b/crates/hourline-cli/src/args.rs
+index 67718f1..d3411f6 100644
+--- a/crates/hourline-cli/src/args.rs
++++ b/crates/hourline-cli/src/args.rs
+@@ -118,8 +118,8 @@ fn report_args<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<ReportArgs
+             "--last-week" => set_period(&mut parsed.period, Period::LastWeek)?,
+             "--this-month" => set_period(&mut parsed.period, Period::ThisMonth)?,
+             "--last-month" => set_period(&mut parsed.period, Period::LastMonth)?,
+-            "--project" => parsed.project = Some(value(&mut args, arg)?.to_string()),
+-            "--tag" => parsed.tag = Some(value(&mut args, arg)?.to_string()),
++            "--project" => once(&mut parsed.project, value(&mut args, arg)?, arg)?,
++            "--tag" => once(&mut parsed.tag, value(&mut args, arg)?, arg)?,
+             "--round" => parsed.rounding = Rounding::Nearest(step(value(&mut args, arg)?)?),
+             "--round-up" => parsed.rounding = Rounding::Up(step(value(&mut args, arg)?)?),
+             option if option.starts_with("--") => {
+@@ -158,6 +158,15 @@ fn set_period(period: &mut Option<Period>, chosen: Period) -> Result<(), CliErro
+     Ok(())
+ }
+ 
++/// Sets an option that may be given only once.
++fn once(option: &mut Option<String>, value: &str, name: &str) -> Result<(), CliError> {
++    if option.is_some() {
++        return Err(usage(&format!("give `{name}` only once")));
++    }
++    *option = Some(value.to_string());
++    Ok(())
++}
++
+ /// A date given to `--from` or `--to`.
+ fn date(text: &str) -> Result<Date, CliError> {
+     text.parse().map_err(invalid)
+@@ -244,4 +253,18 @@ mod tests {
+         );
+         assert_eq!(message("export"), "`export` is not a command");
+     }
++
++    #[test]
++    fn refuses_a_project_or_a_tag_given_twice() {
++        assert_eq!(
++            parse("report --project acme --project bramble -")
++                .unwrap_err()
++                .to_string(),
++            "give `--project` only once"
++        );
++        assert_eq!(
++            parse("total --tag a --tag b -").unwrap_err().to_string(),
++            "give `--tag` only once"
++        );
++    }
+ }

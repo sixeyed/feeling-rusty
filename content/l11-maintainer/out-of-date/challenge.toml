@@ -1,0 +1,49 @@
+id = "l11-out-of-date"
+title = "PR #152: out of date with main"
+level = 11
+kind = "issue"
+summary = "Your pull request waited a week and main moved on underneath it. Rebase it, resolve the conflicts so both changes survive, put the fix for the conflict git can't see in the commit that needs it, and leave a tidy, linear history the maintainers will merge."
+estimate_minutes = 60
+topics = ["git-contribution-workflow", "rebasing-and-conflicts"]
+prerequisites = ["l11-changes-requested"]
+order = 50
+
+[[history]]
+branch = "main"
+patches = "history/main"
+
+[[history]]
+branch = "decimal-total"
+from = { branch = "main", patch = 8 }
+patches = "history/decimal-total"
+checkout = true
+
+[[solution_history]]
+branch = "main"
+patches = "history/main"
+
+[[solution_history]]
+branch = "decimal-total"
+from = { branch = "main", patch = 11 }
+patches = "solution/history/decimal-total"
+checkout = true
+
+[[stage]]
+id = "core"
+title = "Bring main in"
+
+[[stage]]
+id = "stretch1"
+title = "The conflict git can't see"
+checks = [
+  { kind = "test" },
+  { kind = "clippy" },
+]
+
+[[stage]]
+id = "stretch2"
+title = "A linear history"
+
+[[stage]]
+id = "stretch3"
+title = "Tidy the branch"

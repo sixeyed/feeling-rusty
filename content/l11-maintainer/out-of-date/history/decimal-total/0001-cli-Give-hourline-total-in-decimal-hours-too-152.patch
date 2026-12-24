@@ -1,0 +1,83 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Jo Fairley <jfairley@example.org>
+Date: Mon, 16 Nov 2026 19:05:00 +0000
+Subject: [PATCH 1/4] cli: Give hourline total in decimal hours too (#152)
+
+Invoices and most timesheet systems want decimal hours, and until now
+the only way to get them was a Markdown or CSV report.
+---
+ crates/hourline-cli/src/commands.rs | 15 +++++++++------
+ crates/hourline-cli/src/lib.rs      |  2 +-
+ tests/cli.rs                        |  8 ++++++++
+ 3 files changed, 18 insertions(+), 7 deletions(-)
+
+diff --git a/crates/hourline-cli/src/commands.rs b/crates/hourline-cli/src/commands.rs
+index bc90f5a..9fa74c1 100644
+--- a/crates/hourline-cli/src/commands.rs
++++ b/crates/hourline-cli/src/commands.rs
+@@ -36,20 +36,20 @@ fn report(args: &ReportArgs, io: &mut Io<'_>) -> Result<(), CliError> {
+     Ok(())
+ }
+ 
+-/// `hourline total`: the total, and the dates it covers when a period was
+-/// given.
++/// `hourline total`: the total, in hours and minutes and then in decimal
++/// hours, and the dates it covers when a period was given.
+ fn total(args: &ReportArgs, io: &mut Io<'_>) -> Result<(), CliError> {
+     let sheet = load_all(&args.files, io)?;
+     let report = Report::build(&sheet, &options(args, io));
++    let time = format!("{} ({} hours)", report.total, report.total.decimal());
+     match report.range {
+         Some(range) if args.period.is_some() => writeln!(
+             io.stdout,
+-            "{} from {} to {}",
+-            report.total,
++            "{time} from {} to {}",
+             range.start().long(),
+             range.end().long()
+         )?,
+-        _ => writeln!(io.stdout, "{}", report.total)?,
++        _ => writeln!(io.stdout, "{time}")?,
+     }
+     Ok(())
+ }
+@@ -206,6 +206,9 @@ mod tests {
+     #[test]
+     fn total_names_its_dates_when_given_a_period() {
+         let (_, output) = run(&["total", "--this-month", "-"], "2026-11-02\n1h internal\n");
+-        assert_eq!(output, "1h 00m from Sun 1 Nov 2026 to Mon 30 Nov 2026\n");
++        assert_eq!(
++            output,
++            "1h 00m (1.00 hours) from Sun 1 Nov 2026 to Mon 30 Nov 2026\n"
++        );
+     }
+ }
+diff --git a/crates/hourline-cli/src/lib.rs b/crates/hourline-cli/src/lib.rs
+index 5b07c5c..31fa6b6 100644
+--- a/crates/hourline-cli/src/lib.rs
++++ b/crates/hourline-cli/src/lib.rs
+@@ -16,7 +16,7 @@
+ //!     today: "2026-11-04".parse()?,
+ //! };
+ //! run(&["total", "-"], &mut io)?;
+-//! assert_eq!(String::from_utf8(stdout)?, "1h 30m\n");
++//! assert_eq!(String::from_utf8(stdout)?, "1h 30m (1.50 hours)\n");
+ //! # Ok::<(), Box<dyn std::error::Error>>(())
+ //! ```
+ 
+diff --git a/tests/cli.rs b/tests/cli.rs
+index 2e0b56e..2739422 100644
+--- a/tests/cli.rs
++++ b/tests/cli.rs
+@@ -90,3 +90,11 @@ fn a_mistake_is_reported_with_its_line() {
+          digits, `-` and `_`, as in `client/project`"
+     );
+ }
++
++#[test]
++fn totals_the_sample_in_decimal_hours_too() {
++    // The figure an invocie needs, after the one people read.
++    let (result, output) = hourline(&["total", "-"], &sample());
++    result.expect("the total runs");
++    assert_eq!(output, "46h 45m (46.75 hours)\n");
++}

@@ -1,0 +1,160 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Tom Birchwood <tbirchwood@example.org>
+Date: Tue, 24 Nov 2026 14:30:00 +0000
+Subject: [PATCH 13/14] cli: Take the Tallowbook key out of the source (#176)
+
+---
+ CHANGELOG.md                        |  2 +-
+ README.md                           |  8 ++++++--
+ crates/hourline-cli/src/commands.rs |  8 +++++++-
+ crates/hourline-cli/src/config.rs   |  6 ------
+ crates/hourline-cli/src/invoice.rs  |  7 ++++---
+ crates/hourline-cli/src/lib.rs      |  1 -
+ tests/cli.rs                        | 22 +++++++++++++++-------
+ 7 files changed, 33 insertions(+), 21 deletions(-)
+ delete mode 100644 crates/hourline-cli/src/config.rs
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 61c46bb..ff0006e 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -9,7 +9,7 @@ version number.
+ 
+ ### Added
+ 
+-- `hourline invoice --project <client>` prints a client's time, by project and in decimal hours, as an import file for Tallowbook, so an invoice no longer means copying the figures across by hand (#97).
++- `hourline invoice --project <client>` prints a client's time, by project and in decimal hours, as an import file for Tallowbook, so an invoice no longer means copying the figures across by hand. The Tallowbook key comes from `TALLOWBOOK_KEY` when hourline is built (#97).
+ 
+ ### Fixed
+ 
+diff --git a/README.md b/README.md
+index b03fdb5..eaa60a0 100644
+--- a/README.md
++++ b/README.md
+@@ -77,7 +77,7 @@ Use `-` as the timesheet to read standard input.
+ ```
+ $ hourline invoice --project acme samples/november.hours
+ tallowbook-import 1
+-key TLWB-K7QM-2XHD-P9RW-4NFT-C3VJ
++key <the key hourline was built with>
+ client acme
+ from 2026-11-02
+ to 2026-11-11
+@@ -86,7 +86,11 @@ line acme/website 9.50
+ total 25.25
+ ```
+ 
+-It takes the same `--from`, `--to`, `--last-month` and `--round` options as `report`.
++It takes the same `--from`, `--to`, `--last-month` and `--round` options as `report`. The key comes from `TALLOWBOOK_KEY` when hourline is built, so build it with yours:
++
++```
++TALLOWBOOK_KEY=<your key> cargo install --path crates/hourline-cli
++```
+ 
+ ## Installing
+ 
+diff --git a/crates/hourline-cli/src/commands.rs b/crates/hourline-cli/src/commands.rs
+index b869c42..2074abc 100644
+--- a/crates/hourline-cli/src/commands.rs
++++ b/crates/hourline-cli/src/commands.rs
+@@ -77,7 +77,13 @@ fn invoice(args: &ReportArgs, io: &mut Io<'_>) -> Result<(), CliError> {
+             "there is no time for {client} to invoice"
+         )));
+     }
+-    let file = invoice::import_file(&report, client, &invoice::account_key());
++    let key = invoice::built_in_key().ok_or_else(|| {
++        CliError::Usage(
++            "this hourline was built without a Tallowbook key: build it with TALLOWBOOK_KEY set"
++                .to_string(),
++        )
++    })?;
++    let file = invoice::import_file(&report, client, &key);
+     io.stdout.write_all(file.as_bytes())?;
+     Ok(())
+ }
+diff --git a/crates/hourline-cli/src/config.rs b/crates/hourline-cli/src/config.rs
+deleted file mode 100644
+index d244de7..0000000
+--- a/crates/hourline-cli/src/config.rs
++++ /dev/null
+@@ -1,6 +0,0 @@
+-//! Settings for sending invoices to Tallowbook (#97).
+-
+-/// Our account's key for Tallowbook's imports.
+-///
+-/// TODO: read this from somewhere else before the release.
+-pub const ACCOUNT_KEY: &str = "TLWB-K7QM-2XHD-P9RW-4NFT-C3VJ";
+diff --git a/crates/hourline-cli/src/invoice.rs b/crates/hourline-cli/src/invoice.rs
+index 0f0634c..b0f5279 100644
+--- a/crates/hourline-cli/src/invoice.rs
++++ b/crates/hourline-cli/src/invoice.rs
+@@ -27,9 +27,10 @@ impl ApiKey {
+     }
+ }
+ 
+-/// Our account's key.
+-pub fn account_key() -> ApiKey {
+-    ApiKey::new(crate::config::ACCOUNT_KEY)
++/// The key this copy of hourline was built with: `TALLOWBOOK_KEY`, as it was
++/// set when hourline was compiled, so that the key isn't in the source.
++pub fn built_in_key() -> Option<ApiKey> {
++    option_env!("TALLOWBOOK_KEY").map(ApiKey::new)
+ }
+ 
+ /// The import file for `client`'s time in `report`, which is grouped by
+diff --git a/crates/hourline-cli/src/lib.rs b/crates/hourline-cli/src/lib.rs
+index ea3eabb..8e38c82 100644
+--- a/crates/hourline-cli/src/lib.rs
++++ b/crates/hourline-cli/src/lib.rs
+@@ -26,7 +26,6 @@ use hourline_core::Date;
+ 
+ mod args;
+ mod commands;
+-mod config;
+ mod error;
+ pub mod invoice;
+ mod period;
+diff --git a/tests/cli.rs b/tests/cli.rs
+index 4e6932a..37c2196 100644
+--- a/tests/cli.rs
++++ b/tests/cli.rs
+@@ -4,7 +4,10 @@
+ use std::fs;
+ use std::path::Path;
+ 
++use hourline_cli::invoice::{import_file, ApiKey};
+ use hourline_cli::{run, CliError, Io};
++use hourline_core::{Filter, Timesheet};
++use hourline_report::{Report, ReportOptions};
+ 
+ /// The sample timesheet in `samples/`.
+ fn sample() -> String {
+@@ -67,16 +70,21 @@ fn totals_a_client_in_decimal_hours_for_an_invoice() {
+ 
+ #[test]
+ fn invoices_a_client_s_projects() {
+-    let (result, output) = hourline(&["invoice", "--project", "acme", "-"], &sample());
+-    result.expect("the invoice runs");
+-    let lines: Vec<&str> = output
+-        .lines()
+-        .filter(|line| !line.starts_with("key "))
+-        .collect();
++    // The tests are built without TALLOWBOOK_KEY, so `hourline invoice`
++    // can't run here: build the file with a key of the test's own.
++    let sheet = Timesheet::parse(&sample()).expect("the sample parses");
++    let options = ReportOptions {
++        filter: Filter::new().project("acme"),
++        ..ReportOptions::default()
++    };
++    let report = Report::build(&sheet, &options);
++    let key = ApiKey::new("TLWB-TEST-0000-0000-0000-0000");
++    let file = import_file(&report, "acme", &key);
+     assert_eq!(
+-        lines,
++        file.lines().collect::<Vec<_>>(),
+         [
+             "tallowbook-import 1",
++            "key TLWB-TEST-0000-0000-0000-0000",
+             "client acme",
+             "from 2026-11-02",
+             "to 2026-11-11",

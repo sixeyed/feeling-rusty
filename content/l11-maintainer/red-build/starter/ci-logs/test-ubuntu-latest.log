@@ -1,0 +1,63 @@
+Pull request #171: job "Test (ubuntu-latest)" on ubuntu-latest.
+The setup steps (checkout and rustup) passed and are left out. The Run, Step:,
+Skipped: and Error: lines are the export's framing; everything between them
+is the command's own output.
+
+Run cargo test --workspace
+   Compiling hourline-core v0.4.0 (/home/runner/work/hourline/hourline/crates/hourline-core)
+   Compiling hourline-report v0.4.0 (/home/runner/work/hourline/hourline/crates/hourline-report)
+   Compiling hourline-cli v0.4.0 (/home/runner/work/hourline/hourline/crates/hourline-cli)
+   Compiling l11-red-build v0.4.0 (/home/runner/work/hourline/hourline)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.28s
+     Running unittests src/lib.rs (target/debug/build/hourline-cli/960ca5f212ea2f3f/out/hourline_cli-960ca5f212ea2f3f)
+
+running 11 tests
+test args::tests::puts_from_and_to_together ... ok
+test args::tests::explains_what_is_wrong ... ok
+test args::tests::reads_a_report_with_options ... ok
+test args::tests::refuses_two_periods ... ok
+test commands::tests::check_lists_overlapping_entries_and_fails ... ok
+test commands::tests::names_the_timesheet_with_the_mistake ... ok
+test commands::tests::says_which_file_cannot_be_read ... ok
+test period::tests::a_week_is_monday_to_sunday ... ok
+test commands::tests::total_names_its_dates_when_given_a_period ... ok
+test period::tests::from_and_to_are_given_as_they_are ... ok
+test period::tests::months_are_calendar_months ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/main.rs (target/debug/build/hourline-cli/148a121ea81b0c5e/out/hourline-148a121ea81b0c5e)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/tags.rs (target/debug/build/hourline-cli/46eaa6e28005358f/out/tags-46eaa6e28005358f)
+
+running 2 tests
+test lists_the_samples_tags ... FAILED
+test lists_tags_alphabetically_with_their_totals ... FAILED
+
+failures:
+
+---- lists_the_samples_tags stdout ----
+
+thread 'lists_the_samples_tags' (989) panicked at crates/hourline-cli/tests/tags.rs:32:9:
+hourline tags samples/november.hours: cannot read samples/november.hours: No such file or directory (os error 2)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- lists_tags_alphabetically_with_their_totals stdout ----
+
+thread 'lists_tags_alphabetically_with_their_totals' (988) panicked at crates/hourline-cli/tests/tags.rs:63:9:
+expected #meeting with 30m, got `#admin    1 entry     30m`
+
+
+failures:
+    lists_tags_alphabetically_with_their_totals
+    lists_the_samples_tags
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p hourline-cli --test tags`
+
+Error: Process completed with exit code 101.

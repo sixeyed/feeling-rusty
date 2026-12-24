@@ -1,0 +1,21 @@
+# hourline's rule 5 for dependencies (CONTRIBUTING.md), for cargo-deny. CI
+# runs `cargo deny check licenses bans sources`.
+
+[licenses]
+# Permissive licences only. Anything not listed is refused.
+allow = ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib"]
+
+[bans]
+# The same crate twice makes a build longer; say so, but don't fail on it.
+multiple-versions = "warn"
+deny = [
+    { crate = "glyhpspan", reason = "one letter away from glyphspan, by someone else: use glyphspan" },
+    { crate = "hueprobe", reason = "its build script watches HOME, SSH_AUTH_SOCK and CARGO_HOME, which colour detection has no use for" },
+]
+
+[sources]
+# crates.io only: no other registry, and no git repositories.
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

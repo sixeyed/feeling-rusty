@@ -1,0 +1,38 @@
+[package]
+name = "l11-callers"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "The hourline workspace root: end-to-end tests that drive all three crates together"
+publish = false
+
+[lib]
+name = "hourline_workspace"
+path = "src/lib.rs"
+
+[features]
+default = ["csv"]
+csv = ["hourline-report/csv", "hourline-cli/csv"]
+
+[dependencies]
+hourline-core = { path = "crates/hourline-core", version = "0.4.0" }
+hourline-report = { path = "crates/hourline-report", version = "0.4.0", default-features = false }
+hourline-cli = { path = "crates/hourline-cli", version = "0.4.0", default-features = false }
+
+# Other people's crates that use hourline-core, built against every change.
+# See callers/README.md.
+[dev-dependencies]
+billsmith = { path = "callers/billsmith" }
+weekboard = { path = "callers/weekboard" }
+
+[workspace]
+members = ["crates/hourline-core", "crates/hourline-report", "crates/hourline-cli"]
+exclude = ["callers"]
+
+[workspace.package]
+version = "0.4.0"
+edition = "2021"
+rust-version = "1.74"
+license = "MIT OR Apache-2.0"
+repository = "https://git.example.org/hourline/hourline"

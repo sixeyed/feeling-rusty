@@ -2082,112 +2082,270 @@ links = [
 [[topic]]
 id = "debugging"
 level = 11
+title = "Finding the cause of a bug"
+links = [
+  { title = "Running a subset of tests by name (The Rust Book)", url = "https://doc.rust-lang.org/book/ch11-02-running-tests.html#running-a-subset-of-tests-by-name" },
+  { title = "Showing function output (The Rust Book)", url = "https://doc.rust-lang.org/book/ch11-02-running-tests.html#showing-function-output" },
+  { title = "dbg! (std docs)", url = "https://doc.rust-lang.org/std/macro.dbg.html" },
+]
 
 [[topic]]
 id = "reading-code"
 level = 11
+title = "Reading someone else's code"
+links = [
+  { title = "Package layout (The Cargo Book)", url = "https://doc.rust-lang.org/cargo/guide/project-layout.html" },
+  { title = "Control scope and privacy with modules (The Rust Book)", url = "https://doc.rust-lang.org/book/ch07-02-defining-modules-to-control-scope-and-privacy.html" },
+  { title = "What is rustdoc? (The rustdoc book)", url = "https://doc.rust-lang.org/rustdoc/what-is-rustdoc.html" },
+]
 
 [[topic]]
 id = "bug-reports"
 level = 11
+title = "Bug reports"
+links = [
+  { title = "Bug reports (Rust Compiler Development Guide)", url = "https://rustc-dev-guide.rust-lang.org/contributing.html#bug-reports" },
+  { title = "About issues (GitHub Docs)", url = "https://docs.github.com/en/issues/tracking-your-work-with-issues/learning-about-issues/about-issues" },
+]
 
 [[topic]]
 id = "regression-tests"
 level = 11
+title = "Regression tests"
+links = [
+  { title = "How to write tests (The Rust Book)", url = "https://doc.rust-lang.org/book/ch11-01-writing-tests.html" },
+  { title = "Integration tests (The Rust Book)", url = "https://doc.rust-lang.org/book/ch11-03-test-organization.html#integration-tests" },
+  { title = "Adding new tests (Rust Compiler Development Guide)", url = "https://rustc-dev-guide.rust-lang.org/tests/adding.html" },
+]
 
 [[topic]]
 id = "state-machines"
 level = 11
+title = "State machines"
+links = [
+  { title = "Defining an enum (The Rust Book)", url = "https://doc.rust-lang.org/book/ch06-01-defining-an-enum.html" },
+  { title = "Match expressions (The Rust Reference)", url = "https://doc.rust-lang.org/reference/expressions/match-expr.html" },
+  { title = "Implementing an object-oriented design pattern (The Rust Book)", url = "https://doc.rust-lang.org/book/ch18-03-oo-design-patterns.html" },
+]
 
 [[topic]]
 id = "buffered-io"
 level = 11
+title = "Buffered input"
+links = [
+  { title = "std::io::BufRead (std docs)", url = "https://doc.rust-lang.org/std/io/trait.BufRead.html" },
+  { title = "std::io::BufReader (std docs)", url = "https://doc.rust-lang.org/std/io/struct.BufReader.html" },
+  { title = "std::io::Read (std docs)", url = "https://doc.rust-lang.org/std/io/trait.Read.html" },
+]
 
 [[topic]]
 id = "changelog"
 level = 11
+title = "Keeping a changelog"
+links = [
+  { title = "Keep a Changelog", url = "https://keepachangelog.com/en/1.1.0/" },
+  { title = "Semantic Versioning", url = "https://semver.org/" },
+]
 
 [[topic]]
 id = "contributing-guides"
 level = 11
+title = "Contributing guides"
+links = [
+  { title = "Setting guidelines for repository contributors (GitHub Docs)", url = "https://docs.github.com/en/communities/setting-up-your-project-for-healthy-contributions/setting-guidelines-for-repository-contributors" },
+  { title = "Orienting yourself to a new project (Open Source Guides)", url = "https://opensource.guide/how-to-contribute/#orienting-yourself-to-a-new-project" },
+]
 
 [[topic]]
 id = "minimal-repro"
 level = 11
+title = "Minimal reproductions"
+links = [
+  { title = "How to create a minimal, reproducible example (Stack Overflow Help Center)", url = "https://stackoverflow.com/help/minimal-reproducible-example" },
+  { title = "Bug reports (Rust Compiler Development Guide)", url = "https://rustc-dev-guide.rust-lang.org/contributing.html#bug-reports" },
+]
 
-# not yet covered
 [[topic]]
 id = "ci-conventions"
 level = 11
+title = "Continuous integration"
+links = [
+  { title = "Continuous integration (The Cargo Book)", url = "https://doc.rust-lang.org/cargo/guide/continuous-integration.html" },
+  { title = "Workflow syntax for GitHub Actions (GitHub Docs)", url = "https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax" },
+  { title = "Understanding GitHub Actions (GitHub Docs)", url = "https://docs.github.com/en/actions/get-started/understand-github-actions" },
+]
 
 [[topic]]
 id = "bisecting"
 level = 11
+title = "Finding a regression with git bisect"
+links = [
+  { title = "git bisect run (git manual)", url = "https://git-scm.com/docs/git-bisect#_bisect_run" },
+  { title = "Binary search (Pro Git)", url = "https://git-scm.com/book/en/v2/Git-Tools-Debugging-with-Git#_binary_search" },
+]
 
 [[topic]]
 id = "api-compatible-changes"
 level = 11
+title = "Changes that don't break callers"
+links = [
+  { title = "Change categories (The Cargo Book)", url = "https://doc.rust-lang.org/cargo/reference/semver.html#change-categories" },
+  { title = "Future proofing (Rust API Guidelines)", url = "https://rust-lang.github.io/api-guidelines/future-proofing.html" },
+  { title = "The deprecated attribute (The Rust Reference)", url = "https://doc.rust-lang.org/reference/attributes/diagnostics.html#the-deprecated-attribute" },
+]
 
 [[topic]]
 id = "pr-descriptions"
 level = 11
+title = "Pull request descriptions"
+links = [
+  { title = "Pull requests (GitHub Docs)", url = "https://docs.github.com/en/pull-requests/reference/pull-requests" },
+  { title = "Linking a pull request to an issue (GitHub Docs)", url = "https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue" },
+  { title = "Write good CL descriptions (Google Engineering Practices)", url = "https://google.github.io/eng-practices/review/developer/cl-descriptions.html" },
+]
 
 [[topic]]
 id = "review-feedback"
 level = 11
+title = "Responding to review"
+links = [
+  { title = "How to handle reviewer comments (Google Engineering Practices)", url = "https://google.github.io/eng-practices/review/developer/handling-comments.html" },
+  { title = "Incorporating feedback in your pull request (GitHub Docs)", url = "https://docs.github.com/en/pull-requests/how-tos/review-pull-requests/incorporating-feedback-in-your-pull-request" },
+]
 
 [[topic]]
 id = "choosing-an-issue"
 level = 11
+title = "Choosing an issue to work on"
+links = [
+  { title = "Finding ways to contribute to open source on GitHub (GitHub Docs)", url = "https://docs.github.com/en/get-started/exploring-projects-on-github/finding-ways-to-contribute-to-open-source-on-github" },
+  { title = "Finding a project to contribute to (Open Source Guides)", url = "https://opensource.guide/how-to-contribute/#finding-a-project-to-contribute-to" },
+]
 
 [[topic]]
 id = "large-codebase-navigation"
 level = 11
+title = "Finding your way round a large codebase"
+links = [
+  { title = "cargo doc (The Cargo Book)", url = "https://doc.rust-lang.org/cargo/commands/cargo-doc.html" },
+  { title = "cargo tree (The Cargo Book)", url = "https://doc.rust-lang.org/cargo/commands/cargo-tree.html" },
+  { title = "Workspaces (The Cargo Book)", url = "https://doc.rust-lang.org/cargo/reference/workspaces.html" },
+]
 
 [[topic]]
 id = "git-contribution-workflow"
 level = 11
+title = "The contribution workflow"
+links = [
+  { title = "Contributing to a project (Pro Git)", url = "https://git-scm.com/book/en/v2/Distributed-Git-Contributing-to-a-Project" },
+  { title = "GitHub flow (GitHub Docs)", url = "https://docs.github.com/en/get-started/using-github/github-flow" },
+]
 
 [[topic]]
 id = "rebasing-and-conflicts"
 level = 11
+title = "Rebasing and resolving conflicts"
+links = [
+  { title = "Rebasing (Pro Git)", url = "https://git-scm.com/book/en/v2/Git-Branching-Rebasing" },
+  { title = "Basic merge conflicts (Pro Git)", url = "https://git-scm.com/book/en/v2/Git-Branching-Basic-Branching-and-Merging#_basic_merge_conflicts" },
+  { title = "Interactive mode (git rebase manual)", url = "https://git-scm.com/docs/git-rebase#INTERACTIVE_MODE" },
+]
 
 [[topic]]
 id = "ci-lint-gates"
 level = 11
+title = "Clippy and rustfmt as CI gates"
+links = [
+  { title = "Continuous integration (Clippy documentation)", url = "https://doc.rust-lang.org/clippy/continuous_integration/index.html" },
+  { title = "Usage (Clippy documentation)", url = "https://doc.rust-lang.org/clippy/usage.html" },
+]
 
 [[topic]]
 id = "static-analysis-in-ci"
 level = 11
+title = "Lints as project policy"
+links = [
+  { title = "The [lints] section (The Cargo Book)", url = "https://doc.rust-lang.org/cargo/reference/manifest.html#the-lints-section" },
+  { title = "Lint levels (The rustc book)", url = "https://doc.rust-lang.org/rustc/lints/levels.html" },
+  { title = "allow-unwrap-in-tests (Clippy configuration)", url = "https://doc.rust-lang.org/clippy/lint_configuration.html#allow-unwrap-in-tests" },
+]
 
 [[topic]]
 id = "secret-scanning"
 level = 11
+title = "Secrets in a repository"
+links = [
+  { title = "Secret scanning (GitHub Docs)", url = "https://docs.github.com/en/code-security/concepts/secret-security/secret-scanning" },
+  { title = "Removing sensitive data from a repository (GitHub Docs)", url = "https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository" },
+  { title = "Secrets Management Cheat Sheet (OWASP)", url = "https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html" },
+]
 
 [[topic]]
 id = "dependency-audit"
 level = 11
+title = "Auditing dependencies"
+links = [
+  { title = "cargo tree --duplicates (The Cargo Book)", url = "https://doc.rust-lang.org/cargo/commands/cargo-tree.html#option-cargo-tree--d" },
+  { title = "The RustSec Advisory Database", url = "https://rustsec.org/" },
+  { title = "cargo-audit (docs.rs)", url = "https://docs.rs/cargo-audit/latest/cargo_audit/" },
+]
 
 [[topic]]
 id = "supply-chain-review"
 level = 11
+title = "Reviewing the supply chain"
+links = [
+  { title = "Build scripts (The Cargo Book)", url = "https://doc.rust-lang.org/cargo/reference/build-scripts.html" },
+  { title = "Security advisory for crates.io: a malicious crate, rustdecimal (Rust Blog)", url = "https://blog.rust-lang.org/2022/05/10/malicious-crate-rustdecimal/" },
+  { title = "cargo vet (The cargo vet book)", url = "https://mozilla.github.io/cargo-vet/" },
+]
 
 [[topic]]
 id = "cargo-deny"
 level = 11
+title = "cargo-deny"
+links = [
+  { title = "The cargo-deny book", url = "https://embarkstudios.github.io/cargo-deny/" },
+  { title = "The licenses check (The cargo-deny book)", url = "https://embarkstudios.github.io/cargo-deny/checks/licenses/index.html" },
+  { title = "Configuring the bans check (The cargo-deny book)", url = "https://embarkstudios.github.io/cargo-deny/checks/bans/cfg.html" },
+]
 
 [[topic]]
 id = "unsafe-in-dependencies"
 level = 11
+title = "Unsafe code in dependencies"
+links = [
+  { title = "Meet safe and unsafe (The Rustonomicon)", url = "https://doc.rust-lang.org/nomicon/meet-safe-and-unsafe.html" },
+  { title = "unsafe-code (The rustc book)", url = "https://doc.rust-lang.org/rustc/lints/listing/allowed-by-default.html#unsafe-code" },
+  { title = "cargo-geiger on GitHub", url = "https://github.com/geiger-rs/cargo-geiger" },
+]
 
 [[topic]]
 id = "semver-checks"
 level = 11
+title = "Checking semver with a tool"
+links = [
+  { title = "cargo-semver-checks on GitHub", url = "https://github.com/obi1kenobi/cargo-semver-checks" },
+  { title = "Major: adding a non-defaulted trait item (The Cargo Book)", url = "https://doc.rust-lang.org/cargo/reference/semver.html#trait-new-item-no-default" },
+  { title = "Semantic Versioning 2.0.0", url = "https://semver.org/" },
+]
 
 [[topic]]
 id = "feature-matrix-testing"
 level = 11
+title = "Testing feature combinations"
+links = [
+  { title = "Command-line feature options (The Cargo Book)", url = "https://doc.rust-lang.org/cargo/reference/features.html#command-line-feature-options" },
+  { title = "Feature unification (The Cargo Book)", url = "https://doc.rust-lang.org/cargo/reference/features.html#feature-unification" },
+  { title = "cargo-hack on GitHub", url = "https://github.com/taiki-e/cargo-hack" },
+]
 
 [[topic]]
 id = "msrv-ci"
 level = 11
+title = "Keeping the MSRV promise"
+links = [
+  { title = "Rust version (The Cargo Book)", url = "https://doc.rust-lang.org/cargo/reference/rust-version.html" },
+  { title = "Verifying rust-version (The Cargo Book)", url = "https://doc.rust-lang.org/cargo/guide/continuous-integration.html#verifying-rust-version" },
+  { title = "incompatible_msrv (Clippy lint list)", url = "https://clippy.rust-lang.org/master/index.html#incompatible_msrv" },
+]

@@ -1,0 +1,8 @@
+[package]
+name = "softhyphen"
+version = "0.1.7"
+authors = ["Petra Lindqvist <petra@lindqvist.example.net>"]
+edition = "2021"
+license = "GPL-3.0-only"
+description = "Where a long word can be broken across two lines"
+repository = "https://git.example.org/plindqvist/softhyphen"

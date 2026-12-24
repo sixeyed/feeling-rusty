@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gil Quayle <gquayle@example.org>
+Date: Tue, 8 Dec 2026 11:58:00 +0000
+Subject: [PATCH 41/50] report: Test the text table with a long project name
+ (#148)
+
+---
+ crates/hourline-report/src/render/text.rs | 12 ++++++++++++
+ 1 file changed, 12 insertions(+)
+
+diff --git a/crates/hourline-report/src/render/text.rs b/crates/hourline-report/src/render/text.rs
+index e6f885e..85b3148 100644
+--- a/crates/hourline-report/src/render/text.rs
++++ b/crates/hourline-report/src/render/text.rs
+@@ -105,4 +105,16 @@ mod tests {
+             "No entries.\n"
+         );
+     }
++
++    #[test]
++    fn widens_the_label_column_for_a_long_name() {
++        let name = "a-very-long-client-name/website";
++        let output = text(
++            &format!("2026-11-02\n1h {name}\n"),
++            &ReportOptions::default(),
++        );
++        assert!(output.contains(&format!("\n{name}  1h 00m\n")), "{output}");
++        let total = format!("\n{:<width$}  1h 00m\n", "Total", width = name.len());
++        assert!(output.contains(&total), "{output}");
++    }
+ }

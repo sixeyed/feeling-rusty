@@ -1,0 +1,21 @@
+[package]
+name = "hourline-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "The hourline command: reports on plain-text timesheets"
+
+[[bin]]
+name = "hourline"
+path = "src/main.rs"
+
+[features]
+default = ["csv"]
+# `--format csv`, through hourline-report's own `csv` feature.
+csv = ["hourline-report/csv"]
+
+[dependencies]
+hourline-core = { path = "../hourline-core", version = "0.4.0" }
+hourline-report = { path = "../hourline-report", version = "0.4.0", default-features = false }

@@ -1,0 +1,36 @@
+id = "l11-first-issue"
+title = "Your first issue"
+level = 11
+kind = "issue"
+summary = "Five open issues on a three-crate timesheet tool: work out which one is ready to pick up, find where its bug really lives, fix it there, bring along the code that relied on it, and finish the pull request to the project's rules."
+estimate_minutes = 60
+topics = ["choosing-an-issue", "large-codebase-navigation"]
+prerequisites = ["l11-issue-quoted-fields"]
+order = 20
+
+[[stage]]
+id = "core"
+title = "Pick the issue and find its code"
+checks = [
+  { kind = "answer", file = "ISSUE.txt", expect = "121" },
+  { kind = "answer", file = "CRATE.txt", expect = "hourline-core" },
+  { kind = "answer", file = "FUNCTION.txt", expect = "week_start" },
+]
+
+[[stage]]
+id = "stretch1"
+title = "Fix it where it goes wrong"
+
+[[stage]]
+id = "stretch2"
+title = "Bring the callers along"
+
+[[stage]]
+id = "stretch3"
+title = "Finish to CONTRIBUTING.md"
+checks = [
+  { kind = "test" },
+  { kind = "regression", test = "regression" },
+  { kind = "clippy" },
+  { kind = "fmt" },
+]

@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Hal Carrow <hcarrow@example.org>
+Date: Fri, 9 Oct 2026 11:47:00 +0200
+Subject: [PATCH 05/50] docs: Show a CSV report in the README (#82)
+
+---
+ README.md | 10 +++++++++-
+ 1 file changed, 9 insertions(+), 1 deletion(-)
+
+diff --git a/README.md b/README.md
+index da0b0c4..101fb87 100644
+--- a/README.md
++++ b/README.md
+@@ -54,7 +54,15 @@ hourline check  <timesheet>...             look for mistakes and overlapping ent
+ hourline help                              every option
+ ```
+ 
+-`report` groups `--by` day, week, month, client, project (the default) or tag, and `--then-by` a second of those inside each group. Weeks run from Monday to Sunday, as in ISO 8601. Output is a text table, or `--format markdown` or `--format csv` (minutes and decimal hours, for a spreadsheet).
++`report` groups `--by` day, week, month, client, project (the default) or tag, and `--then-by` a second of those inside each group. Weeks run from Monday to Sunday, as in ISO 8601. Output is a text table, or `--format markdown` or `--format csv` (minutes and decimal hours, for a spreadsheet):
++
++```
++$ hourline report --by client --format csv samples/november.hours
++client,minutes,hours
++acme,1515,25.25
++bramble,1005,16.75
++internal,285,4.75
++```
+ 
+ `--this-week`, `--last-week`, `--this-month` and `--last-month` limit a report to those dates, counted from today; `--from` and `--to` take dates of your choosing. `--project acme` keeps one client's projects, and `--tag review` one tag's entries. `--round 15m` rounds each entry to the nearest quarter of an hour, and `--round-up 6m` rounds each one up to tenths of an hour.
+ 

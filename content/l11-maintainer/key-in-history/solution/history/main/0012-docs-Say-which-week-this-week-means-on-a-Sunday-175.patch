@@ -1,0 +1,23 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gil Quayle <gquayle@example.org>
+Date: Mon, 16 Nov 2026 09:05:00 +0000
+Subject: [PATCH 12/18] docs: Say which week --this-week means on a Sunday
+ (#175)
+
+---
+ README.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/README.md b/README.md
+index 6a0aef0..997dca6 100644
+--- a/README.md
++++ b/README.md
+@@ -68,7 +68,7 @@ bramble,1005,16.75
+ internal,285,4.75
+ ```
+ 
+-`--this-week`, `--last-week`, `--this-month` and `--last-month` limit a report to those dates, counted from today; `--from` and `--to` take dates of your choosing. `--project acme` keeps one client's projects, and `--tag review` one tag's entries. `--round 15m` rounds each entry to the nearest quarter of an hour, and `--round-up 6m` rounds each one up to tenths of an hour. Rounding is per entry, as most invoicing works: two 10-minute calls rounded up to the quarter hour are 30 minutes, not 15.
++`--this-week`, `--last-week`, `--this-month` and `--last-month` limit a report to those dates, counted from today (a week is Monday to Sunday, and `--this-week` on a Sunday is the week that ends that day); `--from` and `--to` take dates of your choosing. `--project acme` keeps one client's projects, and `--tag review` one tag's entries. `--round 15m` rounds each entry to the nearest quarter of an hour, and `--round-up 6m` rounds each one up to tenths of an hour. Rounding is per entry, as most invoicing works: two 10-minute calls rounded up to the quarter hour are 30 minutes, not 15.
+ 
+ Use `-` as the timesheet to read standard input.
+ 

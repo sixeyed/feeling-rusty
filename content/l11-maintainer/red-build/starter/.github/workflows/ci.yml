@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+
+  test:
+    name: Test (${{ matrix.os }})
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal
+      - run: cargo test --workspace
+
+  features:
+    name: Feature matrix
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal
+      - name: No default features
+        run: cargo test -p hourline-report --no-default-features
+      - name: The command without CSV
+        run: cargo build -p hourline-cli --no-default-features
+      - name: All features
+        run: cargo test --workspace --all-features
+
+  msrv:
+    name: Minimum supported Rust version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal --component clippy
+      # A quick first look with nothing to install: only the lint that knows
+      # when each standard-library item became stable, against the version in
+      # .github/msrv/clippy.toml, which clippy reads in place of Cargo.toml's.
+      - run: cargo clippy --workspace --all-targets -- -A clippy::all -D clippy::incompatible_msrv
+        env:
+          CLIPPY_CONF_DIR: .github/msrv
+      - run: rustup toolchain install 1.74 --profile minimal
+      - run: cargo +1.74 check --workspace --all-targets
+

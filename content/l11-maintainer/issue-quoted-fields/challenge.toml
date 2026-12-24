@@ -6,6 +6,7 @@ summary = "Pick up a real-looking bug report against a small CSV library: track 
 estimate_minutes = 60
 topics = ["debugging", "reading-code", "bug-reports", "regression-tests", "state-machines", "buffered-io", "changelog", "clippy", "rustfmt", "contributing-guides", "minimal-repro"]
 prerequisites = ["l7-inventory-cli"]
+order = 10
 
 [[stage]]
 id = "core"

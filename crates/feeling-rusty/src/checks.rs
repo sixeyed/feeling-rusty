@@ -18,7 +18,8 @@ pub enum Outcome {
     Failed,
     BuildError,
     /// A check that couldn't run here: a `miri` check where the pinned nightly or its Miri isn't
-    /// installed. It neither fails a stage nor passes one alone.
+    /// installed, or a `deny` check where cargo-deny isn't. It neither fails a stage nor passes
+    /// one alone.
     Skipped,
 }
 
@@ -86,6 +87,9 @@ pub struct CheckEnv {
     pub miri_toolchain: String,
     /// How long the tests may run under Miri, which is many times slower than a normal run.
     pub miri_timeout: Duration,
+    /// The cargo subcommand `deny` checks run, `deny`: only tests change it, to one that isn't
+    /// installed.
+    pub deny_subcommand: String,
     /// Variables set for every cargo run on top of the engine's own environment: none, except in
     /// tests that need cargo to see another home or no network.
     pub cargo_env: Vec<(String, String)>,
@@ -99,6 +103,7 @@ impl CheckEnv {
             test_timeout: TEST_TIMEOUT,
             miri_toolchain: pinned_miri_toolchain().to_string(),
             miri_timeout: MIRI_TIMEOUT,
+            deny_subcommand: "deny".into(),
             cargo_env: Vec::new(),
         }
     }
@@ -111,6 +116,18 @@ const MIRI_PIN: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../
 /// The nightly the `miri` check uses, such as `nightly-2026-12-23`.
 pub fn pinned_miri_toolchain() -> &'static str {
     first_setting(MIRI_PIN)
+}
+
+/// The repo's `cargo-deny-release` file, the one place the cargo-deny release is pinned. The
+/// Dockerfile and CI install that release with `scripts/install-cargo-deny.sh`.
+const CARGO_DENY_PIN: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../cargo-deny-release"
+));
+
+/// The cargo-deny release the `deny` check's install command names, such as `0.22.3`.
+pub fn pinned_cargo_deny() -> &'static str {
+    first_setting(CARGO_DENY_PIN)
 }
 
 /// The first line of a pin file that isn't blank or a `#` comment, trimmed.
@@ -162,6 +179,12 @@ async fn cargo_on(
     limit: Duration,
 ) -> Ran {
     let mut command = Command::new("cargo");
+    // Every cargo a check runs (test, miri, regression, clippy, fmt) goes through here. Tests that
+    // run git see the workspace's repository, never one that a GIT_DIR or GIT_INDEX_FILE the app
+    // inherited points at.
+    for key in crate::history::git_variables() {
+        command.env_remove(key);
+    }
     if let Some(toolchain) = toolchain {
         // rustup's cargo takes a leading `+toolchain` over rust-toolchain.toml and
         // RUSTUP_TOOLCHAIN, and passes the choice on to the cargo and rustc it runs. Without
@@ -746,17 +769,39 @@ impl Under {
     }
 }
 
+/// The features a test build turns on: `on` beside the package's default features, or in place
+/// of them with `no_default`.
+#[derive(Debug, Clone, Copy, Default)]
+struct Features<'a> {
+    on: &'a [String],
+    no_default: bool,
+}
+
+#[cfg(test)]
+impl<'a> Features<'a> {
+    /// These features beside the default ones.
+    fn on(on: &'a [String]) -> Self {
+        Features {
+            on,
+            no_default: false,
+        }
+    }
+}
+
 /// cargo's arguments to build a test target (`--no-run`) and then to run it, with the same
 /// features both times so the run doesn't rebuild.
-fn test_commands(under: Under, target: &str, features: &[String]) -> [Vec<String>; 2] {
+fn test_commands(under: Under, target: &str, features: Features<'_>) -> [Vec<String>; 2] {
     let mut base: Vec<String> = match under {
         Under::Cargo => vec![],
         Under::Miri => vec!["miri".into()],
     };
     base.extend(["test".into(), "--test".into(), target.into()]);
-    if !features.is_empty() {
+    if features.no_default {
+        base.push("--no-default-features".into());
+    }
+    if !features.on.is_empty() {
         base.push("--features".into());
-        base.push(features.join(","));
+        base.push(features.on.join(","));
     }
     ["--no-run", "--no-fail-fast"].map(|last| {
         let mut args = base.clone();
@@ -766,12 +811,21 @@ fn test_commands(under: Under, target: &str, features: &[String]) -> [Vec<String
 }
 
 /// The runner's title for a `test` check: "Tests" for the stage's own tests, "Tests with the
-/// serde feature" for one with features, and "Tests in `tests/card_text.rs`" for another file.
-fn tests_title(target: Option<&str>, features: &[String]) -> String {
-    match features {
-        [] => target.map_or_else(|| "Tests".into(), |t| format!("Tests in tests/{t}.rs")),
-        [one] => format!("Tests with the {one} feature"),
-        [rest @ .., last] => format!("Tests with the {} and {last} features", rest.join(", ")),
+/// serde feature" for one with features, "Tests with no default features" for one without them,
+/// and "Tests in `tests/card_text.rs`" for another file.
+fn tests_title(target: Option<&str>, features: Features<'_>) -> String {
+    let named = match features.on {
+        [] => None,
+        [one] => Some(format!("the {one} feature")),
+        [rest @ .., last] => Some(format!("the {} and {last} features", rest.join(", "))),
+    };
+    match (features.no_default, named) {
+        (false, None) => {
+            target.map_or_else(|| "Tests".into(), |t| format!("Tests in tests/{t}.rs"))
+        }
+        (false, Some(named)) => format!("Tests with {named}"),
+        (true, None) => "Tests with no default features".into(),
+        (true, Some(named)) => format!("Tests with no default features and {named}"),
     }
 }
 
@@ -794,7 +848,7 @@ fn tests_verdict(target: &str, success: bool, tests: &[TestResult]) -> (Outcome,
 }
 
 /// The runner's title for a `miri` check: a `test` check's title, under Miri.
-fn miri_title(target: Option<&str>, features: &[String]) -> String {
+fn miri_title(target: Option<&str>, features: Features<'_>) -> String {
     format!("{} under Miri", tests_title(target, features))
 }
 
@@ -805,7 +859,7 @@ async fn run_tests(
     dir: &Path,
     env: &CheckEnv,
     target: &str,
-    features: &[String],
+    features: Features<'_>,
     expected: Option<&[String]>,
     title: String,
 ) -> CheckItem {
@@ -946,7 +1000,7 @@ async fn run_miri(
     dir: &Path,
     env: &CheckEnv,
     target: &str,
-    features: &[String],
+    features: Features<'_>,
     expected: Option<&[String]>,
     title: String,
     earlier: &[CheckItem],
@@ -1154,7 +1208,7 @@ async fn run_tests_noting_a_stop(
     dir: &Path,
     env: &CheckEnv,
     target: &str,
-    features: &[String],
+    features: Features<'_>,
     expected: Option<&[String]>,
     title: String,
 ) -> (CheckItem, Ended) {
@@ -1273,6 +1327,93 @@ async fn run_clippy(dir: &Path, env: &CheckEnv) -> CheckItem {
         tests: Vec::new(),
         output,
         waiting: false,
+    }
+}
+
+/// What a `deny` check says when the workspace has no `deny.toml`. cargo-deny itself would fall
+/// back to its default policy, which allows no licence, and fail every crate for it.
+const NO_DENY_TOML: &str = "There's no deny.toml at the root of the workspace yet. cargo deny check reads the project's policy from it (which licences are allowed, which crates are banned, where crates may come from), and without one it falls back to a default that allows no licence at all. Create deny.toml with the policy the stage asks for, then run the checks again.";
+
+/// The arguments after `cargo` for a `deny` check: offline, so no advisory database or index is
+/// fetched, and with the workspace's own `deny.toml`, so cargo-deny never looks above it.
+fn deny_args<'a>(subcommand: &'a str, checks: &'a [String]) -> Vec<&'a str> {
+    let mut args = vec![subcommand, "--offline", "--config", "deny.toml", "check"];
+    args.extend(checks.iter().map(String::as_str));
+    args
+}
+
+/// Why cargo-deny can't run here, or `None` if it can. Each check asks again, so installing it
+/// mid-session is enough.
+async fn deny_missing(dir: &Path, env: &CheckEnv) -> Option<String> {
+    let version = cargo(
+        dir,
+        env,
+        &[env.deny_subcommand.as_str(), "--version"],
+        PROBE_TIMEOUT,
+    )
+    .await;
+    (!version.success).then(|| {
+        format!(
+            "cargo-deny didn't run: it isn't installed here. The stage's other checks decide whether it passes. To run cargo-deny too, install it and run the checks again:\n\n    cargo install --locked cargo-deny@{}",
+            pinned_cargo_deny()
+        )
+    })
+}
+
+/// cargo-deny names files by their full path; the learner knows them by their path in the
+/// workspace.
+fn relative_to(dir: &Path, report: &str) -> String {
+    let mut report = report.to_string();
+    // The canonical path first: on macOS the other is often the end of it (`/var/...` and
+    // `/private/var/...`).
+    let canonical = dir.canonicalize().ok();
+    for root in canonical.into_iter().chain([dir.to_path_buf()]) {
+        let prefix = format!("{}/", root.display());
+        report = report.replace(&prefix, "");
+    }
+    report
+}
+
+/// A `deny` check: `cargo deny check` with the workspace's `deny.toml`. Skipped when cargo-deny
+/// isn't installed, whatever came before; it builds nothing, so it never waits on another check.
+async fn run_deny(dir: &Path, env: &CheckEnv, checks: &[String]) -> CheckItem {
+    let item = |status, output| CheckItem {
+        kind: "deny",
+        title: format!("cargo deny check {}", checks.join(" ")),
+        status,
+        tests: Vec::new(),
+        output,
+        waiting: false,
+    };
+    if let Some(message) = deny_missing(dir, env).await {
+        return item(Outcome::Skipped, message);
+    }
+    if !dir.join("deny.toml").is_file() {
+        return item(Outcome::Failed, NO_DENY_TOML.into());
+    }
+    let ran = cargo(
+        dir,
+        env,
+        &deny_args(&env.deny_subcommand, checks),
+        BUILD_TIMEOUT,
+    )
+    .await;
+    // The diagnostics are on stderr and the one-line summary ("bans ok, licenses FAILED, ...")
+    // on stdout.
+    let said: Vec<String> = [tidy_stderr(&ran.stderr), ran.stdout.trim().to_string()]
+        .into_iter()
+        .filter(|s| !s.is_empty())
+        .collect();
+    let report = relative_to(dir, &said.join("\n\n"));
+    if ran.success {
+        item(Outcome::Passed, report)
+    } else if ran.timed_out {
+        item(
+            Outcome::Failed,
+            with_output_so_far("cargo deny took too long and was stopped.".into(), &report),
+        )
+    } else {
+        item(Outcome::Failed, report)
     }
 }
 
@@ -1505,7 +1646,7 @@ async fn run_regression(
         &baseline,
         &baseline_env,
         test,
-        &[],
+        Features::default(),
         Some(&names),
         fail_title.clone(),
     )
@@ -1538,7 +1679,15 @@ async fn run_regression(
         };
         t.name = format!("{} (fails on original)", t.name);
     }
-    let mut on_theirs = run_tests(dir, env, test, &[], Some(&names), pass_title.clone()).await;
+    let mut on_theirs = run_tests(
+        dir,
+        env,
+        test,
+        Features::default(),
+        Some(&names),
+        pass_title.clone(),
+    )
+    .await;
     on_theirs.kind = "regression";
     on_theirs.title = pass_title;
     vec![on_baseline, on_theirs]
@@ -1775,7 +1924,15 @@ pub async fn run_stage(
     let mut items = Vec::new();
     for spec in &stage.checks {
         match spec {
-            CheckSpec::Test { target, features } => {
+            CheckSpec::Test {
+                target,
+                features,
+                no_default_features,
+            } => {
+                let features = Features {
+                    on: features,
+                    no_default: *no_default_features,
+                };
                 let title = tests_title(target.as_deref(), features);
                 let target = target.as_deref().unwrap_or(&stage.id);
                 let expected =
@@ -1783,8 +1940,15 @@ pub async fn run_stage(
                 items.push(run_tests(dir, env, target, features, expected, title).await);
             }
             CheckSpec::Miri {
-                target, features, ..
+                target,
+                features,
+                no_default_features,
+                ..
             } => {
+                let features = Features {
+                    on: features,
+                    no_default: *no_default_features,
+                };
                 let title = miri_title(target.as_deref(), features);
                 let target = target.as_deref().unwrap_or(&stage.id);
                 let expected =
@@ -1801,6 +1965,7 @@ pub async fn run_stage(
                 }
             }
             CheckSpec::Fmt => items.push(run_fmt(dir, env).await),
+            CheckSpec::Deny { checks } => items.push(run_deny(dir, env, checks).await),
             CheckSpec::Doctest => items.push(run_doctest(dir, env).await),
             CheckSpec::Unit => items.push(run_unit(dir, env).await),
             CheckSpec::Regression { test } => {
@@ -2048,8 +2213,11 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
 
     #[test]
     fn a_test_check_builds_and_runs_its_target_with_its_features() {
-        let [build, run] =
-            test_commands(Under::Cargo, "stretch2_serde", &strings(&["serde", "json"]));
+        let [build, run] = test_commands(
+            Under::Cargo,
+            "stretch2_serde",
+            Features::on(&strings(&["serde", "json"])),
+        );
         assert_eq!(
             strings_of(&build),
             [
@@ -2076,7 +2244,7 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
 
     #[test]
     fn a_test_check_with_no_features_passes_no_features_flag() {
-        let [build, run] = test_commands(Under::Cargo, "core", &[]);
+        let [build, run] = test_commands(Under::Cargo, "core", Features::default());
         assert_eq!(strings_of(&build), ["test", "--test", "core", "--no-run"]);
         assert_eq!(
             strings_of(&run),
@@ -2086,17 +2254,17 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
 
     #[test]
     fn a_test_check_is_titled_with_its_features() {
-        assert_eq!(tests_title(None, &[]), "Tests");
+        assert_eq!(tests_title(None, Features::default()), "Tests");
         assert_eq!(
-            tests_title(Some("stretch2_serde"), &strings(&["serde"])),
+            tests_title(Some("stretch2_serde"), Features::on(&strings(&["serde"]))),
             "Tests with the serde feature"
         );
         assert_eq!(
-            tests_title(None, &strings(&["serde", "json"])),
+            tests_title(None, Features::on(&strings(&["serde", "json"]))),
             "Tests with the serde and json features"
         );
         assert_eq!(
-            tests_title(None, &strings(&["a", "b", "c"])),
+            tests_title(None, Features::on(&strings(&["a", "b", "c"]))),
             "Tests with the a, b and c features"
         );
     }
@@ -2104,7 +2272,7 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
     #[test]
     fn a_test_check_with_a_target_and_no_features_is_titled_with_its_file() {
         assert_eq!(
-            tests_title(Some("card_text"), &[]),
+            tests_title(Some("card_text"), Features::default()),
             "Tests in tests/card_text.rs"
         );
     }
@@ -2228,6 +2396,8 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
             intro: String::new(),
             stages,
             dir: dir.to_path_buf(),
+            history: None,
+            solution_history: None,
         }
     }
 
@@ -2238,9 +2408,78 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
         crate_with_tests(&dir, &[("core", ABORTS)]);
         let env = CheckEnv::new(work.path().join("target"), work.path().join("scratch"));
         let names = strings(&["fine", "boom"]);
-        let i = run_tests(&dir, &env, "core", &[], Some(&names), "Tests".into()).await;
+        let i = run_tests(
+            &dir,
+            &env,
+            "core",
+            Features::default(),
+            Some(&names),
+            "Tests".into(),
+        )
+        .await;
         assert_eq!(i.status, Outcome::Failed);
         assert!(i.output.contains("SIGABRT"), "{}", i.output);
+    }
+
+    #[test]
+    fn a_check_runs_cargo_without_the_apps_git_variables() {
+        // The variables go on a child process running the test below: this process's own
+        // environment is shared by every test.
+        let dir = tempfile::tempdir().unwrap();
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "checks::tests::git_variables_inner",
+                "--ignored",
+                "--nocapture",
+            ])
+            .env("RUSTY_GIT_VARIABLES", "1")
+            .env("GIT_DIR", dir.path().join("elsewhere/.git"))
+            .env("GIT_WORK_TREE", dir.path().join("elsewhere"))
+            .env("GIT_INDEX_FILE", dir.path().join("elsewhere/index"))
+            .output()
+            .unwrap();
+        let text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(out.status.success(), "{text}");
+        assert!(text.contains("1 passed"), "{text}");
+    }
+
+    /// Run only by `a_check_runs_cargo_without_the_apps_git_variables`, with `GIT_*` set.
+    #[tokio::test]
+    #[ignore = "run by a_check_runs_cargo_without_the_apps_git_variables"]
+    async fn git_variables_inner() {
+        if std::env::var_os("RUSTY_GIT_VARIABLES").is_none() {
+            return;
+        }
+        assert!(
+            std::env::var_os("GIT_DIR").is_some(),
+            "the variables weren't set"
+        );
+        let work = tempfile::tempdir().unwrap();
+        let dir = work.path().join("crate");
+        crate_with_tests(
+            &dir,
+            &[(
+                "core",
+                "#[test]\nfn no_git_variables() {\n    let set: Vec<String> = std::env::vars().map(|(k, _)| k).filter(|k| k.starts_with(\"GIT_\")).collect();\n    assert!(set.is_empty(), \"{set:?}\");\n}\n",
+            )],
+        );
+        let env = CheckEnv::new(work.path().join("target"), work.path().join("scratch"));
+        let names = strings(&["no_git_variables"]);
+        let i = run_tests(
+            &dir,
+            &env,
+            "core",
+            Features::default(),
+            Some(&names),
+            "Tests".into(),
+        )
+        .await;
+        assert_eq!(i.status, Outcome::Passed, "{:?} {}", rows_of(&i), i.output);
     }
 
     /// The library's `look_up`, a C ABI function, panics on a phrase it doesn't have: a panic
@@ -2262,7 +2501,15 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
         std::fs::write(dir.join("src/lib.rs"), PANICS_ACROSS_FFI).unwrap();
         let env = CheckEnv::new(work.path().join("target"), work.path().join("scratch"));
         let names = strings(&["a_finds_one", "b_missing"]);
-        let i = run_tests(&dir, &env, "core", &[], Some(&names), "Tests".into()).await;
+        let i = run_tests(
+            &dir,
+            &env,
+            "core",
+            Features::default(),
+            Some(&names),
+            "Tests".into(),
+        )
+        .await;
         assert_eq!(i.status, Outcome::Failed);
         // The test that finished keeps its result; the one that aborted has none.
         assert_eq!(rows_of(&i), ["a_finds_one passed", "b_missing not-run"]);
@@ -2300,7 +2547,15 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
         );
         let env = CheckEnv::new(work.path().join("target"), work.path().join("scratch"));
         let names = strings(&["a_says_hello", "b_boom"]);
-        let i = run_tests(&dir, &env, "core", &[], Some(&names), "Tests".into()).await;
+        let i = run_tests(
+            &dir,
+            &env,
+            "core",
+            Features::default(),
+            Some(&names),
+            "Tests".into(),
+        )
+        .await;
         assert_eq!(i.status, Outcome::Failed);
         assert_eq!(rows_of(&i), ["a_says_hello passed", "b_boom not-run"]);
         assert!(
@@ -2321,7 +2576,15 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
         crate_with_tests(&dir, &[("core", EXITS_EARLY)]);
         let env = CheckEnv::new(work.path().join("target"), work.path().join("scratch"));
         let names = strings(&["a_first", "b_exits", "c_last"]);
-        let i = run_tests(&dir, &env, "core", &[], Some(&names), "Tests".into()).await;
+        let i = run_tests(
+            &dir,
+            &env,
+            "core",
+            Features::default(),
+            Some(&names),
+            "Tests".into(),
+        )
+        .await;
         assert_eq!(i.status, Outcome::Failed, "{}", i.output);
         assert_eq!(
             rows_of(&i),
@@ -2381,7 +2644,15 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
         std::fs::write(dir.join("src/lib.rs"), PANICS_ACROSS_FFI).unwrap();
         let env = CheckEnv::new(work.path().join("target"), work.path().join("scratch"));
         let names = strings(&["a_finds_one", "b_missing"]);
-        let i = run_tests(&dir, &env, "core", &[], Some(&names), "Tests".into()).await;
+        let i = run_tests(
+            &dir,
+            &env,
+            "core",
+            Features::default(),
+            Some(&names),
+            "Tests".into(),
+        )
+        .await;
         assert_eq!(i.status, Outcome::Failed);
         assert_eq!(rows_of(&i), ["a_finds_one passed", "b_missing not-run"]);
         assert!(
@@ -2462,9 +2733,9 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
             dir,
             env,
             "card_text",
-            &[],
+            Features::default(),
             None,
-            tests_title(Some("card_text"), &[]),
+            tests_title(Some("card_text"), Features::default()),
         )
         .await;
         assert_eq!(i.title, "Tests in tests/card_text.rs");
@@ -2556,10 +2827,12 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
                 CheckSpec::Test {
                     target: None,
                     features: Vec::new(),
+                    no_default_features: false,
                 },
                 CheckSpec::Test {
                     target: Some("stretch2_serde".into()),
                     features: strings(&["serde"]),
+                    no_default_features: false,
                 },
             ],
             brief: String::new(),
@@ -2588,6 +2861,8 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
             intro: String::new(),
             stages: vec![stage.clone()],
             dir: dir.clone(),
+            history: None,
+            solution_history: None,
         };
         let env = CheckEnv::new(work.path().join("target"), work.path().join("scratch"));
         let r = run_stage(&challenge, &stage, &dir, &dir, &env).await;
@@ -2712,7 +2987,15 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
             ..CheckEnv::new(work.path().join("target"), work.path().join("scratch"))
         };
         let names = strings(&["quick", "stuck"]);
-        let i = run_tests(&dir, &env, "core", &[], Some(&names), "Tests".into()).await;
+        let i = run_tests(
+            &dir,
+            &env,
+            "core",
+            Features::default(),
+            Some(&names),
+            "Tests".into(),
+        )
+        .await;
         assert_eq!(i.status, Outcome::Failed);
         let rows: Vec<String> = i
             .tests
@@ -2796,10 +3079,18 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
             ..CheckEnv::new(work.path().join("target"), work.path().join("scratch"))
         };
         let names = strings(&["leaves_two_behind"]);
-        let i = run_tests(&dir, &env, "core", &[], Some(&names), "Tests".into()).await;
+        let i = run_tests(
+            &dir,
+            &env,
+            "core",
+            Features::default(),
+            Some(&names),
+            "Tests".into(),
+        )
+        .await;
         let stray = rustix::process::Pid::from_raw(pid_in(&stray_file)).unwrap();
         let _ = rustix::process::kill_process(stray, rustix::process::Signal::KILL);
-        assert_eq!(i.status, Outcome::Passed, "{}", i.output);
+        assert_eq!(i.status, Outcome::Passed, "{:?} {}", rows_of(&i), i.output);
         assert!(
             gone(pid_in(&left_file)).await,
             "the process left in cargo's group is still there"
@@ -2921,7 +3212,7 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
             &work.join("crate"),
             &env,
             "core",
-            &[],
+            Features::default(),
             Some(&names),
             "Tests".into(),
         )
@@ -3089,6 +3380,7 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
         CheckSpec::Miri {
             target: None,
             features: Vec::new(),
+            no_default_features: false,
             starter_fails: false,
         }
     }
@@ -3413,20 +3705,20 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
 
     #[test]
     fn a_miri_check_is_titled_like_a_test_check() {
-        assert_eq!(miri_title(None, &[]), "Tests under Miri");
+        assert_eq!(miri_title(None, Features::default()), "Tests under Miri");
         assert_eq!(
-            miri_title(Some("ub"), &[]),
+            miri_title(Some("ub"), Features::default()),
             "Tests in tests/ub.rs under Miri"
         );
         assert_eq!(
-            miri_title(None, &strings(&["serde"])),
+            miri_title(None, Features::on(&strings(&["serde"]))),
             "Tests with the serde feature under Miri"
         );
     }
 
     #[test]
     fn a_miri_check_builds_and_runs_with_the_pinned_toolchain() {
-        let [build, run] = test_commands(Under::Miri, "core", &strings(&["x"]));
+        let [build, run] = test_commands(Under::Miri, "core", Features::on(&strings(&["x"])));
         assert_eq!(
             strings_of(&build),
             [
@@ -3451,6 +3743,307 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
                 "--no-fail-fast"
             ]
         );
+    }
+
+    #[test]
+    fn a_test_check_with_no_default_features_turns_them_off_for_the_build_and_the_run() {
+        let off = Features {
+            on: &strings(&["json"]),
+            no_default: true,
+        };
+        let [build, run] = test_commands(Under::Cargo, "core", off);
+        assert_eq!(
+            strings_of(&build),
+            [
+                "test",
+                "--test",
+                "core",
+                "--no-default-features",
+                "--features",
+                "json",
+                "--no-run"
+            ]
+        );
+        assert_eq!(
+            strings_of(&run),
+            [
+                "test",
+                "--test",
+                "core",
+                "--no-default-features",
+                "--features",
+                "json",
+                "--no-fail-fast"
+            ]
+        );
+        let [build, _] = test_commands(
+            Under::Miri,
+            "core",
+            Features {
+                on: &[],
+                no_default: true,
+            },
+        );
+        assert_eq!(
+            strings_of(&build),
+            [
+                "miri",
+                "test",
+                "--test",
+                "core",
+                "--no-default-features",
+                "--no-run"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_test_check_with_no_default_features_says_so_in_its_title() {
+        fn off(on: &[String]) -> Features<'_> {
+            Features {
+                on,
+                no_default: true,
+            }
+        }
+        assert_eq!(
+            tests_title(Some("nodefault"), off(&[])),
+            "Tests with no default features"
+        );
+        assert_eq!(
+            tests_title(None, off(&strings(&["serde"]))),
+            "Tests with no default features and the serde feature"
+        );
+        assert_eq!(
+            tests_title(None, off(&strings(&["serde", "json"]))),
+            "Tests with no default features and the serde and json features"
+        );
+        assert_eq!(
+            miri_title(None, off(&[])),
+            "Tests with no default features under Miri"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_test_check_with_no_default_features_runs_without_them() {
+        let work = tempfile::tempdir().unwrap();
+        let dir = work.path().join("crate");
+        crate_with_tests(
+            &dir,
+            &[(
+                "core",
+                "#[test]\nfn built_without_the_default_features() {\n    assert!(!cfg!(feature = \"loud\"), \"the default features are on\");\n}\n",
+            )],
+        );
+        std::fs::write(
+            dir.join("Cargo.toml"),
+            "[package]\nname = \"aborts\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[features]\ndefault = [\"loud\"]\nloud = []\n",
+        )
+        .unwrap();
+        let env = CheckEnv::new(work.path().join("target"), work.path().join("scratch"));
+        let check = |no_default_features| CheckSpec::Test {
+            target: None,
+            features: Vec::new(),
+            no_default_features,
+        };
+        let stage = miri_stage(
+            vec![check(true), check(false)],
+            &["built_without_the_default_features"],
+        );
+        let challenge = challenge_in(&dir, vec![stage.clone()]);
+        let r = run_stage(&challenge, &stage, &dir, &dir, &env).await;
+        assert_eq!(r.items[0].title, "Tests with no default features");
+        assert_eq!(r.items[0].status, Outcome::Passed, "{}", r.items[0].output);
+        assert_eq!(r.items[1].status, Outcome::Failed);
+    }
+
+    /// A workspace whose root package, `app`, depends on `vendor/dep` with this licence. Both
+    /// are path crates, so cargo-deny needs no network.
+    fn deny_workspace(dir: &Path, dep_licence: &str, deny_toml: Option<&str>) {
+        crate_with_tests(dir, &[("core", "#[test]\nfn fine() {}\n")]);
+        std::fs::write(
+            dir.join("Cargo.toml"),
+            "[package]\nname = \"aborts\"\nversion = \"0.1.0\"\nedition = \"2024\"\nlicense = \"MIT\"\n\n[dependencies]\ndep = { path = \"vendor/dep\" }\n\n[workspace]\nexclude = [\"vendor\"]\n",
+        )
+        .unwrap();
+        std::fs::create_dir_all(dir.join("vendor/dep/src")).unwrap();
+        std::fs::write(dir.join("vendor/dep/src/lib.rs"), "").unwrap();
+        std::fs::write(
+            dir.join("vendor/dep/Cargo.toml"),
+            format!(
+                "[package]\nname = \"dep\"\nversion = \"0.1.0\"\nedition = \"2024\"\nlicense = \"{dep_licence}\"\n"
+            ),
+        )
+        .unwrap();
+        if let Some(text) = deny_toml {
+            std::fs::write(dir.join("deny.toml"), text).unwrap();
+        }
+    }
+
+    const ONLY_MIT: &str = "[licenses]\nallow = [\"MIT\"]\n";
+
+    fn deny_check() -> CheckSpec {
+        CheckSpec::Deny {
+            checks: strings(&["licenses", "bans", "sources"]),
+        }
+    }
+
+    /// The tests that run cargo-deny for real need it installed; `scripts/check.sh` and CI
+    /// install it.
+    async fn assert_deny_installed(env: &CheckEnv) {
+        let work = tempfile::tempdir().unwrap();
+        assert_eq!(
+            deny_missing(work.path(), env).await,
+            None,
+            "these tests need cargo-deny: cargo install --locked cargo-deny@{}",
+            pinned_cargo_deny()
+        );
+    }
+
+    async fn deny_stage_in(dir: &Path, env: &CheckEnv) -> StageResult {
+        let stage = miri_stage(vec![CheckSpec::default_test(), deny_check()], &["fine"]);
+        let challenge = challenge_in(dir, vec![stage.clone()]);
+        run_stage(&challenge, &stage, dir, dir, env).await
+    }
+
+    #[test]
+    fn a_deny_check_runs_the_checks_it_names_offline_with_the_workspaces_deny_toml() {
+        assert_eq!(
+            deny_args("deny", &strings(&["licenses", "bans", "sources"])),
+            [
+                "deny",
+                "--offline",
+                "--config",
+                "deny.toml",
+                "check",
+                "licenses",
+                "bans",
+                "sources"
+            ]
+        );
+        assert_eq!(
+            deny_args("deny", &strings(&["bans"])),
+            [
+                "deny",
+                "--offline",
+                "--config",
+                "deny.toml",
+                "check",
+                "bans"
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_deny_check_passes_when_the_workspace_keeps_to_its_deny_toml() {
+        let work = tempfile::tempdir().unwrap();
+        let dir = work.path().join("crate");
+        deny_workspace(&dir, "MIT", Some(ONLY_MIT));
+        let env = CheckEnv::new(work.path().join("target"), work.path().join("scratch"));
+        assert_deny_installed(&env).await;
+        let r = deny_stage_in(&dir, &env).await;
+        let deny = &r.items[1];
+        assert_eq!(
+            (deny.kind, deny.title.as_str()),
+            ("deny", "cargo deny check licenses bans sources")
+        );
+        assert_eq!(deny.status, Outcome::Passed, "{}", deny.output);
+        assert_eq!(r.status, Outcome::Passed);
+    }
+
+    #[tokio::test]
+    async fn a_deny_check_fails_with_cargo_denys_report() {
+        let work = tempfile::tempdir().unwrap();
+        let dir = work.path().join("crate");
+        deny_workspace(&dir, "GPL-3.0-only", Some(ONLY_MIT));
+        let env = CheckEnv::new(work.path().join("target"), work.path().join("scratch"));
+        assert_deny_installed(&env).await;
+        let r = deny_stage_in(&dir, &env).await;
+        let deny = &r.items[1];
+        assert_eq!(deny.status, Outcome::Failed);
+        assert_eq!(r.status, Outcome::Failed);
+        assert!(
+            deny.output
+                .starts_with("error[rejected]: failed to satisfy license requirements"),
+            "{}",
+            deny.output
+        );
+        assert!(
+            deny.output.contains("bans ok, licenses FAILED, sources ok"),
+            "{}",
+            deny.output
+        );
+        // Paths in the report are the workspace's own, as the learner sees them.
+        assert!(
+            deny.output.contains("─ vendor/dep/Cargo.toml:5:"),
+            "{}",
+            deny.output
+        );
+        assert!(
+            !deny.output.contains(&*dir.to_string_lossy()),
+            "{}",
+            deny.output
+        );
+    }
+
+    #[tokio::test]
+    async fn a_deny_check_with_no_deny_toml_fails_saying_so() {
+        let work = tempfile::tempdir().unwrap();
+        let dir = work.path().join("crate");
+        deny_workspace(&dir, "MIT", None);
+        let env = CheckEnv::new(work.path().join("target"), work.path().join("scratch"));
+        let r = deny_stage_in(&dir, &env).await;
+        let deny = &r.items[1];
+        assert_eq!(deny.status, Outcome::Failed);
+        assert_eq!(deny.output, NO_DENY_TOML);
+    }
+
+    #[tokio::test]
+    async fn a_deny_check_is_skipped_with_the_install_command_when_cargo_deny_is_missing() {
+        let work = tempfile::tempdir().unwrap();
+        let dir = work.path().join("crate");
+        deny_workspace(&dir, "GPL-3.0-only", Some(ONLY_MIT));
+        let env = CheckEnv {
+            deny_subcommand: "deny-not-installed-here".into(),
+            ..CheckEnv::new(work.path().join("target"), work.path().join("scratch"))
+        };
+        let r = deny_stage_in(&dir, &env).await;
+        let deny = &r.items[1];
+        assert_eq!(deny.status, Outcome::Skipped, "{}", deny.output);
+        assert!(deny.tests.is_empty());
+        assert!(
+            deny.output.contains(&format!(
+                "cargo install --locked cargo-deny@{}",
+                pinned_cargo_deny()
+            )),
+            "{}",
+            deny.output
+        );
+        // A skipped check doesn't fail the stage: its tests decide it.
+        assert_eq!(r.status, Outcome::Passed);
+    }
+
+    #[test]
+    fn the_pinned_cargo_deny_is_a_release_version() {
+        let pinned = pinned_cargo_deny();
+        let parts: Vec<&str> = pinned.split('.').collect();
+        assert_eq!(parts.len(), 3, "{pinned}");
+        assert!(parts.iter().all(|p| p.parse::<u32>().is_ok()), "{pinned}");
+    }
+
+    #[test]
+    fn a_source_check_on_deny_toml_matches_text_with_hash_comments_kept() {
+        let deny_toml = "[licenses]\n# GPL-3.0-only is not allowed here\nallow = [\"MIT\"]\n";
+        let forbids = strings(&["GPL-3.0-only"]);
+        // A `#` comment isn't removed, so a forbidden licence named in one still counts.
+        let (status, _) = source_verdict("deny.toml", Some(deny_toml), &[], &forbids);
+        assert_eq!(status, Outcome::Failed);
+        let without = "[licenses]\nallow = [\"MIT\"]\n";
+        let (status, _) = source_verdict("deny.toml", Some(without), &[], &forbids);
+        assert_eq!(status, Outcome::Passed);
+        // A needed entry is matched as text: other spacing is other text.
+        let needs = strings(&["allow = [\"MIT\"]"]);
+        let (status, _) = source_verdict("deny.toml", Some("allow=[\"MIT\"]"), &needs, &[]);
+        assert_eq!(status, Outcome::Failed);
     }
 
     #[tokio::test]

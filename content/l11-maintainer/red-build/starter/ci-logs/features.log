@@ -1,0 +1,60 @@
+Pull request #171: job "Feature matrix" on ubuntu-latest.
+The setup steps (checkout and rustup) passed and are left out. The Run, Step:,
+Skipped: and Error: lines are the export's framing; everything between them
+is the command's own output.
+
+Step: No default features
+Run cargo test -p hourline-report --no-default-features
+   Compiling hourline-core v0.4.0 (/home/runner/work/hourline/hourline/crates/hourline-core)
+   Compiling hourline-report v0.4.0 (/home/runner/work/hourline/hourline/crates/hourline-report)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.94s
+     Running unittests src/lib.rs (target/debug/build/hourline-report/ffb8a6c16ddb72b6/out/hourline_report-ffb8a6c16ddb72b6)
+
+running 17 tests
+test grouping::tests::groups_a_project_with_no_client_by_its_own_name ... ok
+test grouping::tests::an_entry_with_two_tags_is_in_two_groups ... ok
+test grouping::tests::reads_grouping_names ... ok
+test grouping::tests::writes_keys_for_people_and_for_scripts ... ok
+test render::tests::refuses_csv_without_the_feature ... ok
+test render::markdown::tests::writes_a_table_with_a_column_per_grouping ... ok
+test render::tests::says_which_formats_there_are ... ok
+test render::text::tests::lines_up_labels_and_times ... ok
+test render::text::tests::says_when_there_is_nothing_to_show ... ok
+test report::tests::counts_an_entry_once_in_the_total_by_tag ... ok
+test report::tests::covers_the_filters_dates_or_the_entries ... ok
+test report::tests::groups_by_project_in_order ... ok
+test report::tests::groups_each_group_again ... ok
+test report::tests::groups_entries_by_week ... ok
+test report::tests::rounds_each_entry_before_adding_up ... ok
+test tags::tests::a_timesheet_without_tags_has_no_totals ... ok
+test tags::tests::counts_an_entry_once_for_each_of_its_tags ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests hourline_report
+
+running 5 tests
+test crates/hourline-report/src/rounding.rs - rounding::Rounding (line 12) ... ok
+test crates/hourline-report/src/report.rs - report::ReportOptions (line 15) ... ok
+test crates/hourline-report/src/tags.rs - tags::tag_totals (line 20) ... ok
+test crates/hourline-report/src/render/mod.rs - render::Format (line 16) ... ok
+test crates/hourline-report/src/lib.rs - (line 5) ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+
+Step: The command without CSV
+Run cargo build -p hourline-cli --no-default-features
+   Compiling hourline-cli v0.4.0 (/home/runner/work/hourline/hourline/crates/hourline-cli)
+error[E0599]: no variant, associated function, or constant named `Csv` found for enum `Format` in the current scope
+  --> crates/hourline-cli/src/commands.rs:95:119
+   |
+95 | ...ags_markdown(&totals), Format::Csv => tags_csv(&totals) };
+   |                                   ^^^ variant, associated function, or constant not found in `Format`
+
+For more information about this error, try `rustc --explain E0599`.
+error: could not compile `hourline-cli` (lib) due to 1 previous error
+
+Error: Process completed with exit code 101.
+
+Step: All features
+Skipped: an earlier step failed.

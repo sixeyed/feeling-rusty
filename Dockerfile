@@ -1,5 +1,5 @@
 # Feeling Rusty? in a container: the app plus everything a learner's checks need
-# (cargo, clippy, rustfmt, git) and the Claude Code CLI for the tutor.
+# (cargo, clippy, rustfmt, git, Miri, cargo-deny) and the Claude Code CLI for the tutor.
 #
 #   docker build -t feeling-rusty .
 #   docker run -p 7878:7878 -v rusty-data:/data -e CLAUDE_CODE_OAUTH_TOKEN=... feeling-rusty
@@ -12,7 +12,7 @@ ARG DEBIAN=trixie
 
 FROM rust:${RUST_VERSION}-slim-${DEBIAN} AS build
 WORKDIR /src
-COPY Cargo.toml Cargo.lock miri-toolchain ./
+COPY Cargo.toml Cargo.lock miri-toolchain cargo-deny-release ./
 COPY crates crates
 COPY web/dist web/dist
 COPY content content
@@ -47,6 +47,19 @@ RUN toolchain=$(grep -m1 -v -E '^[[:space:]]*(#|$)' /tmp/miri-toolchain | tr -d 
  && chmod -R a+rX "$MIRI_SYSROOT" \
  && rm -rf /tmp/miri-cargo /tmp/miri-toolchain
 
+# cargo-deny for the deny check: the release pinned in cargo-deny-release, its prebuilt static
+# binary for this machine's architecture, checked against the SHA-256 pinned there.
+COPY cargo-deny-release scripts/install-cargo-deny.sh /tmp/cargo-deny/
+RUN /tmp/cargo-deny/install-cargo-deny.sh /usr/local/bin /tmp/cargo-deny/cargo-deny-release \
+ && rm -rf /tmp/cargo-deny
+
+# A git identity for the learner's own commits, rebases and merges in a workspace, which git
+# refuses without one. It's system-wide, so a learner's own `git config --global` wins. The
+# engine's git ignores it: it runs git with GIT_CONFIG_NOSYSTEM=1 and its own fixed names, so
+# the starter commit and a replayed history are the same here as anywhere.
+RUN git config --system user.name "Rusty learner" \
+ && git config --system user.email "learner@localhost"
+
 USER rusty
 WORKDIR /home/rusty
 # The toolchain stays where the base image put it (read-only to this user);
@@ -67,14 +80,16 @@ RUN curl -fsSL https://claude.ai/install.sh | bash -s ${CLAUDE_CODE_VERSION} \
 # splits the crate into a workspace with members of its own), so fetch for the
 # starter, then again with the solution overlaid on it. cargo fetch takes the
 # dependencies of every workspace member, optional ones included, whichever
-# features are on.
+# features are on. It runs in the starter's folder, as a check does, because cargo
+# reads .cargo/config.toml from the folder it runs in, not the manifest's: PR #190's
+# starter takes one crate from a registry its config replaces with a vendored copy.
 COPY --chown=rusty:rusty content/ /tmp/content/
 RUN for d in /tmp/content/*/*/; do \
       [ -f "$d/starter/Cargo.toml" ] || continue; \
-      cargo fetch --quiet --manifest-path "$d/starter/Cargo.toml" || exit 1; \
+      (cd "$d/starter" && cargo fetch --quiet) || exit 1; \
       if [ -f "$d/solution/Cargo.toml" ]; then \
         cp -R "$d/solution/." "$d/starter/" \
-         && cargo fetch --quiet --manifest-path "$d/starter/Cargo.toml" || exit 1; \
+         && (cd "$d/starter" && cargo fetch --quiet) || exit 1; \
       fi; \
     done \
  && rm -rf /tmp/content

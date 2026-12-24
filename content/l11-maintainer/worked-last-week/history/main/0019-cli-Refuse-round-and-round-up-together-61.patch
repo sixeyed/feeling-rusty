@@ -1,0 +1,61 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Freya Fenwick <ffenwick@example.org>
+Date: Thu, 5 Nov 2026 19:30:00 +0000
+Subject: [PATCH 19/50] cli: Refuse --round and --round-up together (#61)
+
+---
+ CHANGELOG.md                    |  1 +
+ crates/hourline-cli/src/args.rs | 23 +++++++++++++++++++++--
+ 2 files changed, 22 insertions(+), 2 deletions(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 669256d..a41fd61 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -18,6 +18,7 @@ version number.
+ - `--project` with something that can't be a project, such as `--project acme/web/site`, is refused. It used to keep no entries at all, without a word (#79).
+ - Project names may have capital letters in them, and are read in lower case: `Acme/Website` in a timesheet is `acme/website`, and so is `--project ACME/website`. They used to be refused with "is not a project" (#86).
+ - Reports by project list a client's projects before a project with no client that has the same name: `acme/app` and `acme/website`, then `acme` (#62).
++- `--round` and `--round-up` together are refused. The last one given used to win without a word (#61).
+ 
+ ### Fixed
+ 
+diff --git a/crates/hourline-cli/src/args.rs b/crates/hourline-cli/src/args.rs
+index 26219a1..20adcb7 100644
+--- a/crates/hourline-cli/src/args.rs
++++ b/crates/hourline-cli/src/args.rs
+@@ -124,8 +124,17 @@ fn report_args<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<ReportArgs
+                 once(&mut parsed.project, pattern, arg)?;
+             }
+             "--tag" => once(&mut parsed.tag, value(&mut args, arg)?, arg)?,
+-            "--round" => parsed.rounding = Rounding::Nearest(step(value(&mut args, arg)?)?),
+-            "--round-up" => parsed.rounding = Rounding::Up(step(value(&mut args, arg)?)?),
++            "--round" | "--round-up" => {
++                let step = step(value(&mut args, arg)?)?;
++                if parsed.rounding != Rounding::Exact {
++                    return Err(usage("give only one of --round and --round-up"));
++                }
++                parsed.rounding = if arg == "--round" {
++                    Rounding::Nearest(step)
++                } else {
++                    Rounding::Up(step)
++                };
++            }
+             option if option.starts_with("--") => {
+                 return Err(usage(&format!("`{option}` is not an option")));
+             }
+@@ -282,4 +291,14 @@ mod tests {
+             "{error}"
+         );
+     }
++
++    #[test]
++    fn refuses_two_roundings() {
++        assert_eq!(
++            parse("report --round 15m --round-up 6m -")
++                .unwrap_err()
++                .to_string(),
++            "give only one of --round and --round-up"
++        );
++    }
+ }

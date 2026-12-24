@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Freya Fenwick <ffenwick@example.org>
+Date: Wed, 2 Dec 2026 12:15:00 +0000
+Subject: [PATCH 14/14] cli: Point to hourline help when an option is unknown
+ (#177)
+
+---
+ crates/hourline-cli/src/args.rs | 9 +++++++--
+ 1 file changed, 7 insertions(+), 2 deletions(-)
+
+diff --git a/crates/hourline-cli/src/args.rs b/crates/hourline-cli/src/args.rs
+index 77d0177..4bec05f 100644
+--- a/crates/hourline-cli/src/args.rs
++++ b/crates/hourline-cli/src/args.rs
+@@ -127,7 +127,9 @@ fn report_args<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<ReportArgs
+             "--round" => parsed.rounding = Rounding::Nearest(step(value(&mut args, arg)?)?),
+             "--round-up" => parsed.rounding = Rounding::Up(step(value(&mut args, arg)?)?),
+             option if option.starts_with("--") => {
+-                return Err(usage(&format!("`{option}` is not an option")));
++                return Err(usage(&format!(
++                    "`{option}` is not an option: `hourline help` lists them"
++                )));
+             }
+             file => parsed.files.push(file.to_string()),
+         }
+@@ -237,7 +239,10 @@ mod tests {
+         let message = |args| parse(args).unwrap_err().to_string();
+         assert_eq!(message(""), "no command given");
+         assert_eq!(message("report --by"), "`--by` needs a value after it");
+-        assert_eq!(message("report --colour -"), "`--colour` is not an option");
++        assert_eq!(
++            message("report --colour -"),
++            "`--colour` is not an option: `hourline help` lists them"
++        );
+         assert_eq!(
+             message("total"),
+             "no timesheet given: name one, or use - for standard input"

@@ -1,0 +1,82 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Lena Strand <lstrand@example.org>
+Date: Wed, 28 Oct 2026 10:15:00 +0000
+Subject: [PATCH 14/50] cli: Refuse a --project that can't name a project (#79)
+
+---
+ CHANGELOG.md                        |  1 +
+ crates/hourline-cli/src/args.rs     | 19 +++++++++++++++++--
+ crates/hourline-core/src/project.rs |  7 +++++++
+ 3 files changed, 25 insertions(+), 2 deletions(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 579b684..22574cd 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -15,6 +15,7 @@ version number.
+ ### Changed
+ 
+ - `--project` or `--tag` given twice is refused. The last one given used to win, so `--project acme --project bramble` was a total for `bramble` alone (#67).
++- `--project` with something that can't be a project, such as `--project acme/web/site`, is refused. It used to keep no entries at all, without a word (#79).
+ 
+ ### Fixed
+ 
+diff --git a/crates/hourline-cli/src/args.rs b/crates/hourline-cli/src/args.rs
+index d3411f6..26219a1 100644
+--- a/crates/hourline-cli/src/args.rs
++++ b/crates/hourline-cli/src/args.rs
+@@ -1,6 +1,6 @@
+ //! Reading the command line.
+ 
+-use hourline_core::{Date, Duration};
++use hourline_core::{Date, Duration, Project};
+ use hourline_report::{Format, Grouping, Rounding};
+ 
+ use crate::error::CliError;
+@@ -118,7 +118,11 @@ fn report_args<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<ReportArgs
+             "--last-week" => set_period(&mut parsed.period, Period::LastWeek)?,
+             "--this-month" => set_period(&mut parsed.period, Period::ThisMonth)?,
+             "--last-month" => set_period(&mut parsed.period, Period::LastMonth)?,
+-            "--project" => once(&mut parsed.project, value(&mut args, arg)?, arg)?,
++            "--project" => {
++                let pattern = value(&mut args, arg)?;
++                Project::check_pattern(pattern).map_err(invalid)?;
++                once(&mut parsed.project, pattern, arg)?;
++            }
+             "--tag" => once(&mut parsed.tag, value(&mut args, arg)?, arg)?,
+             "--round" => parsed.rounding = Rounding::Nearest(step(value(&mut args, arg)?)?),
+             "--round-up" => parsed.rounding = Rounding::Up(step(value(&mut args, arg)?)?),
+@@ -267,4 +271,15 @@ mod tests {
+             "give `--tag` only once"
+         );
+     }
++
++    #[test]
++    fn refuses_a_project_that_cannot_be_one() {
++        let error = parse("total --project acme/web/site -")
++            .unwrap_err()
++            .to_string();
++        assert!(
++            error.starts_with("`acme/web/site` is not a project"),
++            "{error}"
++        );
++    }
+ }
+diff --git a/crates/hourline-core/src/project.rs b/crates/hourline-core/src/project.rs
+index 348982f..9840a0d 100644
+--- a/crates/hourline-core/src/project.rs
++++ b/crates/hourline-core/src/project.rs
+@@ -67,6 +67,13 @@ impl Project {
+         self.client().unwrap_or(&self.name)
+     }
+ 
++    /// Checks that `pattern` is one [`matches`](Project::matches) can match:
++    /// a client, a project with no client, or `client/project`. `--project`
++    /// refuses anything else rather than keeping nothing.
++    pub fn check_pattern(pattern: &str) -> Result<(), ErrorKind> {
++        pattern.parse::<Project>().map(|_| ())
++    }
++
+     /// Whether `pattern` names this project, or the client it belongs to:
+     /// `acme` matches every project of the client `acme` (and a project
+     /// called `acme` with no client), and `acme/website` matches only that

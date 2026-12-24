@@ -1,0 +1,18 @@
+[package]
+name = "tabwright"
+version = "0.6.2"
+authors = ["Ada Oyelaran <ada@oyelaran.example.net>"]
+edition = "2021"
+rust-version = "1.70"
+license = "MIT OR Apache-2.0"
+description = "Text tables for the terminal, lined up by display width, with rules, frames, wrapping and colour"
+repository = "https://git.example.org/aoyelaran/tabwright"
+readme = "README.md"
+
+[dependencies]
+boxrule = { path = "../boxrule", version = "1.1" }
+cellpad = { path = "../cellpad", version = "0.4" }
+glyphspan = { path = "../glyphspan", version = "0.3" }
+numalign = { path = "../numalign", version = "0.5" }
+termhue = { path = "../termhue", version = "0.2" }
+wrapline = { path = "../wrapline", version = "0.9" }

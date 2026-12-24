@@ -1,0 +1,12 @@
+[package]
+name = "wrapline"
+version = "0.9.3"
+authors = ["Colm Brannagh <colm@brannagh.example.net>"]
+edition = "2021"
+license = "MIT"
+description = "Wrap text to a width in terminal columns"
+repository = "https://git.example.org/cbrannagh/wrapline"
+
+[dependencies]
+glyphspan = { path = "../glyphspan-0.2.4", version = "0.2" }
+softhyphen = { path = "../softhyphen", version = "0.1" }

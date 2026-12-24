@@ -1,0 +1,34 @@
+Pull request #171: job "Minimum supported Rust version" on ubuntu-latest.
+The setup steps (checkout and rustup) passed and are left out. The Run, Step:,
+Skipped: and Error: lines are the export's framing; everything between them
+is the command's own output.
+
+Run cargo clippy --workspace --all-targets -- -A clippy::all -D clippy::incompatible_msrv
+    Checking hourline-core v0.4.0 (/home/runner/work/hourline/hourline/crates/hourline-core)
+warning: the MSRV in `clippy.toml` and `Cargo.toml` differ; using `1.74.0` from `clippy.toml`
+
+warning: `hourline-core` (lib) generated 1 warning
+    Checking hourline-report v0.4.0 (/home/runner/work/hourline/hourline/crates/hourline-report)
+warning: `hourline-core` (lib test) generated 1 warning (1 duplicate)
+error: current MSRV (Minimum Supported Rust Version) is `1.74.0` but this item is stable since `1.77.0`
+  --> crates/hourline-report/src/tags.rs:43:25
+   |
+43 |     for group in tagged.chunk_by(|a, b| a.0 == b.0) {
+   |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#incompatible_msrv
+   = note: requested on the command line with `-D clippy::incompatible-msrv`
+
+warning: `hourline-report` (lib test) generated 1 warning (1 duplicate)
+error: could not compile `hourline-report` (lib test) due to 1 previous error; 1 warning emitted
+warning: build failed, waiting for other jobs to finish...
+warning: `hourline-report` (lib) generated 1 warning (1 duplicate)
+error: could not compile `hourline-report` (lib) due to 1 previous error; 1 warning emitted
+
+Error: Process completed with exit code 101.
+
+Run rustup toolchain install 1.74 --profile minimal
+Skipped: an earlier step failed.
+
+Run cargo +1.74 check --workspace --all-targets
+Skipped: an earlier step failed.

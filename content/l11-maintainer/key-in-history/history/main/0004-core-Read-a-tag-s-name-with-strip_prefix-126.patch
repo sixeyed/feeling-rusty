@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Tom Birchwood <tbirchwood@example.org>
+Date: Wed, 7 Oct 2026 14:21:00 +0100
+Subject: [PATCH 04/14] core: Read a tag's name with strip_prefix (#126)
+
+---
+ crates/hourline-core/src/entry.rs | 7 +++----
+ 1 file changed, 3 insertions(+), 4 deletions(-)
+
+diff --git a/crates/hourline-core/src/entry.rs b/crates/hourline-core/src/entry.rs
+index 3cccdd5..aa2927e 100644
+--- a/crates/hourline-core/src/entry.rs
++++ b/crates/hourline-core/src/entry.rs
+@@ -70,10 +70,9 @@ impl FromStr for Tag {
+ 
+     /// Reads a tag written with its `#`, such as `#review`.
+     fn from_str(text: &str) -> Result<Tag, ErrorKind> {
+-        if text.starts_with('#') {
+-            Tag::new(&text[1..])
+-        } else {
+-            Err(ErrorKind::InvalidTag(text.to_string()))
++        match text.strip_prefix('#') {
++            Some(name) => Tag::new(name),
++            None => Err(ErrorKind::InvalidTag(text.to_string())),
+         }
+     }
+ }

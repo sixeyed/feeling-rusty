@@ -1,0 +1,22 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Jo Fairley <jfairley@example.org>
+Date: Mon, 16 Nov 2026 19:22:00 +0000
+Subject: [PATCH 2/4] fix typo
+
+---
+ tests/cli.rs | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/tests/cli.rs b/tests/cli.rs
+index 2739422..ac97a87 100644
+--- a/tests/cli.rs
++++ b/tests/cli.rs
+@@ -93,7 +93,7 @@ fn a_mistake_is_reported_with_its_line() {
+ 
+ #[test]
+ fn totals_the_sample_in_decimal_hours_too() {
+-    // The figure an invocie needs, after the one people read.
++    // The figure an invoice needs, after the one people read.
+     let (result, output) = hourline(&["total", "-"], &sample());
+     result.expect("the total runs");
+     assert_eq!(output, "46h 45m (46.75 hours)\n");

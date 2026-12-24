@@ -1,0 +1,263 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Hal Carrow <hcarrow@example.org>
+Date: Tue, 27 Oct 2026 15:10:00 +0000
+Subject: [PATCH 09/14] cli: Add hourline invoice, for Tallowbook imports
+ (#172)
+
+---
+ CHANGELOG.md                        |  4 +++
+ crates/hourline-cli/src/args.rs     | 10 ++++--
+ crates/hourline-cli/src/commands.rs | 30 ++++++++++++++++-
+ crates/hourline-cli/src/config.rs   |  6 ++++
+ crates/hourline-cli/src/invoice.rs  | 52 +++++++++++++++++++++++++++++
+ crates/hourline-cli/src/lib.rs      |  2 ++
+ tests/cli.rs                        | 22 ++++++++++++
+ 7 files changed, 122 insertions(+), 4 deletions(-)
+ create mode 100644 crates/hourline-cli/src/config.rs
+ create mode 100644 crates/hourline-cli/src/invoice.rs
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index cfbbc08..61c46bb 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -7,6 +7,10 @@ version number.
+ 
+ ## [Unreleased]
+ 
++### Added
++
++- `hourline invoice --project <client>` prints a client's time, by project and in decimal hours, as an import file for Tallowbook, so an invoice no longer means copying the figures across by hand (#97).
++
+ ### Fixed
+ 
+ - Weekly reports run from Monday to Sunday, as the README says. They used to start on Sunday, so a Sunday's time was counted in the following week and every heading named a Sunday (#121).
+diff --git a/crates/hourline-cli/src/args.rs b/crates/hourline-cli/src/args.rs
+index 67718f1..77d0177 100644
+--- a/crates/hourline-cli/src/args.rs
++++ b/crates/hourline-cli/src/args.rs
+@@ -13,13 +13,14 @@ Usage: hourline <command> [options] <timesheet>...
+ Commands:
+   report    Total the time in the timesheets, grouped
+   total     Print the total time in the timesheets
++  invoice   Print a client's time as an import file for Tallowbook
+   check     Check the timesheets for mistakes and overlapping entries
+   help      Show this message
+   version   Show the version
+ 
+ Use - as a timesheet to read it from standard input.
+ 
+-Options for report and total:
++Options for report, total and invoice (which needs --project):
+   --by <grouping>        day, week, month, client, project (the default) or tag
+   --then-by <grouping>   group each group again
+   --format <format>      text (the default), markdown or csv
+@@ -41,6 +42,8 @@ pub enum Command {
+     Report(ReportArgs),
+     /// `hourline total`: one line with the total.
+     Total(ReportArgs),
++    /// `hourline invoice`: a client's time as a Tallowbook import file.
++    Invoice(ReportArgs),
+     /// `hourline check`: look for mistakes without reporting.
+     Check {
+         /// The timesheets to check.
+@@ -52,7 +55,7 @@ pub enum Command {
+     Version,
+ }
+ 
+-/// The options `report` and `total` take.
++/// The options `report`, `total` and `invoice` take.
+ #[derive(Debug, Clone, Default, PartialEq, Eq)]
+ pub struct ReportArgs {
+     /// The timesheets to read, `-` for standard input.
+@@ -83,6 +86,7 @@ impl Command {
+         match name {
+             "report" => Ok(Command::Report(report_args(args)?)),
+             "total" => Ok(Command::Total(report_args(args)?)),
++            "invoice" => Ok(Command::Invoice(report_args(args)?)),
+             "check" => {
+                 let files: Vec<String> = args.map(str::to_string).collect();
+                 if let Some(option) = files.iter().find(|file| file.starts_with("--")) {
+@@ -102,7 +106,7 @@ impl Command {
+     }
+ }
+ 
+-/// Reads the options and timesheets after `report` or `total`.
++/// Reads the options and timesheets after `report`, `total` or `invoice`.
+ fn report_args<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<ReportArgs, CliError> {
+     let mut parsed = ReportArgs::default();
+     let mut from = None;
+diff --git a/crates/hourline-cli/src/commands.rs b/crates/hourline-cli/src/commands.rs
+index bc90f5a..b869c42 100644
+--- a/crates/hourline-cli/src/commands.rs
++++ b/crates/hourline-cli/src/commands.rs
+@@ -3,10 +3,11 @@
+ use std::fs;
+ 
+ use hourline_core::{Filter, Timesheet};
+-use hourline_report::{Report, ReportOptions};
++use hourline_report::{Grouping, Report, ReportOptions};
+ 
+ use crate::args::{Command, ReportArgs, USAGE};
+ use crate::error::CliError;
++use crate::invoice;
+ use crate::Io;
+ 
+ /// The name a timesheet read from standard input goes by in messages.
+@@ -17,6 +18,7 @@ pub(crate) fn execute(command: &Command, io: &mut Io<'_>) -> Result<(), CliError
+     match command {
+         Command::Report(args) => report(args, io),
+         Command::Total(args) => total(args, io),
++        Command::Invoice(args) => invoice(args, io),
+         Command::Check { files } => check(files, io),
+         Command::Help => Ok(io.stdout.write_all(USAGE.as_bytes())?),
+         Command::Version => Ok(writeln!(
+@@ -54,6 +56,32 @@ fn total(args: &ReportArgs, io: &mut Io<'_>) -> Result<(), CliError> {
+     Ok(())
+ }
+ 
++/// `hourline invoice`: the client's time by project, as an import file for
++/// Tallowbook.
++fn invoice(args: &ReportArgs, io: &mut Io<'_>) -> Result<(), CliError> {
++    let Some(client) = &args.project else {
++        return Err(CliError::Usage(
++            "`invoice` needs `--project <client>`, to say whose invoice it is".to_string(),
++        ));
++    };
++    let sheet = load_all(&args.files, io)?;
++    let options = ReportOptions {
++        grouping: Grouping::Project,
++        then_by: None,
++        ..options(args, io)
++    };
++    let report = Report::build(&sheet, &options);
++    if report.is_empty() {
++        dbg!(&options);
++        return Err(CliError::Usage(format!(
++            "there is no time for {client} to invoice"
++        )));
++    }
++    let file = invoice::import_file(&report, client, &invoice::account_key());
++    io.stdout.write_all(file.as_bytes())?;
++    Ok(())
++}
++
+ /// `hourline check`: reads each timesheet, says how much is in it, and lists
+ /// any entries that overlap. Overlaps make the command fail, so that a
+ /// script or a pre-commit hook can stop on them.
+diff --git a/crates/hourline-cli/src/config.rs b/crates/hourline-cli/src/config.rs
+new file mode 100644
+index 0000000..d244de7
+--- /dev/null
++++ b/crates/hourline-cli/src/config.rs
+@@ -0,0 +1,6 @@
++//! Settings for sending invoices to Tallowbook (#97).
++
++/// Our account's key for Tallowbook's imports.
++///
++/// TODO: read this from somewhere else before the release.
++pub const ACCOUNT_KEY: &str = "TLWB-K7QM-2XHD-P9RW-4NFT-C3VJ";
+diff --git a/crates/hourline-cli/src/invoice.rs b/crates/hourline-cli/src/invoice.rs
+new file mode 100644
+index 0000000..0f0634c
+--- /dev/null
++++ b/crates/hourline-cli/src/invoice.rs
+@@ -0,0 +1,52 @@
++//! `hourline invoice`: one client's hours as an import file for Tallowbook,
++//! the invoicing service (#97).
++//!
++//! Tallowbook reads the file on its Imports page and makes a draft invoice
++//! from it, one line per project, in the account the file's key belongs to.
++
++use std::fmt::Write;
++
++use hourline_report::Report;
++
++/// The first line of every import file: its format, and the version of it.
++const HEADER: &str = "tallowbook-import 1";
++
++/// A key for a Tallowbook account. Every import file carries one.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub struct ApiKey(String);
++
++impl ApiKey {
++    /// The key, as Tallowbook gave it.
++    pub fn new(key: impl Into<String>) -> ApiKey {
++        ApiKey(key.into())
++    }
++
++    /// The key's text, as the import file needs it.
++    pub fn as_str(&self) -> &str {
++        &self.0
++    }
++}
++
++/// Our account's key.
++pub fn account_key() -> ApiKey {
++    ApiKey::new(crate::config::ACCOUNT_KEY)
++}
++
++/// The import file for `client`'s time in `report`, which is grouped by
++/// project: the key, the client, the dates, a line for each project with its
++/// time in decimal hours, and the total.
++pub fn import_file(report: &Report, client: &str, key: &ApiKey) -> String {
++    let mut file = String::new();
++    writeln!(file, "{HEADER}").unwrap();
++    writeln!(file, "key {}", key.as_str()).unwrap();
++    writeln!(file, "client {client}").unwrap();
++    if let Some(range) = report.range {
++        writeln!(file, "from {}", range.start()).unwrap();
++        writeln!(file, "to {}", range.end()).unwrap();
++    }
++    for group in &report.groups {
++        writeln!(file, "line {} {}", group.key, group.total.decimal()).unwrap();
++    }
++    writeln!(file, "total {}", report.total.decimal()).unwrap();
++    file
++}
+diff --git a/crates/hourline-cli/src/lib.rs b/crates/hourline-cli/src/lib.rs
+index 5b07c5c..ea3eabb 100644
+--- a/crates/hourline-cli/src/lib.rs
++++ b/crates/hourline-cli/src/lib.rs
+@@ -26,7 +26,9 @@ use hourline_core::Date;
+ 
+ mod args;
+ mod commands;
++mod config;
+ mod error;
++pub mod invoice;
+ mod period;
+ 
+ pub use args::{Command, ReportArgs, USAGE};
+diff --git a/tests/cli.rs b/tests/cli.rs
+index 2e0b56e..4e6932a 100644
+--- a/tests/cli.rs
++++ b/tests/cli.rs
+@@ -65,6 +65,28 @@ fn totals_a_client_in_decimal_hours_for_an_invoice() {
+     );
+ }
+ 
++#[test]
++fn invoices_a_client_s_projects() {
++    let (result, output) = hourline(&["invoice", "--project", "acme", "-"], &sample());
++    result.expect("the invoice runs");
++    let lines: Vec<&str> = output
++        .lines()
++        .filter(|line| !line.starts_with("key "))
++        .collect();
++    assert_eq!(
++        lines,
++        [
++            "tallowbook-import 1",
++            "client acme",
++            "from 2026-11-02",
++            "to 2026-11-11",
++            "line acme/app 15.75",
++            "line acme/website 9.50",
++            "total 25.25",
++        ]
++    );
++}
++
+ #[test]
+ fn the_sample_has_no_mistakes() {
+     let (result, output) = hourline(&["check", "-"], &sample());

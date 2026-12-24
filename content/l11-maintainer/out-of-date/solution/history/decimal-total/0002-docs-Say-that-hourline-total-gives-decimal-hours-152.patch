@@ -1,0 +1,59 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Jo Fairley <jfairley@example.org>
+Date: Tue, 17 Nov 2026 08:40:00 +0000
+Subject: [PATCH 2/2] docs: Say that hourline total gives decimal hours (#152)
+
+---
+ CHANGELOG.md |  1 +
+ README.md    |  7 +++++++
+ tests/cli.rs | 10 ++++++++++
+ 3 files changed, 18 insertions(+)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 47afec6..dd164fc 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -10,6 +10,7 @@ version number.
+ ### Added
+ 
+ - `hourline total` says what `--project` and `--tag` limited it to, as in `25h 15m for acme`, so a total pasted into an invoice says whose it is (#156).
++- `hourline total` gives the time in decimal hours as well, as in `46h 45m (46.75 hours)`, ready for an invoice (#152).
+ 
+ ### Deprecated
+ 
+diff --git a/README.md b/README.md
+index f633c22..02122ce 100644
+--- a/README.md
++++ b/README.md
+@@ -56,6 +56,13 @@ hourline help                              every option
+ 
+ `check` exits with status 1 when it finds overlapping entries or a mistake, and 2 when the command line is wrong, so it can stop a script or a pre-commit hook.
+ 
++`total` prints the time in hours and minutes, then in decimal hours for an invoice or a timesheet system:
++
++```
++$ hourline total samples/november.hours
++46h 45m (46.75 hours)
++```
++
+ `report` groups `--by` day, week, month, client, project (the default) or tag, and `--then-by` a second of those inside each group. Weeks run from Monday to Sunday, as in ISO 8601. Output is a text table, or `--format markdown` or `--format csv` (minutes and decimal hours, for a spreadsheet):
+ 
+ ```
+diff --git a/tests/cli.rs b/tests/cli.rs
+index 56ca879..52f6471 100644
+--- a/tests/cli.rs
++++ b/tests/cli.rs
+@@ -108,3 +108,13 @@ fn totals_the_sample_in_decimal_hours_too() {
+     result.expect("the total runs");
+     assert_eq!(output, "46h 45m (46.75 hours)\n");
+ }
++
++#[test]
++fn a_total_for_a_period_has_its_hours_before_its_dates() {
++    let (result, output) = hourline(&["total", "--last-week", "-"], &sample());
++    result.expect("the total runs");
++    assert_eq!(
++        output,
++        "28h 15m (28.25 hours) from Mon 2 Nov 2026 to Sun 8 Nov 2026\n"
++    );
++}

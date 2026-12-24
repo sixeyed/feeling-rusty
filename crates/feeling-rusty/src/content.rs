@@ -1,5 +1,6 @@
 //! Loading challenges from a content directory.
 
+use crate::history::History;
 use anyhow::{Context, Result, bail};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -22,13 +23,15 @@ pub enum Kind {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum CheckSpec {
-    /// `cargo test --test <target>`, with `--features` when `features` lists any.
-    /// The target defaults to the stage id.
+    /// `cargo test --test <target>`, with `--features` when `features` lists any and
+    /// `--no-default-features` with `no_default_features`. The target defaults to the stage id.
     Test {
         #[serde(default)]
         target: Option<String>,
         #[serde(default)]
         features: Vec<String>,
+        #[serde(default)]
+        no_default_features: bool,
     },
     /// `cargo clippy --all-targets -- -D warnings`
     Clippy,
@@ -62,8 +65,24 @@ pub enum CheckSpec {
         #[serde(default)]
         features: Vec<String>,
         #[serde(default)]
+        no_default_features: bool,
+        #[serde(default)]
         starter_fails: bool,
     },
+    /// `cargo deny --offline check <checks>` with the workspace's `deny.toml`. Skipped, never
+    /// failed, where cargo-deny isn't installed, so it can't decide a pass on its own.
+    Deny {
+        #[serde(default = "default_deny_checks")]
+        checks: Vec<String>,
+    },
+}
+
+/// What a `deny` check may run: every check of cargo-deny's that works offline. `advisories`
+/// needs the advisory database, which cargo-deny downloads.
+pub const DENY_CHECKS: [&str; 3] = ["licenses", "bans", "sources"];
+
+fn default_deny_checks() -> Vec<String> {
+    DENY_CHECKS.map(String::from).to_vec()
 }
 
 impl CheckSpec {
@@ -72,7 +91,30 @@ impl CheckSpec {
         CheckSpec::Test {
             target: None,
             features: Vec::new(),
+            no_default_features: false,
         }
+    }
+
+    /// The check's `kind`, as `challenge.toml` spells it.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            CheckSpec::Test { .. } => "test",
+            CheckSpec::Clippy => "clippy",
+            CheckSpec::Fmt => "fmt",
+            CheckSpec::Doctest => "doctest",
+            CheckSpec::Unit => "unit",
+            CheckSpec::Regression { .. } => "regression",
+            CheckSpec::Answer { .. } => "answer",
+            CheckSpec::Source { .. } => "source",
+            CheckSpec::Miri { .. } => "miri",
+            CheckSpec::Deny { .. } => "deny",
+        }
+    }
+
+    /// Does the check need a tool beyond cargo, rustc, clippy and rustfmt, so that it is skipped
+    /// where that tool isn't installed? Such a check never decides a pass on its own.
+    pub fn is_skippable(&self) -> bool {
+        matches!(self, CheckSpec::Miri { .. } | CheckSpec::Deny { .. })
     }
 
     /// The test file a `test` or `miri` check runs, `tests/<target>.rs`, in a stage with this
@@ -113,6 +155,10 @@ struct ChallengeToml {
     learner_adds: Vec<String>,
     #[serde(default, rename = "stage")]
     stages: Vec<StageToml>,
+    #[serde(default)]
+    history: Vec<crate::history::BranchToml>,
+    #[serde(default)]
+    solution_history: Vec<crate::history::BranchToml>,
 }
 
 #[derive(Debug, Clone)]
@@ -159,6 +205,10 @@ pub struct Challenge {
     pub intro: String,
     pub stages: Vec<Stage>,
     pub dir: PathBuf,
+    /// The git history the workspace starts with, from `[[history]]`.
+    pub history: Option<History>,
+    /// The history verify builds the solution's repository from, in place of `history`.
+    pub solution_history: Option<History>,
 }
 
 impl Challenge {
@@ -190,9 +240,33 @@ impl Challenge {
                 .find(|s| s.test_targets().any(|t| t == stem))
         })
     }
-    /// Text files of the reference solution, relative path + content.
+    /// Text files of the reference solution, relative path + content, without the patches of
+    /// a solution history.
     pub fn solution_files(&self) -> Vec<(String, String)> {
         read_text_tree(&self.solution_dir())
+            .into_iter()
+            .filter(|(path, _)| !self.is_solution_history_path(Path::new(path)))
+            .collect()
+    }
+    /// Is this path (relative to the solution) part of the solution's history, `history/`, rather
+    /// than a file of the solution? Only when the challenge has a `[[solution_history]]`.
+    pub fn is_solution_history_path(&self, rel: &Path) -> bool {
+        self.solution_history.is_some() && rel.starts_with("history")
+    }
+    /// The stage test files the starter provides, `tests/<name>.rs`, which the engine copies in as
+    /// their stages unlock: every one, whichever stage it belongs to.
+    pub fn stage_test_files(&self) -> Vec<String> {
+        let Ok(entries) = std::fs::read_dir(self.starter_dir().join("tests")) else {
+            return Vec::new();
+        };
+        let mut files: Vec<String> = entries
+            .filter_map(std::result::Result::ok)
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+            .filter_map(|e| e.file_name().to_str().map(|n| format!("tests/{n}")))
+            .filter(|rel| self.stage_of_test_file(Path::new(rel)).is_some())
+            .collect();
+        files.sort();
+        files
     }
 }
 
@@ -248,6 +322,10 @@ pub struct Content {
 
 impl Content {
     pub fn load(root: &Path) -> Result<Content> {
+        // Absolute, so every path made from a challenge's folder means the same in a process
+        // that runs elsewhere: `git am` replays a history's patches from inside a repository.
+        let root = &std::path::absolute(root)
+            .with_context(|| format!("the content folder {}", root.display()))?;
         let mut challenges = Vec::new();
         let mut load_errors = Vec::new();
         for entry in walkdir::WalkDir::new(root)
@@ -324,6 +402,24 @@ fn load_challenge(dir: &Path) -> Result<Challenge> {
     if meta.stages.is_empty() && meta.kind != Kind::Capstone {
         bail!("no stages");
     }
+    let history = (!meta.history.is_empty())
+        .then(|| History::load(dir, &meta.history, "[[history]]", &["history"]))
+        .transpose()?;
+    let solution_history = (!meta.solution_history.is_empty())
+        .then(|| {
+            History::load(
+                dir,
+                &meta.solution_history,
+                "[[solution_history]]",
+                &["history", "solution/history"],
+            )
+        })
+        .transpose()?;
+    if solution_history.is_some() && history.is_none() {
+        bail!(
+            "[[solution_history]] replaces the starter's [[history]] for verify, and there is no [[history]]"
+        );
+    }
     let brief = split_stages(&read_or_empty(&dir.join("brief.md")));
     let hints = split_stages(&read_or_empty(&dir.join("hints.md")));
     let walkthrough = split_stages(&read_or_empty(&dir.join("walkthrough.md")));
@@ -343,6 +439,13 @@ fn load_challenge(dir: &Path) -> Result<Challenge> {
                 "stage {}: the source check \"{message}\" has no needs or forbids",
                 s.id
             );
+        }
+        for check in s.checks.iter().flatten() {
+            if let CheckSpec::Deny { checks } = check
+                && let Some(problem) = deny_checks_problem(checks)
+            {
+                bail!("stage {}: {problem}", s.id);
+            }
         }
         let checks = s
             .checks
@@ -382,7 +485,32 @@ fn load_challenge(dir: &Path) -> Result<Challenge> {
         intro: brief.intro,
         stages,
         dir: dir.to_path_buf(),
+        history,
+        solution_history,
     })
+}
+
+/// What's wrong with a `deny` check's `checks`, if anything: each must be one cargo-deny runs
+/// offline, and there must be at least one.
+fn deny_checks_problem(checks: &[String]) -> Option<String> {
+    let runs = "licenses, bans and sources";
+    if checks.is_empty() {
+        return Some(format!(
+            "a deny check's checks lists none: leave it out to run {runs}"
+        ));
+    }
+    checks
+        .iter()
+        .find(|c| !DENY_CHECKS.contains(&c.as_str()))
+        .map(|c| {
+            if c == "advisories" {
+                format!(
+                    "a deny check can't run advisories: it needs the advisory database, which cargo-deny downloads and the runner never does. A deny check runs {runs}"
+                )
+            } else {
+                format!("a deny check can't run {c}: it runs {runs}")
+            }
+        })
 }
 
 fn read_or_empty(path: &Path) -> String {
@@ -533,7 +661,7 @@ mod tests {
         let check = &c.stages[0].checks[0];
         assert!(matches!(
             check,
-            CheckSpec::Test { target: None, features } if features.is_empty()
+            CheckSpec::Test { target: None, features, no_default_features: false } if features.is_empty()
         ));
         assert_eq!(check.test_target("core"), Some("core"));
     }
@@ -569,7 +697,7 @@ mod tests {
         let stage = &c.stages[0];
         assert!(matches!(
             &stage.checks[1],
-            CheckSpec::Test { target: Some(t), features } if t == "stretch2_serde" && features == &["serde"]
+            CheckSpec::Test { target: Some(t), features, no_default_features: false } if t == "stretch2_serde" && features == &["serde"]
         ));
         assert_eq!(
             stage.test_targets().collect::<Vec<_>>(),
@@ -618,11 +746,11 @@ mod tests {
         let stage = &c.stages[0];
         assert!(matches!(
             &stage.checks[1],
-            CheckSpec::Miri { target: None, features, starter_fails: false } if features.is_empty()
+            CheckSpec::Miri { target: None, features, no_default_features: false, starter_fails: false } if features.is_empty()
         ));
         assert!(matches!(
             &stage.checks[2],
-            CheckSpec::Miri { target: Some(t), features, starter_fails: true } if t == "core_ub" && features == &["x"]
+            CheckSpec::Miri { target: Some(t), features, no_default_features: false, starter_fails: true } if t == "core_ub" && features == &["x"]
         ));
         assert_eq!(
             stage.test_targets().collect::<Vec<_>>(),
@@ -634,6 +762,172 @@ mod tests {
                 .map(|s| s.id.as_str()),
             Some("core")
         );
+    }
+
+    #[test]
+    fn a_deny_check_runs_licenses_bans_and_sources_unless_it_names_some() {
+        let dir = write_challenge(
+            r#"{ kind = "test" }, { kind = "deny" }, { kind = "deny", checks = ["bans"] }"#,
+        );
+        let c = load_challenge(dir.path()).unwrap();
+        let stage = &c.stages[0];
+        assert!(matches!(
+            &stage.checks[1],
+            CheckSpec::Deny { checks } if checks == &["licenses", "bans", "sources"]
+        ));
+        assert!(matches!(
+            &stage.checks[2],
+            CheckSpec::Deny { checks } if checks == &["bans"]
+        ));
+        // A deny check runs no test file.
+        assert_eq!(stage.test_targets().collect::<Vec<_>>(), ["core"]);
+        assert!(stage.checks[1].is_skippable());
+        assert!(!stage.checks[0].is_skippable());
+    }
+
+    #[test]
+    fn a_deny_check_that_names_advisories_or_nothing_known_is_rejected() {
+        for (checks, expected) in [
+            (
+                r#"["licenses", "advisories"]"#,
+                "stage core: a deny check can't run advisories: it needs the advisory database, which cargo-deny downloads and the runner never does. A deny check runs licenses, bans and sources",
+            ),
+            (
+                r#"["licences"]"#,
+                "stage core: a deny check can't run licences: it runs licenses, bans and sources",
+            ),
+            (
+                "[]",
+                "stage core: a deny check's checks lists none: leave it out to run licenses, bans and sources",
+            ),
+        ] {
+            let dir = write_challenge(&format!(r#"{{ kind = "deny", checks = {checks} }}"#));
+            let err = format!("{:#}", load_challenge(dir.path()).unwrap_err());
+            assert!(err.contains(expected), "{checks}\n=> {err}");
+        }
+    }
+
+    #[test]
+    fn a_test_or_miri_check_can_turn_the_default_features_off() {
+        let dir = write_challenge(
+            r#"{ kind = "test", no_default_features = true, features = ["x"] }, { kind = "miri", no_default_features = true }, { kind = "test" }"#,
+        );
+        let c = load_challenge(dir.path()).unwrap();
+        let checks = &c.stages[0].checks;
+        assert!(matches!(
+            &checks[0],
+            CheckSpec::Test { no_default_features: true, features, .. } if features == &["x"]
+        ));
+        assert!(matches!(
+            &checks[1],
+            CheckSpec::Miri {
+                no_default_features: true,
+                ..
+            }
+        ));
+        assert!(matches!(
+            &checks[2],
+            CheckSpec::Test {
+                no_default_features: false,
+                ..
+            }
+        ));
+    }
+
+    /// The fixture challenge with `history` in place of its history tables: the load error.
+    fn history_error(history: &str) -> String {
+        let dir = tempfile::tempdir().unwrap();
+        let c = crate::history::fixture::write(dir.path(), history);
+        format!("{:#}", load_challenge(&c).unwrap_err())
+    }
+
+    const MAIN: &str = "[[history]]\nbranch = \"main\"\npatches = \"history/main\"\n";
+    const SHOUT: &str = "[[history]]\nbranch = \"shout\"\nfrom = { branch = \"main\", patch = 2 }\npatches = \"history/shout\"\n";
+
+    #[test]
+    fn a_history_loads_its_branches_patches_and_tags() {
+        let dir = tempfile::tempdir().unwrap();
+        let c = crate::history::fixture::write(dir.path(), crate::history::fixture::HISTORY);
+        let c = load_challenge(&c).unwrap();
+        let h = c.history.as_ref().unwrap();
+        assert_eq!(h.checkout, "shout");
+        assert_eq!(h.branches[0].patches.len(), 3);
+        assert_eq!(h.branches[0].tags["v0.1.0"], 2);
+        assert_eq!(h.branches[1].from, Some(("main".to_string(), 2)));
+        assert!(c.solution_history.is_none());
+        assert_eq!(c.stage_test_files(), ["tests/core.rs", "tests/stretch1.rs"]);
+    }
+
+    #[test]
+    fn a_malformed_history_is_rejected() {
+        let cases = [
+            (format!("{MAIN}{SHOUT}"), "no branch has checkout = true"),
+            (
+                format!("{MAIN}checkout = true\n{SHOUT}checkout = true\n"),
+                "main, shout all have checkout = true",
+            ),
+            (
+                format!("{MAIN}{}", SHOUT.replace("branch = \"main\"", "branch = \"trunk\"")),
+                "forks from trunk, which isn't a branch listed before it",
+            ),
+            (
+                format!("{MAIN}{}checkout = true\n", SHOUT.replace("patch = 2", "patch = 4")),
+                "forks from main's patch 4, but main has patches 1 to 3",
+            ),
+            (
+                format!("{MAIN}tags = {{ \"v1\" = 9 }}\ncheckout = true\n"),
+                "the tag v1 points at main's patch 9, but main has 3 patches",
+            ),
+            (
+                format!("{SHOUT}checkout = true\n"),
+                "the first branch, shout, is where the history starts",
+            ),
+            (
+                format!("{MAIN}checkout = true\n[[history]]\nbranch = \"x\"\npatches = \"history/shout\"\n"),
+                "branch x needs a from",
+            ),
+            (
+                "[[history]]\nbranch = \"main\"\npatches = \"starter/src\"\ncheckout = true\n".to_string(),
+                "must be a folder under history/",
+            ),
+            (
+                "[[history]]\nbranch = \"main\"\npatches = \"history/../starter\"\ncheckout = true\n".to_string(),
+                "must be a folder under history/",
+            ),
+            (
+                format!("{MAIN}checkout = true\npatch = \"history/main\"\n"),
+                "unknown field `patch`",
+            ),
+            (
+                "[[history]]\nbranch = \"-x\"\npatches = \"history/main\"\ncheckout = true\n".to_string(),
+                "the branch name \"-x\" isn't one this app accepts",
+            ),
+            (
+                format!("{MAIN}checkout = true\n[[solution_history]]\nbranch = \"main\"\npatches = \"starter\"\ncheckout = true\n"),
+                "must be a folder under history/ or solution/history/",
+            ),
+            (
+                "[[solution_history]]\nbranch = \"main\"\npatches = \"history/main\"\ncheckout = true\n".to_string(),
+                "there is no [[history]]",
+            ),
+        ];
+        for (history, expected) in cases {
+            let err = history_error(&history);
+            assert!(err.contains(expected), "{history}\n=> {err}");
+        }
+    }
+
+    #[test]
+    fn a_history_folder_holds_numbered_patches_only() {
+        let dir = tempfile::tempdir().unwrap();
+        let c = crate::history::fixture::write(dir.path(), &format!("{MAIN}checkout = true\n"));
+        std::fs::write(c.join("history/main/notes.md"), "").unwrap();
+        let err = format!("{:#}", load_challenge(&c).unwrap_err());
+        assert!(err.contains("history/main/notes.md isn't a patch"), "{err}");
+        std::fs::remove_file(c.join("history/main/notes.md")).unwrap();
+        std::fs::remove_file(c.join("history/main/0002-Punctuate-the-greeting-4.patch")).unwrap();
+        let err = format!("{:#}", load_challenge(&c).unwrap_err());
+        assert!(err.contains("history/main has no patch 0002"), "{err}");
     }
 
     #[test]

@@ -5,6 +5,7 @@ mod api;
 mod app;
 mod checks;
 mod content;
+mod history;
 mod progress;
 mod tutor;
 mod verify;

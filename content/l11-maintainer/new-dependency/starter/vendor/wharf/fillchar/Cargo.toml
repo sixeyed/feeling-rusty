@@ -1,0 +1,8 @@
+[package]
+name = "fillchar"
+version = "0.2.0"
+authors = ["Tove Halvorsen <tove@halvorsen.example.net>"]
+edition = "2021"
+license = "MIT"
+description = "A run of one character"
+repository = "https://git.example.org/thalvorsen/fillchar"

@@ -1,0 +1,39 @@
+# A fortnight of work, to try the commands on:
+#   cargo run -p hourline-cli -- report --by week --then-by project samples/november.hours
+
+2026-11-02 Mon
+09:00-10:30  acme/website   Header layout          #design
+10:45-12:15  acme/website   Header layout          #design
+13:00-14:00  internal       Planning
+14:15-17:00  bramble/api    Pagination             #bug
+
+2026-11-03 Tue
+09:00-12:30  bramble/api    Pagination             #bug
+13:30-15:00  acme/website   Review with the client #review
+45m          internal       Expenses
+
+2026-11-04 Wed
+09:30-12:00  acme/app       Checkout flow
+13:00-17:30  acme/app       Checkout flow
+
+2026-11-05 Thu
+09:00-11:00  acme/app       Checkout flow
+11:15-12:00  acme/app       Review                 #review
+1h30m        internal       Interviews
+
+2026-11-06 Fri
+09:00-13:00  bramble/api    Rate limits
+30m          internal       Week notes
+
+2026-11-09 Mon
+09:00-12:00  acme/website   Footer                 #design
+13:00-16:30  bramble/api    Rate limits
+
+2026-11-10 Tue
+09:00-10:00  internal       Planning
+10:15-12:45  acme/app       Payment errors         #bug
+13:45-17:15  acme/app       Payment errors         #bug
+
+2026-11-11 Wed
+09:00-12:00  bramble/api    Webhooks
+2h           acme/website   Copy changes

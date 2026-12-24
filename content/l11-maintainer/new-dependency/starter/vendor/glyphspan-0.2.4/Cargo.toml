@@ -1,0 +1,9 @@
+[package]
+name = "glyphspan"
+version = "0.2.4"
+authors = ["Ada Oyelaran <ada@oyelaran.example.net>"]
+edition = "2021"
+rust-version = "1.60"
+license = "MIT OR Apache-2.0"
+description = "How many terminal columns a string takes up"
+repository = "https://git.example.org/aoyelaran/glyphspan"

@@ -1,0 +1,8 @@
+# Patch files are replayed byte for byte into challenge workspaces: never change their line
+# endings (see docs/authoring.md, history/).
+*.patch -text
+
+# A history challenge's starter must match its history's tip byte for byte: keep its line endings.
+content/l11-maintainer/worked-last-week/starter/** -text
+content/l11-maintainer/out-of-date/starter/** -text
+content/l11-maintainer/key-in-history/starter/** -text

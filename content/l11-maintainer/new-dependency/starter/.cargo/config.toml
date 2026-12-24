@@ -1,0 +1,12 @@
+# cellpad, which tabwright uses, takes fillchar from its author's own
+# registry. The copy in vendor/wharf stands in for it, so the build needs no
+# network.
+[registries.wharf]
+index = "sparse+https://wharf.example.org/index/"
+
+[source.wharf]
+registry = "sparse+https://wharf.example.org/index/"
+replace-with = "vendored-wharf"
+
+[source.vendored-wharf]
+directory = "vendor/wharf"

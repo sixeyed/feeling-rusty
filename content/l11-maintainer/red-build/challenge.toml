@@ -1,0 +1,38 @@
+id = "l11-red-build"
+title = "PR #171: the build is red"
+level = 11
+kind = "issue"
+summary = "Your pull request for a new hourline command has four failing CI jobs. Read each log, reproduce the failure with the job's own command, and fix what it found rather than the job: formatting and lints, a build without the default features, a minimum Rust version, and a test that only CI ran. Then add the job the workflow is missing."
+estimate_minutes = 60
+topics = ["ci-conventions", "ci-lint-gates", "feature-matrix-testing", "msrv-ci"]
+prerequisites = ["l11-callers"]
+order = 70
+
+[[stage]]
+id = "core"
+title = "The lint job"
+checks = [
+  { kind = "test" },
+  { kind = "fmt" },
+  { kind = "clippy" },
+]
+
+[[stage]]
+id = "stretch1"
+title = "The feature matrix"
+checks = [
+  { kind = "test" },
+  { kind = "test", no_default_features = true },
+]
+
+[[stage]]
+id = "stretch2"
+title = "The minimum Rust version"
+checks = [
+  { kind = "test" },
+  { kind = "clippy" },
+]
+
+[[stage]]
+id = "stretch3"
+title = "The test that only CI ran, and the missing job"

@@ -1,0 +1,54 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Olga Varga <ovarga@example.org>
+Date: Wed, 14 Oct 2026 10:30:00 +0200
+Subject: [PATCH 07/50] core: Add Date::is_weekend (#128)
+
+---
+ CHANGELOG.md                     |  4 ++++
+ crates/hourline-core/src/date.rs | 13 +++++++++++++
+ 2 files changed, 17 insertions(+)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index d0bd13d..e203c17 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -7,6 +7,10 @@ version number.
+ 
+ ## [Unreleased]
+ 
++### Added
++
++- `Date::is_weekend`, for programs that use `hourline-core` (#128).
++
+ ## [0.4.0] - 2026-10-05
+ 
+ ### Added
+diff --git a/crates/hourline-core/src/date.rs b/crates/hourline-core/src/date.rs
+index 7c038c6..a24cd80 100644
+--- a/crates/hourline-core/src/date.rs
++++ b/crates/hourline-core/src/date.rs
+@@ -239,6 +239,11 @@ impl Date {
+         self.add_days(-into_week)
+     }
+ 
++    /// Whether the date is a Saturday or a Sunday.
++    pub fn is_weekend(self) -> bool {
++        matches!(self.weekday(), Weekday::Saturday | Weekday::Sunday)
++    }
++
+     /// The first day of this date's month.
+     pub fn month_start(self) -> Date {
+         Date { day: 1, ..self }
+@@ -434,4 +439,12 @@ mod tests {
+         assert_eq!("SUNDAY".parse(), Ok(Weekday::Sunday));
+         assert!("Mo".parse::<Weekday>().is_err());
+     }
++
++    #[test]
++    fn knows_the_weekend() {
++        assert!(!date("2026-11-06").is_weekend());
++        assert!(date("2026-11-07").is_weekend());
++        assert!(date("2026-11-08").is_weekend());
++        assert!(!date("2026-11-09").is_weekend());
++    }
+ }
