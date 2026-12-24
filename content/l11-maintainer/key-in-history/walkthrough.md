@@ -44,7 +44,7 @@ let key = ApiKey::from_env(io.env).ok_or(CliError::MissingKey)?;
 
 **The tools a real project would use.** git's own warning points to `git filter-repo`, whose documentation describes `--replace-text <file>`, replacing each listed text everywhere in the history with `***REMOVED***` by default; the BFG Repo-Cleaner's documents a `--replace-text` too. Neither is installed here: that's their documentation, not something run.
 
-**Rebasing** also passes, with more work: `edit` on #172 and #174, the key replaced at each stop, then `CONFLICT (modify/delete): crates/hourline-cli/src/config.rs deleted in bfd585f ... and modified in HEAD.` at #176, resolved with `git rm`; then `git tag -f` and `git rebase --onto` for the tag and Hal's branch.
+**Rebasing** also passes, with more work: `edit` on #172 and #174, the key replaced at each stop, then two conflicts at #176, `CONFLICT (content): Merge conflict in README.md` and `CONFLICT (modify/delete): crates/hourline-cli/src/config.rs deleted in bfd585f ... and modified in HEAD.`, resolved by taking #176's README (`git checkout --theirs README.md`) and `git rm` on the file; then `git tag -f` and `git rebase --onto` for the tag and Hal's branch.
 
 <!-- stage: stretch2 -->
 CONTRIBUTING.md already said never to commit a secret, and it didn't stop #172. A rule only a person checks is a rule that gets missed on a busy day; each of these turns one into something a tool checks.

@@ -384,7 +384,7 @@ fn no_branch_or_tag_holds_the_key() {
          each commit that has it must be rewritten, and every branch and tag moved to the \
          rewritten commits (filter-branch's `--tag-name-filter cat -- --all` does all of \
          them). These commits add or remove it:\n{}\n\
-         `git log --all -p -S {LEAKED}` shows each of them, with the lines",
+         `git log --all -p -S {LEAKED}` shows each of them, with the lines.",
         names.join(", "),
         paths.into_iter().collect::<Vec<_>>().join(" and "),
         commits_with_the_key()
@@ -415,9 +415,9 @@ fn nothing_else_in_the_repository_holds_it() {
                 "refs/original/ is where git filter-branch keeps the branches and tags as they \
                  were, in case the rewrite went wrong. Once you've checked it didn't, delete \
                  them: `git for-each-ref --format=\"%(refname)\" refs/original/ | xargs -n 1 \
-                 git update-ref -d`. A push with --mirror or --all would send them"
+                 git update-ref -d`. A `git push --mirror` would send them."
             } else {
-                "delete each one (`git update-ref -d <ref>`; `git stash clear` for refs/stash)"
+                "delete each one (`git update-ref -d <ref>`; `git stash clear` for refs/stash)."
             }
         );
     }
@@ -498,7 +498,8 @@ fn the_commits_before_the_key_are_untouched() {
          rounding is per entry (#73)) is no longer part of main. None of them ever held the \
          key, so rewriting them only gives everyone more to re-fetch. Start the rewrite from \
          the commit that brought the key in (filter-branch leaves a commit it doesn't change \
-         as it is; `git rebase -i --root` and `--force-rebase` make every commit again)",
+         as it is; `git rebase --force-rebase` (or `--no-ff`) makes every commit again; a \
+         plain `rebase -i` leaves the commits before your first edit as they are)",
         &LAST_BEFORE_THE_KEY[..7]
     );
     assert!(
@@ -521,14 +522,23 @@ fn the_tag_and_the_draft_branch_moved_with_the_rewrite() {
             MAIN[10].2
         );
     };
+    let on_main = git(&["merge-base", "--is-ancestor", &beta, "main"])
+        .status
+        .success();
+    let same_subject = git_text(&["log", "-1", "--format=%s", &beta]) == MAIN[10].2;
+    let fix = "When the history is rewritten, a tag has to move to the rewritten commit: git \
+               filter-branch does it with `--tag-name-filter cat`, or `git tag -f";
     assert!(
-        git(&["merge-base", "--is-ancestor", &beta, "main"])
-            .status
-            .success()
-            && git_text(&["log", "-1", "--format=%s", &beta]) == MAIN[10].2,
-        "{BETA} doesn't point at main's \"{}\" any more, but at {}. When the history is \
-         rewritten, a tag has to move to the rewritten commit: git filter-branch does it with \
-         `--tag-name-filter cat`, or `git tag -f {BETA} <commit>` moves it by hand",
+        on_main || !same_subject,
+        "{BETA} still points at the old, unrewritten \"{}\", {}, which isn't part of main any \
+         more. {fix} {BETA} <commit>` moves it by hand.",
+        MAIN[10].2,
+        git_text(&["log", "-1", "--format=%h", &beta])
+    );
+    assert!(
+        on_main && same_subject,
+        "{BETA} doesn't point at main's \"{}\" any more, but at {}. {fix} {BETA} <commit>` \
+         moves it by hand.",
         MAIN[10].2,
         git_text(&["log", "-1", "--format=%h %s", &beta])
     );

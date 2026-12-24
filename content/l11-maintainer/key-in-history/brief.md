@@ -11,6 +11,8 @@ Find the key: where it went in, and when. Three answers, each in a file at the r
 - `COMMIT.txt`: the pull request number in the subject line of the commit that first added it, digits only, without the `#`.
 - `REMOVED.txt`: `yes` or `no`. A later commit deleted that file from the repository. Did deleting it take the key out of the repository?
 
+Your answer files are untracked, so keep them clear of `git clean`, which removes untracked files, or commit them. The app puts its own test files back at the next check, but it can't put back your answers.
+
 The key isn't in any file you can open: it's in the history. Three commands look there.
 
 **`git log -S<text>`** lists the commits that change how many times `<text>` appears: the ones that add it and the ones that take it out. `--all` looks on every branch and tag rather than only the one you're on, and `-p` shows each commit's changes. On another project, looking for a password in a settings file:
