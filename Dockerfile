@@ -80,14 +80,16 @@ RUN curl -fsSL https://claude.ai/install.sh | bash -s ${CLAUDE_CODE_VERSION} \
 # splits the crate into a workspace with members of its own), so fetch for the
 # starter, then again with the solution overlaid on it. cargo fetch takes the
 # dependencies of every workspace member, optional ones included, whichever
-# features are on.
+# features are on. It runs in the starter's folder, as a check does, because cargo
+# reads .cargo/config.toml from the folder it runs in, not the manifest's: PR #190's
+# starter takes one crate from a registry its config replaces with a vendored copy.
 COPY --chown=rusty:rusty content/ /tmp/content/
 RUN for d in /tmp/content/*/*/; do \
       [ -f "$d/starter/Cargo.toml" ] || continue; \
-      cargo fetch --quiet --manifest-path "$d/starter/Cargo.toml" || exit 1; \
+      (cd "$d/starter" && cargo fetch --quiet) || exit 1; \
       if [ -f "$d/solution/Cargo.toml" ]; then \
         cp -R "$d/solution/." "$d/starter/" \
-         && cargo fetch --quiet --manifest-path "$d/starter/Cargo.toml" || exit 1; \
+         && (cd "$d/starter" && cargo fetch --quiet) || exit 1; \
       fi; \
     done \
  && rm -rf /tmp/content
