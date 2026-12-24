@@ -237,7 +237,7 @@ fn with_cargo_deny_the_policy_turns_down_the_pull_request() {
         "pull-request-190",
         "MIT OR Apache-2.0",
         &format!(
-            "tabwright = {{ path = {} }}\n",
+            "tabwright = {{ path = {}, version = \"0.6\" }}\n",
             literal(&vendor.join("tabwright"))
         ),
     );
@@ -287,7 +287,10 @@ fn with_cargo_deny_the_policy_accepts_what_rule_5_accepts() {
         let name = format!("under-{}", licence.to_lowercase().replace('.', "-"));
         let crate_dir = dir.join(&name);
         package(&crate_dir, &name, licence, "");
-        dependencies.push_str(&format!("{name} = {{ path = {} }}\n", literal(&crate_dir)));
+        dependencies.push_str(&format!(
+            "{name} = {{ path = {}, version = \"0.1.0\" }}\n",
+            literal(&crate_dir)
+        ));
     }
     let root = dir.join("app");
     package(&root, "accepted-app", "MIT OR Apache-2.0", &dependencies);

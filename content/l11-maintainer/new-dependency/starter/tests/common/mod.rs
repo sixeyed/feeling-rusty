@@ -20,7 +20,7 @@ const VENDOR: &[(&str, u64)] = &[
     ("glyphspan/data/wide.txt", 0xc339_1cf1_65c0_1e86),
     ("glyphspan/src/lib.rs", 0x7350_372f_596f_7d69),
     ("hueprobe/Cargo.toml", 0x95fe_890c_2eb8_14e0),
-    ("hueprobe/build.rs", 0x6dee_10d0_24b2_c8b2),
+    ("hueprobe/build.rs", 0x8775_1d65_16f4_c9f0),
     ("hueprobe/src/lib.rs", 0xd828_be4a_88a0_97c2),
     ("numalign/Cargo.toml", 0xa23d_7c62_628d_e7e4),
     ("numalign/src/lib.rs", 0xecd9_8178_dc7e_d886),

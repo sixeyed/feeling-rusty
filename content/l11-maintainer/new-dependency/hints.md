@@ -3,11 +3,11 @@ Before this pull request, hourline's graph was its own four packages and nothing
 
 ---
 
-`cargo tree --prefix none` puts one package on each line, but a package used in several places is printed more than once, the later times with `(*)`. What you're counting is distinct name-and-version pairs. `cargo tree -d` answers the second question on its own, and `cargo tree -i` with `name@version` answers the third.
+`cargo tree --prefix none` puts one package on each line, and a package used in several places has several lines, some ending `(*)` and some not. What you're counting is distinct name-and-version pairs. `cargo tree -d` answers the second question on its own, and `cargo tree -i` with `name@version` answers the third.
 
 ---
 
-Run `cargo tree --prefix none` at the root, leave out hourline's four and the repeats, and count what's left: that's `ADDED.txt`. `cargo tree -d` names `TWICE.txt`'s crate. Then invert the tree on the lower of its two versions; the line directly under the first one in that output is `SECOND.txt`.
+All three answers come from `cargo tree` at the workspace root: the flat listing for `ADDED.txt`, where the work is in deciding which lines are the same package; `-d` for `TWICE.txt`; and an inverted tree on one particular version for `SECOND.txt`.
 
 <!-- stage: stretch1 -->
 Read rather than run. Which files in a crate are code that runs while you build, rather than code your program calls later? And which of these crates have a name you'd recognise, and which are suspiciously close to one?
@@ -18,7 +18,7 @@ Build scripts are `build.rs` files, and two crates here have one. For each, ask 
 
 ---
 
-`find vendor -name build.rs` gives the two scripts. One reads a data file of its own crate and writes into `OUT_DIR`, which is building. For the other, read its crate's `description` in `Cargo.toml` and ask what that job has to do with each variable the script watches. For the misspelling, compare the names in the `tabwright` and `boxrule` manifests' `[dependencies]`. `grep -rn unsafe vendor` finds the third.
+`find vendor -name build.rs` gives the scripts. Open each one, and of every file it reads and every variable it watches, ask whether the job its crate's `description` states needs it. For the names, compare each crate's name with the crates you've heard of, REVIEW.md's included. `grep -rn unsafe vendor` finds the third.
 
 <!-- stage: stretch2 -->
 Rule 5 has three parts, and cargo-deny has a check for each: licences, bans and sources. Each one's table in `deny.toml` says what is allowed or what is refused. What does each part of rule 5 turn into?

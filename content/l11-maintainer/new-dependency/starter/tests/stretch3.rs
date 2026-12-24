@@ -42,7 +42,8 @@ fn hourline_depends_on_nothing_but_its_own_crates() {
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let output = Command::new(cargo)
         .current_dir(env!("CARGO_MANIFEST_DIR"))
-        .args(["tree", "--offline", "--workspace", "--prefix", "none"])
+        .args(["tree", "--offline", "--workspace", "--target", "all"])
+        .args(["--prefix", "none"])
         .args(["--edges", "normal,build,dev", "--color", "never"])
         .output()
         .expect("running cargo tree");

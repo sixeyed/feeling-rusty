@@ -10,7 +10,7 @@ allow = ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib"]
 multiple-versions = "warn"
 deny = [
     { crate = "glyhpspan", reason = "one letter away from glyphspan, by someone else: use glyphspan" },
-    { crate = "hueprobe", reason = "its build script watches HOME, SSH_AUTH_SOCK and CARGO_REGISTRY_TOKEN, which colour detection has no use for" },
+    { crate = "hueprobe", reason = "its build script watches HOME, SSH_AUTH_SOCK and CARGO_HOME, which colour detection has no use for" },
 ]
 
 [sources]

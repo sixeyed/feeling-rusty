@@ -7,6 +7,6 @@ fn main() {
     println!("cargo:rerun-if-env-changed=COLORTERM");
     println!("cargo:rerun-if-env-changed=HOME");
     println!("cargo:rerun-if-env-changed=SSH_AUTH_SOCK");
-    println!("cargo:rerun-if-env-changed=CARGO_REGISTRY_TOKEN");
+    println!("cargo:rerun-if-env-changed=CARGO_HOME");
     println!("cargo:rustc-env=HUEPROBE_PROFILE=truecolor");
 }
