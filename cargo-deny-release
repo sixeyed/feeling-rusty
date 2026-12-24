@@ -1,0 +1,14 @@
+# The cargo-deny release the `deny` check is run with, and the SHA-256 of its
+# prebuilt Linux tarballs. This is the one place it is set: the engine reads the
+# version at build time (checks.rs) for the install command it shows, and
+# scripts/install-cargo-deny.sh, which the Dockerfile and CI run, reads the
+# version and the checksums. The first line that isn't a comment or blank is the
+# version; each line after it is a target and its tarball's SHA-256.
+#
+# When you bump it, take the checksums from the release's <asset>.sha256 files
+# (https://github.com/EmbarkStudios/cargo-deny/releases), check them against the
+# tarballs you download, then run every challenge's deny checks with
+# `rusty verify`.
+0.22.3
+x86_64-unknown-linux-musl f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c
+aarch64-unknown-linux-musl 7058ed596d0c395c793f8b9da2a5f9c1701bcf80988bead0e3774b30fc15b68d

@@ -50,6 +50,13 @@ jobs:
           rustup toolchain install "$toolchain" --profile minimal --component miri,rust-src
           cargo "+$toolchain" miri setup
 
+      # The deny check's tests and verify run cargo-deny: the release pinned in
+      # cargo-deny-release, its prebuilt binary checked against the SHA-256 there.
+      - name: Install cargo-deny
+        run: |
+          scripts/install-cargo-deny.sh "$HOME/.local/bin"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       - name: Formatting
@@ -85,6 +92,13 @@ jobs:
           toolchain=$(grep -m1 -v -E '^[[:space:]]*(#|$)' miri-toolchain | tr -d '[:space:]')
           rustup toolchain install "$toolchain" --profile minimal --component miri,rust-src
           cargo "+$toolchain" miri setup
+
+      # The deny check's tests and verify run cargo-deny: the release pinned in
+      # cargo-deny-release, its prebuilt binary checked against the SHA-256 there.
+      - name: Install cargo-deny
+        run: |
+          scripts/install-cargo-deny.sh "$HOME/.local/bin"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 

@@ -23,13 +23,15 @@ pub enum Kind {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum CheckSpec {
-    /// `cargo test --test <target>`, with `--features` when `features` lists any.
-    /// The target defaults to the stage id.
+    /// `cargo test --test <target>`, with `--features` when `features` lists any and
+    /// `--no-default-features` with `no_default_features`. The target defaults to the stage id.
     Test {
         #[serde(default)]
         target: Option<String>,
         #[serde(default)]
         features: Vec<String>,
+        #[serde(default)]
+        no_default_features: bool,
     },
     /// `cargo clippy --all-targets -- -D warnings`
     Clippy,
@@ -63,8 +65,24 @@ pub enum CheckSpec {
         #[serde(default)]
         features: Vec<String>,
         #[serde(default)]
+        no_default_features: bool,
+        #[serde(default)]
         starter_fails: bool,
     },
+    /// `cargo deny --offline check <checks>` with the workspace's `deny.toml`. Skipped, never
+    /// failed, where cargo-deny isn't installed, so it can't decide a pass on its own.
+    Deny {
+        #[serde(default = "default_deny_checks")]
+        checks: Vec<String>,
+    },
+}
+
+/// What a `deny` check may run: every check of cargo-deny's that works offline. `advisories`
+/// needs the advisory database, which cargo-deny downloads.
+pub const DENY_CHECKS: [&str; 3] = ["licenses", "bans", "sources"];
+
+fn default_deny_checks() -> Vec<String> {
+    DENY_CHECKS.map(String::from).to_vec()
 }
 
 impl CheckSpec {
@@ -73,7 +91,30 @@ impl CheckSpec {
         CheckSpec::Test {
             target: None,
             features: Vec::new(),
+            no_default_features: false,
         }
+    }
+
+    /// The check's `kind`, as `challenge.toml` spells it.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            CheckSpec::Test { .. } => "test",
+            CheckSpec::Clippy => "clippy",
+            CheckSpec::Fmt => "fmt",
+            CheckSpec::Doctest => "doctest",
+            CheckSpec::Unit => "unit",
+            CheckSpec::Regression { .. } => "regression",
+            CheckSpec::Answer { .. } => "answer",
+            CheckSpec::Source { .. } => "source",
+            CheckSpec::Miri { .. } => "miri",
+            CheckSpec::Deny { .. } => "deny",
+        }
+    }
+
+    /// Does the check need a tool beyond cargo, rustc, clippy and rustfmt, so that it is skipped
+    /// where that tool isn't installed? Such a check never decides a pass on its own.
+    pub fn is_skippable(&self) -> bool {
+        matches!(self, CheckSpec::Miri { .. } | CheckSpec::Deny { .. })
     }
 
     /// The test file a `test` or `miri` check runs, `tests/<target>.rs`, in a stage with this
@@ -395,6 +436,13 @@ fn load_challenge(dir: &Path) -> Result<Challenge> {
                 s.id
             );
         }
+        for check in s.checks.iter().flatten() {
+            if let CheckSpec::Deny { checks } = check
+                && let Some(problem) = deny_checks_problem(checks)
+            {
+                bail!("stage {}: {problem}", s.id);
+            }
+        }
         let checks = s
             .checks
             .clone()
@@ -436,6 +484,29 @@ fn load_challenge(dir: &Path) -> Result<Challenge> {
         history,
         solution_history,
     })
+}
+
+/// What's wrong with a `deny` check's `checks`, if anything: each must be one cargo-deny runs
+/// offline, and there must be at least one.
+fn deny_checks_problem(checks: &[String]) -> Option<String> {
+    let runs = "licenses, bans and sources";
+    if checks.is_empty() {
+        return Some(format!(
+            "a deny check's checks lists none: leave it out to run {runs}"
+        ));
+    }
+    checks
+        .iter()
+        .find(|c| !DENY_CHECKS.contains(&c.as_str()))
+        .map(|c| {
+            if c == "advisories" {
+                format!(
+                    "a deny check can't run advisories: it needs the advisory database, which cargo-deny downloads and the runner never does. A deny check runs {runs}"
+                )
+            } else {
+                format!("a deny check can't run {c}: it runs {runs}")
+            }
+        })
 }
 
 fn read_or_empty(path: &Path) -> String {
@@ -586,7 +657,7 @@ mod tests {
         let check = &c.stages[0].checks[0];
         assert!(matches!(
             check,
-            CheckSpec::Test { target: None, features } if features.is_empty()
+            CheckSpec::Test { target: None, features, no_default_features: false } if features.is_empty()
         ));
         assert_eq!(check.test_target("core"), Some("core"));
     }
@@ -622,7 +693,7 @@ mod tests {
         let stage = &c.stages[0];
         assert!(matches!(
             &stage.checks[1],
-            CheckSpec::Test { target: Some(t), features } if t == "stretch2_serde" && features == &["serde"]
+            CheckSpec::Test { target: Some(t), features, no_default_features: false } if t == "stretch2_serde" && features == &["serde"]
         ));
         assert_eq!(
             stage.test_targets().collect::<Vec<_>>(),
@@ -671,11 +742,11 @@ mod tests {
         let stage = &c.stages[0];
         assert!(matches!(
             &stage.checks[1],
-            CheckSpec::Miri { target: None, features, starter_fails: false } if features.is_empty()
+            CheckSpec::Miri { target: None, features, no_default_features: false, starter_fails: false } if features.is_empty()
         ));
         assert!(matches!(
             &stage.checks[2],
-            CheckSpec::Miri { target: Some(t), features, starter_fails: true } if t == "core_ub" && features == &["x"]
+            CheckSpec::Miri { target: Some(t), features, no_default_features: false, starter_fails: true } if t == "core_ub" && features == &["x"]
         ));
         assert_eq!(
             stage.test_targets().collect::<Vec<_>>(),
@@ -687,6 +758,76 @@ mod tests {
                 .map(|s| s.id.as_str()),
             Some("core")
         );
+    }
+
+    #[test]
+    fn a_deny_check_runs_licenses_bans_and_sources_unless_it_names_some() {
+        let dir = write_challenge(
+            r#"{ kind = "test" }, { kind = "deny" }, { kind = "deny", checks = ["bans"] }"#,
+        );
+        let c = load_challenge(dir.path()).unwrap();
+        let stage = &c.stages[0];
+        assert!(matches!(
+            &stage.checks[1],
+            CheckSpec::Deny { checks } if checks == &["licenses", "bans", "sources"]
+        ));
+        assert!(matches!(
+            &stage.checks[2],
+            CheckSpec::Deny { checks } if checks == &["bans"]
+        ));
+        // A deny check runs no test file.
+        assert_eq!(stage.test_targets().collect::<Vec<_>>(), ["core"]);
+        assert!(stage.checks[1].is_skippable());
+        assert!(!stage.checks[0].is_skippable());
+    }
+
+    #[test]
+    fn a_deny_check_that_names_advisories_or_nothing_known_is_rejected() {
+        for (checks, expected) in [
+            (
+                r#"["licenses", "advisories"]"#,
+                "stage core: a deny check can't run advisories: it needs the advisory database, which cargo-deny downloads and the runner never does. A deny check runs licenses, bans and sources",
+            ),
+            (
+                r#"["licences"]"#,
+                "stage core: a deny check can't run licences: it runs licenses, bans and sources",
+            ),
+            (
+                "[]",
+                "stage core: a deny check's checks lists none: leave it out to run licenses, bans and sources",
+            ),
+        ] {
+            let dir = write_challenge(&format!(r#"{{ kind = "deny", checks = {checks} }}"#));
+            let err = format!("{:#}", load_challenge(dir.path()).unwrap_err());
+            assert!(err.contains(expected), "{checks}\n=> {err}");
+        }
+    }
+
+    #[test]
+    fn a_test_or_miri_check_can_turn_the_default_features_off() {
+        let dir = write_challenge(
+            r#"{ kind = "test", no_default_features = true, features = ["x"] }, { kind = "miri", no_default_features = true }, { kind = "test" }"#,
+        );
+        let c = load_challenge(dir.path()).unwrap();
+        let checks = &c.stages[0].checks;
+        assert!(matches!(
+            &checks[0],
+            CheckSpec::Test { no_default_features: true, features, .. } if features == &["x"]
+        ));
+        assert!(matches!(
+            &checks[1],
+            CheckSpec::Miri {
+                no_default_features: true,
+                ..
+            }
+        ));
+        assert!(matches!(
+            &checks[2],
+            CheckSpec::Test {
+                no_default_features: false,
+                ..
+            }
+        ));
     }
 
     /// The fixture challenge with `history` in place of its history tables: the load error.

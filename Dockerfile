@@ -1,5 +1,5 @@
 # Feeling Rusty? in a container: the app plus everything a learner's checks need
-# (cargo, clippy, rustfmt, git) and the Claude Code CLI for the tutor.
+# (cargo, clippy, rustfmt, git, Miri, cargo-deny) and the Claude Code CLI for the tutor.
 #
 #   docker build -t feeling-rusty .
 #   docker run -p 7878:7878 -v rusty-data:/data -e CLAUDE_CODE_OAUTH_TOKEN=... feeling-rusty
@@ -12,7 +12,7 @@ ARG DEBIAN=trixie
 
 FROM rust:${RUST_VERSION}-slim-${DEBIAN} AS build
 WORKDIR /src
-COPY Cargo.toml Cargo.lock miri-toolchain ./
+COPY Cargo.toml Cargo.lock miri-toolchain cargo-deny-release ./
 COPY crates crates
 COPY web/dist web/dist
 COPY content content
@@ -46,6 +46,19 @@ RUN toolchain=$(grep -m1 -v -E '^[[:space:]]*(#|$)' /tmp/miri-toolchain | tr -d 
  && rustup component remove --toolchain "$toolchain" rust-src \
  && chmod -R a+rX "$MIRI_SYSROOT" \
  && rm -rf /tmp/miri-cargo /tmp/miri-toolchain
+
+# cargo-deny for the deny check: the release pinned in cargo-deny-release, its prebuilt static
+# binary for this machine's architecture, checked against the SHA-256 pinned there.
+COPY cargo-deny-release scripts/install-cargo-deny.sh /tmp/cargo-deny/
+RUN /tmp/cargo-deny/install-cargo-deny.sh /usr/local/bin /tmp/cargo-deny/cargo-deny-release \
+ && rm -rf /tmp/cargo-deny
+
+# A git identity for the learner's own commits, rebases and merges in a workspace, which git
+# refuses without one. It's system-wide, so a learner's own `git config --global` wins. The
+# engine's git ignores it: it runs git with GIT_CONFIG_NOSYSTEM=1 and its own fixed names, so
+# the starter commit and a replayed history are the same here as anywhere.
+RUN git config --system user.name "Rusty learner" \
+ && git config --system user.email "learner@localhost"
 
 USER rusty
 WORKDIR /home/rusty
