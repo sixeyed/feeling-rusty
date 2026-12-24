@@ -8,11 +8,13 @@ use crate::report::Report;
 /// grouping, the time, and the time in decimal hours:
 ///
 /// ```text
-/// | Week | Project | Time | Hours |
+/// | Month | Client | Time | Hours |
 /// | --- | --- | ---: | ---: |
-/// | Week of Mon 26 Oct 2026 | | 9h 00m | 9.00 |
-/// | | acme/website | 7h 00m | 7.00 |
-/// | **Total** | | **9h 00m** | **9.00** |
+/// | November 2026 | | 46h 45m | 46.75 |
+/// | | acme | 25h 15m | 25.25 |
+/// | | bramble | 16h 45m | 16.75 |
+/// | | internal | 4h 45m | 4.75 |
+/// | **Total** | | **46h 45m** | **46.75** |
 /// ```
 pub(crate) fn render(report: &Report) -> String {
     let mut headings = vec![capitalised(report.grouping.name())];

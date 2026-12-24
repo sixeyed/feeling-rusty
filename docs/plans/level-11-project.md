@@ -16,7 +16,7 @@ hourline reads timesheets kept as plain text and reports on them: hours by proje
 
 An entry's time is a clock span (`09:00-10:30`) or an amount (`1h30m`, `2h`, `45m`, `1:30`, `1.5h`); then a project (`client/project` or a bare name such as `internal`); then a free description with `#tags` anywhere in it. `#` lines are comments. The command is `hourline report | total | check | help | version`, with `--by` and `--then-by` (day, week, month, client, project, tag), `--format` (text, markdown, csv), `--this-week`, `--last-week`, `--this-month`, `--last-month`, `--from`, `--to`, `--project`, `--tag`, `--round` and `--round-up`. The README in the starter describes it all for the learner.
 
-No dependencies, no `unsafe`, no network, no files written. 2,787 lines in the three crates' `src/` without their unit-test modules, of which about 1,800 are code (the rest doc comments and blank lines); about 960 more lines of unit tests, and the root package's tests.
+No dependencies, no `unsafe`, no network, no files written. 2,792 lines in the three crates' `src/` without their unit-test modules, of which about 1,800 are code (the rest doc comments and blank lines); about 960 more lines of unit tests, and the root package's tests.
 
 ## Layout
 

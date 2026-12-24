@@ -77,19 +77,23 @@ The fix that doesn't pass is the one where the symptom is: working out the Monda
 The project's existing tests in `date.rs` all passed with the bug. One checks that the week start is never after the date and within six days of it; the other that seven days from a week start share it. Both hold just as well for Sunday-to-Saturday weeks. The solution adds one that names an actual Monday.
 
 <!-- stage: stretch2 -->
-A fix that makes a function do what its documentation says can still break things, because code written against the old behaviour may have learned to cope with it. Search for every caller:
+A fix that makes a function do what its documentation says can still break things, because code written against the old behaviour may have learned to cope with it. Search for every caller. Here is the search on the tree as the solution leaves it after stretch 1, with `week_start` fixed and a new unit test beside it, and nothing else changed:
 
 ```
 $ git grep -n "week_start(" crates/
 crates/hourline-cli/src/period.rs:43:    let monday = date.week_start().add_days(1);
 crates/hourline-core/src/date.rs:236:    pub fn week_start(self) -> Date {
+crates/hourline-core/src/date.rs:401:        assert_eq!(date("2026-11-02").week_start(), date("2026-11-02"));
+crates/hourline-core/src/date.rs:402:        assert_eq!(date("2026-11-04").week_start(), date("2026-11-02"));
+crates/hourline-core/src/date.rs:403:        assert_eq!(date("2026-11-08").week_start(), date("2026-11-02"));
+crates/hourline-core/src/date.rs:404:        assert_eq!(date("2026-11-01").week_start(), date("2026-10-26"));
 crates/hourline-core/src/date.rs:412:            let start = day.week_start();
 crates/hourline-core/src/date.rs:419:        let start = date("2026-11-04").week_start();
 crates/hourline-core/src/date.rs:421:            assert_eq!(start.add_days(offset).week_start(), start);
 crates/hourline-report/src/grouping.rs:57:            Grouping::Week => vec![GroupKey::Week(entry.date.week_start())],
 ```
 
-(Your line numbers in `date.rs` may differ, and you'll see more lines if you added a unit test.) Leaving out the definition and the unit tests below it, there are two callers. The report's uses the answer as it is, so stretch 1 already put it right. The command's doesn't:
+Your own fix and tests will move the `date.rs` lines about. Leaving out the definition and the unit tests below it, there are two callers. The report's uses the answer as it is, so stretch 1 already put it right. The command's doesn't:
 
 ```rust
 /// The week `date` is in, Monday to Sunday.
@@ -173,4 +177,4 @@ match text.strip_prefix('#') {
 for (indent, label, time) in &rows {
 ```
 
-`strip_prefix` also removes a panic that was waiting to happen: `&text[1..]` slices by bytes, and only works because `#` is one byte long. Before you call it done, run the CI commands from CONTRIBUTING.md yourself, so that the first person to see a red build is you. The last of them needs Rust 1.74 installed; without it, clippy's `incompatible_msrv` lint, which reads `rust-version`, still catches a standard-library function newer than 1.74, though not newer language features.
+`strip_prefix` also says what the code means. `&text[1..]` can't panic here, since the `starts_with('#')` before it guarantees a one-byte `#` at the front, but that safety lives in two lines that have to agree: change the prefix to something longer and the slice is quietly wrong. `strip_prefix` checks and slices in one step. Before you call it done, run the CI commands from CONTRIBUTING.md yourself, so that the first person to see a red build is you. The last of them needs Rust 1.74 installed; without it, clippy's `incompatible_msrv` lint, which reads `rust-version`, still catches a standard-library function newer than 1.74, though not newer language features.

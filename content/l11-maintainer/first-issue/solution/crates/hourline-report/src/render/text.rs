@@ -11,15 +11,17 @@ const INDENT: usize = 2;
 /// group with its subgroups indented beneath it, and the total.
 ///
 /// ```text
-/// Mon 26 Oct 2026 to Sun 8 Nov 2026
+/// Mon 2 Nov 2026 to Wed 11 Nov 2026
 ///
-/// Week of Mon 26 Oct 2026    9h 00m
-///   acme/website             7h 00m
-///   bramble/app              2h 00m
-/// Week of Mon 2 Nov 2026     2h 00m
-///   acme/website             2h 00m
+/// acme            25h 15m
+///   acme/app      15h 45m
+///   acme/website   9h 30m
+/// bramble         16h 45m
+///   bramble/api   16h 45m
+/// internal         4h 45m
+///   internal       4h 45m
 ///
-/// Total                     11h 00m
+/// Total           46h 45m
 /// ```
 pub(crate) fn render(report: &Report) -> String {
     let mut out = String::new();

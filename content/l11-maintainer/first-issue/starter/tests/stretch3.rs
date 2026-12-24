@@ -92,6 +92,19 @@ fn a_fixed_bullet_tells_users_about_the_weeks() {
 }
 
 #[test]
+fn fixed_bullets_are_written_for_users() {
+    for bullet in fixed_bullets() {
+        for code in ["week_start", "date::", "hourline_core", "hourline-core"] {
+            assert!(
+                !bullet.contains(code),
+                "CONTRIBUTING.md rule 4: \"say what was wrong from their side, not which \
+                 function you edited\". This bullet names the code (`{code}`): {bullet}"
+            );
+        }
+    }
+}
+
+#[test]
 fn the_bullet_names_the_issue_it_fixes() {
     assert!(
         fixed_bullets()

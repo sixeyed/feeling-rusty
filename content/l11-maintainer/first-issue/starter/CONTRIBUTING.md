@@ -13,7 +13,7 @@ Thanks for helping. hourline is small, and these rules are how it stays easy to 
 
 1. **Fix it where the mistake is.** If the output is wrong because a function further down gives a wrong answer, fix that function, not the code that prints its answer. A workaround where the symptom shows leaves the cause for the next person to trip over.
 2. **Bring the callers along.** If your change alters what a public function returns, find everything in the workspace that calls it (`hourline-report` and `hourline-cli` both use `hourline-core`) and check each one still does the right thing. Fix the ones that don't in the same pull request.
-3. **Every fix comes with a test.** A bug fix must include a test that fails without the fix and passes with it, through the public API. Put it in the `tests/` file for the area, or a new one. Name tests after the behaviour they protect, not the issue: `sunday_is_in_the_week_it_ends`, not `test_issue_57`.
+3. **Every fix comes with a test.** A bug fix must include a test that fails without the fix and passes with it, through the public API. Put it in the `tests/` file for the area, or a new one. Name tests after the behaviour they protect, not the issue: `minutes_only_amounts_parse`, not `test_issue_57`.
 4. **Add a changelog entry.** Anything a user could notice goes in `CHANGELOG.md` under `## [Unreleased]`, beneath `### Added`, `### Changed` or `### Fixed` (add the heading if it isn't there). One bullet per change, written for people who use hourline: say what was wrong from their side, not which function you edited, and end the bullet with the issue's number in brackets, like `(#57)`. Don't touch the sections for released versions, and don't change the version number; that happens at release time.
 5. **No new dependencies** without agreeing it on an issue first. Every crate's `[dependencies]` holds only the other hourline crates, and that is on purpose.
 6. **Keep the public API compatible.** The three crates are published, and other people's code calls them. In a minor release, add rather than change: a new function, a new optional setting. To retire something, deprecate it first and remove it in the next major version.
@@ -24,7 +24,7 @@ Thanks for helping. hourline is small, and these rules are how it stays easy to 
    cargo clippy --workspace --all-targets -- -D warnings
    cargo test --workspace
    cargo test -p hourline-report --no-default-features
-   cargo +1.74 check --workspace
+   cargo +1.74 check --workspace --all-targets
    ```
 
    If clippy complains about code you didn't write, fix it anyway as part of your change; don't silence it with `#[allow]`. A newer toolchain adds lints from time to time, and a clean tree is easier than an argument about whose warning it is.

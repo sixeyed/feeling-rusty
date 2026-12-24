@@ -8,8 +8,9 @@ use crate::report::{Group, Report};
 /// decimal hours:
 ///
 /// ```text
-/// week,project,minutes,hours
-/// 2026-10-26,acme/website,420,7.00
+/// month,client,minutes,hours
+/// 2026-11,acme,1515,25.25
+/// 2026-11,bramble,1005,16.75
 /// ```
 ///
 /// There is no total row, so that a spreadsheet can add the column up
