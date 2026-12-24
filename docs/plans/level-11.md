@@ -1,6 +1,6 @@
 # Plan: Level 11, "Maintainer track"
 
-Status: proposed 2026-12-24, awaiting approval.
+Status: approved 2026-12-24, with every proposal under "Open questions" accepted as written.
 
 ## Goal
 
