@@ -2,7 +2,7 @@ id = "l11-changes-requested"
 title = "PR #140: changes requested"
 level = 11
 kind = "issue"
-summary = "Your pull request for a new hourline command came back with six review comments. Fix the defects, rework the design where the reviewer asks, find the one comment that is wrong and answer it with evidence, then write the description the reviewer wanted in the first place."
+summary = "Your pull request for a new hourline command came back with eight review comments. Fix the defects, rework the design where the reviewer asks, sort the open suggestions into the right ones and the one that is wrong, answer that one with evidence, then write the description the reviewer wanted in the first place."
 estimate_minutes = 60
 topics = ["review-feedback", "pr-descriptions"]
 prerequisites = ["l11-worked-last-week"]
@@ -25,7 +25,7 @@ id = "stretch2"
 title = "The comment that's wrong"
 checks = [
   { kind = "test" },
-  { kind = "answer", file = "COMMENT.txt", expect = "5" },
+  { kind = "answer", file = "COMMENT.txt", expect = "7" },
   { kind = "answer", file = "TEST.txt", expect = "an_entry_inside_a_longer_one_leaves_no_gap" },
   { kind = "answer", file = "ACTION.txt", expect = "reply" },
 ]

@@ -1,8 +1,12 @@
 //! The pull request's description, in `PR.md`, as CONTRIBUTING.md asks for
-//! it. Clippy and rustfmt are checked separately.
+//! it, and the two open review comments that were right. Clippy and rustfmt
+//! are checked separately.
 
 use std::fs;
 use std::path::{Path, PathBuf};
+
+use hourline_cli::{run, CliError, Io};
+use hourline_core::Date;
 
 const HEADINGS: [&str; 3] = ["What changed", "Why", "How it was tested"];
 
@@ -137,7 +141,7 @@ fn each_part_says_something_in_words() {
 }
 
 #[test]
-fn what_changed_names_the_command_and_its_option() {
+fn what_changed_says_what_the_command_does_not_which_files() {
     let body = section("What changed");
     for needed in ["hourline gaps", "--at-least"] {
         assert!(
@@ -146,14 +150,10 @@ fn what_changed_names_the_command_and_its_option() {
              and it doesn't mention `{needed}`"
         );
     }
-}
-
-#[test]
-fn what_changed_describes_behaviour_not_files() {
-    let body = section("What changed").to_lowercase();
+    let lower = body.to_lowercase();
     for file in [".rs", "crates/", "cargo.toml", "readme.md", "changelog.md"] {
         assert!(
-            !body.contains(file),
+            !lower.contains(file),
             "`## What changed` lists files (`{file}`): the diff already shows those. \
              Say what the change does instead"
         );
@@ -245,5 +245,29 @@ fn no_lint_is_silenced() {
     assert!(
         !root.join(".cargo").exists(),
         "a .cargo folder can change how clippy runs; the project doesn't have one"
+    );
+}
+
+#[test]
+fn the_two_open_comments_that_were_right_are_applied() {
+    let date = Date::new(2026, 11, 2).expect("a date");
+    assert_eq!(
+        format!("[{:<16}][{:>16}]", date.long(), date.long()),
+        "[Mon 2 Nov 2026  ][  Mon 2 Nov 2026]",
+        "comment 3: `LongDate`'s `Display` should honour widths, as `Duration`'s does"
+    );
+    let mut stdin = "".as_bytes();
+    let mut stdout = Vec::new();
+    let mut io = Io {
+        stdin: &mut stdin,
+        stdout: &mut stdout,
+        today: date,
+    };
+    let error = run(&["gaps", "--by", "week", "-"], &mut io).expect_err("`gaps` has no `--by`");
+    assert!(matches!(error, CliError::Usage(_)), "{error:?}");
+    assert_eq!(
+        error.to_string(),
+        "`--by` is not an option for `gaps`, which takes only `--at-least`",
+        "comment 2: an unknown option's message should say what `gaps` does take"
     );
 }

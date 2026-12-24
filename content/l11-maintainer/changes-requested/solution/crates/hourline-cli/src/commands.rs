@@ -99,7 +99,7 @@ fn gaps(args: &GapsArgs, io: &mut Io<'_>) -> Result<(), CliError> {
         writeln!(
             io.stdout,
             "{:<15}  {}-{}  {:>6}  between lines {} and {}",
-            gap.date.long().to_string(),
+            gap.date.long(),
             gap.start,
             gap.end,
             gap.duration(),

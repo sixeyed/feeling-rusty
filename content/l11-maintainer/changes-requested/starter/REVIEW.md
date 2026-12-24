@@ -20,7 +20,7 @@ Exported from the tracker on 2026-11-20.
 
 **tbirchwood** requested changes on 2026-11-20
 
-> Thanks for taking this on: #78 has been waiting since the summer and I'd like it in 0.5.0. The idea is right and the output reads well. Six comments below, and one more thing. The description is empty, so I had to work out from the diff what the command does and why. Please write one under the headings in CONTRIBUTING.md before I look again.
+> Thanks for taking this on: #78 has been waiting since the summer and I'd like it in 0.5.0. The idea is right and the output reads well. Eight comments below, and one more thing. The description is empty, so I had to work out from the diff what the command does and why. Please write one under the headings in CONTRIBUTING.md before I look again.
 
 ### Comment 1
 
@@ -40,6 +40,36 @@ Exported from the tracker on 2026-11-20.
 
 ### Comment 2
 
+`crates/hourline-cli/src/args.rs`, lines 172 to 174
+
+```rust
+            option if option.starts_with("--") => {
+                return Err(usage(&format!("`{option}` is not an option for `gaps`")));
+            }
+```
+
+> **tbirchwood:** Not a blocker, and tell me if you disagree: `gaps` takes a single option, so the message could just say which. Someone who typed `--by` because `report` has it then knows what to do instead of reaching for `hourline help`. Something like:
+>
+> ```suggestion
+>             option if option.starts_with("--") => {
+>                 return Err(usage(&format!(
+>                     "`{option}` is not an option for `gaps`, which takes only `--at-least`"
+>                 )));
+>             }
+> ```
+
+### Comment 3
+
+`crates/hourline-cli/src/commands.rs`, line 106
+
+```rust
+            gap.date.long().to_string(),
+```
+
+> **tbirchwood:** I think the `to_string()` is only here because `LongDate`'s `Display` ignores widths, so `{:<15}` on it does nothing. `Duration`, `Project` and `Tag` all go through `f.pad` for exactly this reason. Could `LongDate` do the same? Then this is plain `gap.date.long()`, without a `String` for every line, and the next person lining dates up in a table gets it for free.
+
+### Comment 4
+
 `crates/hourline-core/src/sheet.rs`, lines 59 to 63
 
 ```rust
@@ -52,7 +82,7 @@ Exported from the tracker on 2026-11-20.
 
 > **tbirchwood:** Every gap clones two whole entries, description and tags and all, and nothing ever changes them. `Overlap`, a few lines up, borrows its two from the timesheet instead. Could `Gap` do the same? Then it can be `Copy` as well, and nobody pays for a `String` they didn't ask for.
 
-### Comment 3
+### Comment 5
 
 `crates/hourline-core/src/sheet.rs`, line 203
 
@@ -62,7 +92,7 @@ Exported from the tracker on 2026-11-20.
 
 > **tbirchwood:** Does this need to be a `Vec`? The command filters it and goes through it once, and I can see a report column or a pre-commit hook wanting only the first few. If it returns an iterator, a caller that wants a `Vec` can still `collect` one, and we're free to change how the gaps are found later without breaking anyone.
 
-### Comment 4
+### Comment 6
 
 `crates/hourline-core/src/sheet.rs`, line 212
 
@@ -82,7 +112,7 @@ Exported from the tracker on 2026-11-20.
 >
 > No clock times means no gaps, not a crash. This one has to be fixed before it goes in.
 
-### Comment 5
+### Comment 7
 
 `crates/hourline-core/src/sheet.rs`, lines 226 to 228
 
@@ -98,7 +128,7 @@ Exported from the tracker on 2026-11-20.
 >             latest = entry;
 > ```
 
-### Comment 6
+### Comment 8
 
 `tests/gaps.rs`, lines 21 to 29
 

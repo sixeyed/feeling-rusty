@@ -164,7 +164,9 @@ fn gaps_args<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<GapsArgs, Cl
         match arg {
             "--at-least" => parsed.at_least = value(&mut args, arg)?.parse().map_err(invalid)?,
             option if option.starts_with("--") => {
-                return Err(usage(&format!("`{option}` is not an option for `gaps`")));
+                return Err(usage(&format!(
+                    "`{option}` is not an option for `gaps`, which takes only `--at-least`"
+                )));
             }
             file => parsed.files.push(file.to_string()),
         }

@@ -1,4 +1,4 @@
-//! Comments 1, 4 and 6: the three plain defects.
+//! Comments 1, 6 and 8: the three plain defects.
 
 use std::fs;
 use std::path::Path;
@@ -139,11 +139,18 @@ fn dates_in(source: &str) -> Vec<String> {
 }
 
 #[test]
-fn tests_gaps_rs_has_a_timesheet_of_more_than_one_day() {
-    let dates = dates_in(&project_file("tests/gaps.rs"));
+fn tests_gaps_rs_has_a_test_with_more_than_one_day() {
+    let source = project_file("tests/gaps.rs");
+    // Each `#[test]` up to the next one; the helper above the first is left out.
+    let most = source
+        .split("#[test]")
+        .skip(1)
+        .map(|test| dates_in(test).len())
+        .max()
+        .unwrap_or(0);
     assert!(
-        dates.len() >= 2,
-        "comment 6 asks for a test in tests/gaps.rs with more than one day in its timesheet, \
-         but the dates in it are only {dates:?}"
+        most >= 2,
+        "comment 8 asks for a test in tests/gaps.rs whose timesheet has more than one day, \
+         but no test in it has two different dates"
     );
 }

@@ -1,4 +1,4 @@
-//! Comments 2 and 3: a `Gap` borrows its entries, and `gaps` returns an
+//! Comments 4 and 5: a `Gap` borrows its entries, and `gaps` returns an
 //! iterator.
 
 use hourline_core::{Duration, Gap, Timesheet};
