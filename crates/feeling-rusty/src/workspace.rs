@@ -552,6 +552,37 @@ mod tests {
     }
 
     #[test]
+    fn a_patch_that_fails_partway_through_the_first_run_is_named() {
+        let dir = tempfile::tempdir().unwrap();
+        let challenge = fixture::write(dir.path(), fixture::HISTORY);
+        // One author for all three of main's patches, so they go through one `git am`, and a
+        // third patch whose context isn't there.
+        let second = challenge.join("history/main/0002-Punctuate-the-greeting-4.patch");
+        let text = std::fs::read_to_string(&second).unwrap();
+        let from = text.lines().find(|l| l.starts_with("From: ")).unwrap();
+        std::fs::write(
+            &second,
+            text.replace(from, "From: Ada Lovelace <ada@example.com>"),
+        )
+        .unwrap();
+        let third = challenge.join("history/main/0003-Say-what-the-project-does.patch");
+        let text = std::fs::read_to_string(&third).unwrap();
+        std::fs::write(&third, text.replace("\n # greeter\n", "\n # farewell\n")).unwrap();
+        let content = load(dir.path());
+        let err = create(
+            content.get("l11-greeter").unwrap(),
+            &dir.path().join("ws"),
+            &["core".into()],
+        )
+        .unwrap_err();
+        assert!(
+            format!("{err:#}")
+                .starts_with("history/main/0003-Say-what-the-project-does.patch doesn't apply"),
+            "{err:#}"
+        );
+    }
+
+    #[test]
     fn a_history_has_its_tags_and_fork_point() {
         let dir = tempfile::tempdir().unwrap();
         fixture::write(dir.path(), fixture::HISTORY);

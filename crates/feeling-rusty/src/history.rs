@@ -453,7 +453,11 @@ pub fn replay(history: &History, repo: &Path, shown: &dyn Fn(&Path) -> String) -
                 ])
                 .args(&branch.patches[i..end]));
             if let Err(e) = applied {
-                let done = if i == 0 && start.is_none() {
+                // On the first branch there's no HEAD until a patch has applied, and rev-list
+                // would fail; once one has, count the commits, wherever in the run it stopped.
+                let no_head = start.is_none()
+                    && run(git(repo).args(["rev-parse", "-q", "--verify", "HEAD"])).is_err();
+                let done = if no_head {
                     0
                 } else {
                     since(repo, &["--count"])?.trim().parse().unwrap_or(i)
