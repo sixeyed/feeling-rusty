@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Freya Fenwick <ffenwick@example.org>
 Date: Mon, 19 Oct 2026 18:52:00 +0100
-Subject: [PATCH 09/49] core: Start weeks on Monday (#121)
+Subject: [PATCH 09/50] core: Start weeks on Monday (#121)
 
 ---
  CHANGELOG.md                      |  5 +++++

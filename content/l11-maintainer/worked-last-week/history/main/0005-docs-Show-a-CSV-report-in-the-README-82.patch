@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Hal Carrow <hcarrow@example.org>
 Date: Fri, 9 Oct 2026 11:47:00 +0200
-Subject: [PATCH 05/49] docs: Show a CSV report in the README (#82)
+Subject: [PATCH 05/50] docs: Show a CSV report in the README (#82)
 
 ---
  README.md | 10 +++++++++-

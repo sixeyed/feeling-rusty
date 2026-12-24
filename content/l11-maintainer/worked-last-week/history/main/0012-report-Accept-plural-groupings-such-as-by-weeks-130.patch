@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Hal Carrow <hcarrow@example.org>
 Date: Mon, 26 Oct 2026 16:20:00 +0100
-Subject: [PATCH 12/49] report: Accept plural groupings such as --by weeks
+Subject: [PATCH 12/50] report: Accept plural groupings such as --by weeks
  (#130)
 
 ---

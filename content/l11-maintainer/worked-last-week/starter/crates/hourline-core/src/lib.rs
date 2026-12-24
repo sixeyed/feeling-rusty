@@ -40,7 +40,7 @@ pub use date::{Date, LongDate, Weekday};
 pub use duration::{DecimalHours, Duration};
 pub use entry::{Entry, Logged, Tag};
 pub use error::{ErrorKind, ParseError};
-pub use filter::Filter;
+pub use filter::{Filter, LeftOut};
 pub use project::Project;
 pub use range::DateRange;
 pub use sheet::{Overlap, Timesheet};

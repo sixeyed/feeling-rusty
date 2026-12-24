@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Olga Varga <ovarga@example.org>
 Date: Mon, 2 Nov 2026 11:16:00 +0100
-Subject: [PATCH 16/49] core: Read project names in any case (#86)
+Subject: [PATCH 16/50] core: Read project names in any case (#86)
 
 ---
  CHANGELOG.md                        |  1 +

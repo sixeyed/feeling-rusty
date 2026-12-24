@@ -4,6 +4,20 @@ use crate::date::Date;
 use crate::entry::Entry;
 use crate::range::DateRange;
 
+/// Which of a [`Filter`]'s conditions left an entry out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LeftOut {
+    /// The entry is before the filter's `from` date.
+    BeforeFrom,
+    /// The entry is after the filter's `to` date.
+    AfterTo,
+    /// The entry's project isn't the filter's project, or one of its
+    /// client's.
+    Project,
+    /// The entry doesn't have the filter's tag.
+    Tag,
+}
+
 /// Which entries to keep. Every condition that is set must hold, and an
 /// empty filter keeps everything.
 ///
@@ -61,15 +75,33 @@ impl Filter {
         DateRange::new(self.from?, self.to?)
     }
 
-    /// Whether the filter keeps `entry`.
+    /// The first of the filter's conditions that leaves `entry` out, in the
+    /// order dates, project, tag; or `None` when the filter keeps it. A
+    /// report can use it to say why an entry it was expected to count isn't
+    /// there.
+    pub fn left_out_by(&self, entry: &Entry) -> Option<LeftOut> {
+        if self.from.is_some_and(|from| entry.date < from) {
+            return Some(LeftOut::BeforeFrom);
+        }
+        if self.to.is_some_and(|to| entry.date > to) {
+            return Some(LeftOut::AfterTo);
+        }
+        if let Some(pattern) = self.project.as_deref() {
+            if !entry.project.matches(pattern) {
+                return Some(LeftOut::Project);
+            }
+        }
+        if let Some(tag) = self.tag.as_deref() {
+            if !entry.has_tag(tag) {
+                return Some(LeftOut::Tag);
+            }
+        }
+        None
+    }
+
+    /// Whether the filter keeps `entry`: whether no condition leaves it out.
     pub fn matches(&self, entry: &Entry) -> bool {
-        self.from.map_or(true, |from| entry.date >= from)
-            && self.to.map_or(true, |to| entry.date <= to)
-            && self
-                .project
-                .as_deref()
-                .map_or(true, |pattern| entry.project.matches(pattern))
-            && self.tag.as_deref().map_or(true, |tag| entry.has_tag(tag))
+        self.left_out_by(entry).is_none()
     }
 
     /// Whether the filter keeps everything.
@@ -119,5 +151,44 @@ mod tests {
         assert_eq!(kept(&Filter::new().project("acme")), [2, 4]);
         assert_eq!(kept(&Filter::new().tag("#review")), [4, 6]);
         assert_eq!(kept(&Filter::new().project("acme").tag("review")), [4]);
+    }
+
+    fn left_out(filter: &Filter) -> Vec<Option<LeftOut>> {
+        let sheet = Timesheet::parse(SHEET).unwrap();
+        sheet
+            .entries()
+            .iter()
+            .map(|entry| filter.left_out_by(entry))
+            .collect()
+    }
+
+    #[test]
+    fn says_which_condition_left_an_entry_out() {
+        assert_eq!(left_out(&Filter::new()), [None, None, None]);
+        let range = "2026-11-02..2026-11-02".parse().unwrap();
+        assert_eq!(
+            left_out(&Filter::new().within(range)),
+            [Some(LeftOut::BeforeFrom), None, Some(LeftOut::AfterTo)]
+        );
+        assert_eq!(
+            left_out(&Filter::new().project("acme").tag("review")),
+            [Some(LeftOut::Tag), None, Some(LeftOut::Project)]
+        );
+    }
+
+    #[test]
+    fn checks_the_dates_before_the_project() {
+        let filter = Filter {
+            to: Some("2026-11-01".parse().unwrap()),
+            ..Filter::new().project("bramble")
+        };
+        assert_eq!(
+            left_out(&filter),
+            [
+                Some(LeftOut::Project),
+                Some(LeftOut::AfterTo),
+                Some(LeftOut::AfterTo)
+            ]
+        );
     }
 }

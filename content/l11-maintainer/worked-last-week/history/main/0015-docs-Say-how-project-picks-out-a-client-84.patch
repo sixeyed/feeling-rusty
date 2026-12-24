@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Nia Ashdown <nashdown@example.org>
 Date: Thu, 29 Oct 2026 08:55:00 +0000
-Subject: [PATCH 15/49] docs: Say how --project picks out a client (#84)
+Subject: [PATCH 15/50] docs: Say how --project picks out a client (#84)
 
 ---
  README.md | 2 +-

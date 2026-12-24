@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Lena Strand <lstrand@example.org>
 Date: Wed, 28 Oct 2026 10:15:00 +0000
-Subject: [PATCH 14/49] cli: Refuse a --project that can't name a project (#79)
+Subject: [PATCH 14/50] cli: Refuse a --project that can't name a project (#79)
 
 ---
  CHANGELOG.md                        |  1 +

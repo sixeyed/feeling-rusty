@@ -1,4 +1,4 @@
-You're back on `hourline`, the plain-text timesheet tool, and issue #131 is yours: a client's total that was right in the 0.4.0 release is wrong on `main`. This time the repository in your workspace has its real history. The tag `v0.4.0` is the release, and `main` is forty-eight commits later. `ISSUE.md` holds the report and its comments (it's in every commit of the history, so it stays put while you move around in it), `README.md` says how the source is laid out, and `CONTRIBUTING.md` says what a pull request needs. Nobody knows which of the forty-eight commits broke it. Finding out is the job, and git can do most of the searching for you.
+You're back on `hourline`, the plain-text timesheet tool, and issue #131 is yours: a client's total that was right in the 0.4.0 release is wrong on `main`. This time the repository in your workspace has its real history. The tag `v0.4.0` is the release, and `main` is forty-nine commits later. `ISSUE.md` holds the report and its comments (it's in every commit of the history, so it stays put while you move around in it), `README.md` says how the source is laid out, and `CONTRIBUTING.md` says what a pull request needs. Nobody knows which of the forty-nine commits broke it. Finding out is the job, and git can do most of the searching for you.
 
 <!-- stage: core -->
 Before you can search for the commit that broke something, you need a test that can tell a good commit from a bad one. Write the report in `ISSUE.md` as that test.
@@ -27,7 +27,7 @@ Two things to keep for later:
 - **Run only your own test while you move around the history:** `cargo test --test repro`. The challenge's test files (`tests/core.rs` and those still to come) are written against `main`, may not build on older commits, and are ignored by git, so they stay in place whatever you check out. That's also why `git clean -fdx` is a bad idea here: it deletes ignored files, and those are among them.
 
 <!-- stage: stretch1 -->
-Now let git find the commit. `git bisect` does a binary search through the history: you name a bad commit and a good one, it checks out the commit halfway between, you say whether that one is good or bad, and it halves again. Forty-eight commits take about six steps.
+Now let git find the commit. `git bisect` does a binary search through the history: you name a bad commit and a good one, it checks out the commit halfway between, you say whether that one is good or bad, and it halves again. Forty-nine commits take about six steps.
 
 The commands, on any repository:
 
@@ -92,7 +92,7 @@ impl Write for CountingWriter {
 }
 ```
 
-Put your test in a file of your own, such as `tests/slow.rs`, and check that it passes on `v0.4.0` and fails on `main`. Then bisect for it.
+Put your test in a file of your own, such as `tests/slow.rs`, and check that it passes on `v0.4.0` and fails on `main`. Then bisect for it, from `v0.4.0` to `main` as you found it, not `main` now. Your own commits aren't suspects, so leave them out: the old tip is `ba0d95a`, the last commit below yours in `git log --oneline`, and `git bisect start ba0d95a v0.4.0` names it as the bad end.
 
 On the way, you'll find that two commits don't build, as happens in real histories. On those, `cargo test` stops with `error[E0583]: file not found for module` or `error[E0432]: unresolved import` and then `error: could not compile`, and exits with 101: the same code as a failing test, so `git bisect run cargo test ...` counts a commit that doesn't build as bad, and the answer it gives is wrong. A commit that can't be tested has to be skipped:
 

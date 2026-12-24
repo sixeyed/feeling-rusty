@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Lena Strand <lstrand@example.org>
 Date: Wed, 21 Oct 2026 13:05:00 +0200
-Subject: [PATCH 10/49] docs: Say what hourline check's exit status means
+Subject: [PATCH 10/50] docs: Say what hourline check's exit status means
  (#129)
 
 ---

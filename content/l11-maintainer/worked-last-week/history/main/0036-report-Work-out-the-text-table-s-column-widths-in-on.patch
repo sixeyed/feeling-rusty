@@ -1,0 +1,50 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Piers Marlowe <pmarlowe@example.org>
+Date: Thu, 3 Dec 2026 09:34:00 +0000
+Subject: [PATCH 36/50] report: Work out the text table's column widths in one
+ place (#143)
+
+---
+ crates/hourline-report/src/render/text.rs | 22 ++++++++++------------
+ 1 file changed, 10 insertions(+), 12 deletions(-)
+
+diff --git a/crates/hourline-report/src/render/text.rs b/crates/hourline-report/src/render/text.rs
+index dfb069c..e6f885e 100644
+--- a/crates/hourline-report/src/render/text.rs
++++ b/crates/hourline-report/src/render/text.rs
+@@ -4,6 +4,10 @@ use std::fmt::Write;
+ 
+ use crate::report::Report;
+ 
++mod widths;
++
++use widths::column_width;
++
+ /// How far a subgroup is indented under its group.
+ const INDENT: usize = 2;
+ 
+@@ -42,18 +46,12 @@ pub(crate) fn render(report: &Report) -> String {
+         }
+     }
+     let total = report.total.to_string();
+-    let label_width = rows
+-        .iter()
+-        .map(|(indent, label, _)| indent + label.chars().count())
+-        .chain(Some("Total".len()))
+-        .max()
+-        .unwrap_or_default();
+-    let time_width = rows
+-        .iter()
+-        .map(|(_, _, time)| time.len())
+-        .chain(Some(total.len()))
+-        .max()
+-        .unwrap_or_default();
++    let label_width = column_width(
++        rows.iter()
++            .map(|(indent, label, _)| indent + label.chars().count()),
++        "Total".len(),
++    );
++    let time_width = column_width(rows.iter().map(|(_, _, time)| time.len()), total.len());
+ 
+     for (indent, label, time) in &rows {
+         let width = label_width - indent;

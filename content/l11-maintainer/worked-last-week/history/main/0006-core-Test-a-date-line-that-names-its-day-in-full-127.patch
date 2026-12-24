@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Piers Marlowe <pmarlowe@example.org>
 Date: Mon, 12 Oct 2026 20:15:00 +0100
-Subject: [PATCH 06/49] core: Test a date line that names its day in full
+Subject: [PATCH 06/50] core: Test a date line that names its day in full
  (#127)
 
 ---

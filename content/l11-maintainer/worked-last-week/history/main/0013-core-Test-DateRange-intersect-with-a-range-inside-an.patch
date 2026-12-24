@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Piers Marlowe <pmarlowe@example.org>
 Date: Tue, 27 Oct 2026 21:08:00 +0000
-Subject: [PATCH 13/49] core: Test DateRange::intersect with a range inside
+Subject: [PATCH 13/50] core: Test DateRange::intersect with a range inside
  another (#87)
 
 ---

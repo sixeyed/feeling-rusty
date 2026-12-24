@@ -1,0 +1,59 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Freya Fenwick <ffenwick@example.org>
+Date: Wed, 4 Nov 2026 10:05:00 +0000
+Subject: [PATCH 18/50] core: List a client's projects before a project of the
+ same name (#62)
+
+---
+ CHANGELOG.md                        |  1 +
+ crates/hourline-core/src/project.rs | 11 ++++++-----
+ 2 files changed, 7 insertions(+), 5 deletions(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index f910d2a..669256d 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -17,6 +17,7 @@ version number.
+ - `--project` or `--tag` given twice is refused. The last one given used to win, so `--project acme --project bramble` was a total for `bramble` alone (#67).
+ - `--project` with something that can't be a project, such as `--project acme/web/site`, is refused. It used to keep no entries at all, without a word (#79).
+ - Project names may have capital letters in them, and are read in lower case: `Acme/Website` in a timesheet is `acme/website`, and so is `--project ACME/website`. They used to be refused with "is not a project" (#86).
++- Reports by project list a client's projects before a project with no client that has the same name: `acme/app` and `acme/website`, then `acme` (#62).
+ 
+ ### Fixed
+ 
+diff --git a/crates/hourline-core/src/project.rs b/crates/hourline-core/src/project.rs
+index 00d14d9..09735a7 100644
+--- a/crates/hourline-core/src/project.rs
++++ b/crates/hourline-core/src/project.rs
+@@ -93,17 +93,18 @@ impl Project {
+         }
+     }
+ 
+-    /// What projects are sorted by: the client or own name, then whether
+-    /// there is a client, then the own name.
++    /// What projects are sorted by: the client or own name, then those with
++    /// a client before the one without, then the own name.
+     fn sort_key(&self) -> (&str, bool, &str) {
+-        (self.client_or_name(), self.slash.is_some(), self.name())
++        (self.client_or_name(), self.slash.is_none(), self.name())
+     }
+ }
+ 
+ impl Ord for Project {
+     /// Projects order alphabetically by client, or by their own name when
+     /// they have none, so `internal` sorts among the clients rather than
+-    /// before all of them. A client's own projects order by name.
++    /// before all of them. A client's own projects order by name, and come
++    /// before a project with no client that has the client's name.
+     fn cmp(&self, other: &Project) -> Ordering {
+         self.sort_key().cmp(&other.sort_key())
+     }
+@@ -184,7 +185,7 @@ mod tests {
+         let order: Vec<String> = projects.iter().map(Project::to_string).collect();
+         assert_eq!(
+             order,
+-            ["acme", "acme/app", "acme/website", "internal", "zeta/app"]
++            ["acme/app", "acme/website", "acme", "internal", "zeta/app"]
+         );
+     }
+ 

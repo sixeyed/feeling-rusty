@@ -19,7 +19,7 @@ const GOOD: &str = "v0.4.0";
 
 /// The bad end: the commit `main` pointed at when you started. The history
 /// is replayed from patches, so this is the same on every machine.
-const BAD: &str = "11e9559ae46845b2fc8fc3b8944a0e124391c471";
+const BAD: &str = "ba0d95ae701bd87ba9a48e848b77f41ccc5af839";
 
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))

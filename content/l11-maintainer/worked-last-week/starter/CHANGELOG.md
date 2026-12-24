@@ -11,17 +11,17 @@ version number.
 
 - `--by` and `--then-by` take plural names as well, as in `--by weeks` (#130).
 - `--dates FROM..TO`, for `--from` and `--to` at once (#135).
-- For programs that use `hourline-core`: `Date::is_weekend` (#128), `Weekday::is_weekend` (#139), `Duration::from_hours_and_minutes` (#96) and `Timesheet::tags` (#133).
+- For programs that use `hourline-core`: `Date::is_weekend` (#128), `Weekday::is_weekend` (#139), `Duration::from_hours_and_minutes` (#96), `Timesheet::tags` (#133) and `Filter::left_out_by` (#68).
 
 ### Changed
 
 - `--project` or `--tag` given twice is refused. The last one given used to win, so `--project acme --project bramble` was a total for `bramble` alone (#67).
 - `--project` with something that can't be a project, such as `--project acme/web/site`, is refused. It used to keep no entries at all, without a word (#79).
 - Project names may have capital letters in them, and are read in lower case: `Acme/Website` in a timesheet is `acme/website`, and so is `--project ACME/website`. They used to be refused with "is not a project" (#86).
-- `--round` and `--round-up` together are refused. The last one given used to win without a word (#61).
-- `-` given more than once is refused, as standard input can be read only once. The second `-` used to read as an empty timesheet (#74).
 - Reports by project list a client's projects before a project with no client that has the same name: `acme/app` and `acme/website`, then `acme` (#62).
+- `--round` and `--round-up` together are refused. The last one given used to win without a word (#61).
 - `--project acme/`, as a shell's tab completion may write it, keeps every project of the client `acme`, as `--project acme` does. It used to be refused (#91).
+- `-` given more than once is refused, as standard input can be read only once. The second `-` used to read as an empty timesheet (#74).
 - A timesheet file is read into room set aside for all of it, rather than room that grows as it is read (#94).
 
 ### Fixed
