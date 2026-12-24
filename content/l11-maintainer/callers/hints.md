@@ -29,7 +29,7 @@ The `#[deprecated]` attribute, with its `since` and `note`, is in the Reference'
 
 ---
 
-In `sheet.rs`, the body moves to `date_range`, and `dates` becomes a forwarder under the attribute. Then let `cargo clippy --all-targets -- -D warnings` find the call in our own crates (it's in `hourline-report`), let `cargo test --workspace` find the ones in `sheet.rs`'s tests, and add the changelog's `### Deprecated` section.
+In `sheet.rs`, `dates` keeps its signature and gets the attribute, and its body hands the work to the new name rather than doing it twice. Our own callers of the old name are in `hourline-report` and in `sheet.rs`'s tests; the compiler's warnings point at each.
 
 <!-- stage: stretch3 -->
 For each proposal, ask who has to write, implement or match the thing it changes: only hourline, or anyone using the library? Then ask whether code that worked against 0.4.0 has a way to stop compiling.

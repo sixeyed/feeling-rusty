@@ -95,6 +95,35 @@ fn deprecation_of_dates() -> Option<String> {
     None
 }
 
+/// What is between the braces of `pub fn dates(&self)`, comments aside.
+fn body_of_dates() -> Option<String> {
+    let src = workspace().join("crates/hourline-core/src");
+    let mut files = Vec::new();
+    rust_files(&src, &mut files);
+    for file in files {
+        let code = code_of(&fs::read_to_string(&file).expect("a source file"));
+        let Some(at) = code.find("pub fn dates(&self)") else {
+            continue;
+        };
+        let after = &code[at..];
+        let open = after.find('{')?;
+        let mut depth = 0;
+        for (index, c) in after[open..].char_indices() {
+            match c {
+                '{' => depth += 1,
+                '}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return Some(after[open + 1..open + index].to_string());
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    None
+}
+
 #[test]
 fn the_deprecation_says_since_when_and_what_to_use_instead() {
     let attribute = deprecation_of_dates().expect(
@@ -110,6 +139,12 @@ fn the_deprecation_says_since_when_and_what_to_use_instead() {
         compact.contains("note=") && attribute.contains("date_range"),
         "the deprecation should have a note that names `date_range`, so that the warning \
          tells callers what to use instead: {attribute}"
+    );
+    let body = body_of_dates().expect("`pub fn dates(&self)` should have a body");
+    assert!(
+        body.contains("date_range("),
+        "the old name should forward to the new one, calling `date_range`, rather than keep \
+         a copy of its code that could drift apart from it: {body}"
     );
 }
 
