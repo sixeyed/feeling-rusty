@@ -14,6 +14,7 @@ content/l1-foundations/parking-meter/
     tests/stretch2.rs
     tests/stretch3.rs
   solution/           overlay: only the files that differ from starter (usually src/*)
+  history/            optional: the repository's past, as patches (see history/ below)
 ```
 
 ## The shape of a challenge
@@ -249,7 +250,8 @@ Level 11's challenges are kind `issue`: the learner picks up someone else's repo
 - Nothing is dangerous to build or to push: a suspicious build script only prints, a leaked key is in an invented format that matches no provider's secret-scanning patterns, and nothing uses the network or reads outside the workspace.
 - Each starter stands alone. No challenge needs another's answer, and a problem planted in one challenge is absent or already fixed in the others.
 - A cargo workspace has a package at its root as well as `[workspace]`: a stage's tests are the root package's `tests/<stage id>.rs`, and the members are its dependencies. `doctest` and `unit` checks see only the root package, and `clippy` lints the members' libraries but not their tests. A member follows `[workspace.lints]` only with `[lints] workspace = true`.
-- Dot-folders such as `.github/` arrive in the workspace and the file list. A starter's `.gitignore` replaces the one the app writes, and the file list leaves it out.
+- Dot-folders such as `.github/` arrive in the workspace and the file list. A starter's `.gitignore` replaces the one the app writes, and the file list leaves it out. Such a file must ignore `/target`, or the learner's build output shows in `git status` and a test that asks for a clean working tree fails.
+- A repository with a past (bisecting, rebasing, a secret in an old commit) ships it as patches: see *history/* below.
 - A test that runs `git` runs it in `CARGO_MANIFEST_DIR` with the user's configuration ignored (`GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1`), and asserts only what holds on git 2.39 and later, on macOS and Linux.
 - An `answer` check's expected value is short and has one spelling: a number, an issue or commit number from a subject line, a crate or function name, or one word from a list the brief gives. Never a commit hash.
 - The brief names each command the learner uses for the first time, with an example on something that isn't the exercise, and each error or tool output they will meet, as the installed tool prints it.
@@ -266,6 +268,102 @@ Level 11's challenges are kind `issue`: the learner picks up someone else's repo
 ## solution/
 
 Only the files that differ from the starter, at the same relative paths. With the overlay applied, every stage's tests pass, `cargo clippy --all-targets -- -D warnings` is clean, and `cargo fmt --check` passes. Write the solution the way an experienced Rust developer would: idiomatic, no needless clones, doc comments on public items.
+
+## history/
+
+A challenge whose lesson is in the repository's past ships that past as patches, in `git format-patch` form. When the learner's workspace is created, and when it's reset, the app replays them into real commits, and verify builds the same repository for the starter and the solution. Without a `[[history]]` nothing changes: the workspace gets a new repository with one "Starter code" commit, as it always has.
+
+```toml
+[[history]]
+branch = "main"
+patches = "history/main"            # NNNN-*.patch files, git format-patch form, replayed in order
+tags = { "v0.4.0" = 12 }            # tag name = number of the patch it points at
+
+[[history]]
+branch = "trim-padding"
+from = { branch = "main", patch = 37 }   # forks from main after its patch 37
+patches = "history/trim-padding"
+checkout = true                     # the branch the learner starts on; exactly one
+```
+
+```
+content/l11-maintainer/out-of-date/
+  challenge.toml
+  history/main/0001-Start-the-project.patch ... 0040-....patch
+  history/trim-padding/0001-....patch ...
+  starter/
+  solution/
+    history/trim-padding/0001-....patch ...   only with [[solution_history]]
+```
+
+- `patches` is a folder, relative to the challenge folder, under `history/`. It holds nothing but `NNNN-<subject>.patch` files numbered from 0001 with no gaps, as `git format-patch` names them, and those numbers are what `tags` and `from` count. A tag is a plain (lightweight) tag on the commit that patch made.
+- The first entry starts the history and has no `from`. Every later entry forks from a branch listed before it, after one of that branch's patches; with no `patches`, it's just a branch pointing at that commit. Exactly one entry has `checkout = true`. Branch and tag names use letters, digits, `.`, `_`, `-` and `/`, starting with a letter or digit. An unknown key, a missing `checkout` or two of them, or a `from` or tag that names something that isn't there stops the challenge loading, with a message that says which.
+- A challenge with a history needs git, 2.39 or later. Where git isn't installed, starting it fails with a message that says so, and no workspace is made.
+
+### Making the patches
+
+Make the history in a scratch repository outside this one, as the project's people would have made it, and commit each change with its author as the committer too, at the same date:
+
+```sh
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+commit() {   # commit "Zoë Adeyemi" zoe@example.com 2026-03-04T16:30:00+01:00 "Trim the padding (#41)"
+  GIT_AUTHOR_NAME="$1" GIT_AUTHOR_EMAIL="$2" GIT_AUTHOR_DATE="$3" \
+  GIT_COMMITTER_NAME="$1" GIT_COMMITTER_EMAIL="$2" GIT_COMMITTER_DATE="$3" \
+    git commit -q -m "$4"
+}
+```
+
+Export each branch from where it starts: `main` from its root, a forked branch from its fork point.
+
+```sh
+git format-patch -q --zero-commit --no-signature --root main -o "$challenge/history/main"
+git format-patch -q --zero-commit --no-signature "$(git merge-base main trim-padding)..trim-padding" -o "$challenge/history/trim-padding"
+```
+
+The replay gives each commit the patch's author, email and date, and makes the author its committer too, at the same date, with the user's and the system's git configuration, hooks and signing all ignored. So a history made as above replays to exactly the scratch repository's hashes, on every machine. Start the challenge with `rusty serve --content content --all-levels` and compare `git rev-parse main trim-padding` in the workspace with the scratch repository's. If they differ, one of these is why:
+
+- A subject that starts with `Re:` loses it, and a commit message is cut at its first line that starts with `---`, where `git am` expects the diff to begin. Leading brackets other than `[PATCH ...]` are kept.
+- An author with a long name gets a `From:` line folded over two lines, and git doesn't read those the same way every time (2.54 can take the email for the name). Verify fails a patch like that: give the author a shorter name.
+- Merges and empty commits aren't exported by `git format-patch`, so each branch is a straight line of commits and the replayed history has no merge commits.
+- Carriage returns survive (the replay passes `--keep-cr`), but a file with CRLF line endings is easy to break in an editor: keep them out unless they're the point.
+
+The repository's `.gitattributes` marks `*.patch` as not text, so git never changes their line endings; don't let an editor strip their trailing spaces either, since a blank line of context in a patch is a single space.
+
+### The workspace's repository
+
+The rule, and why:
+
+- **The tip of the `checkout` branch is the starter**: every file in `starter/` byte for byte, file modes included, and nothing else, except the stage test files (each stage's `tests/<stage id>.rs` and the files its `test` checks name as targets), which are never in the history. The workspace's files are the tip's, so the learner starts with a clean working tree. Files under `tests/` that aren't stage test files, such as `tests/common/mod.rs`, belong to the project and go in the history. So does a `.gitignore`: with a history the app writes none of its own.
+- **The app makes no commit of its own.** `HEAD` is the checkout branch's tip, with no "Starter code" commit on top. An engine commit would be counted in `main..HEAD`, carried along by a rebase and would show in every `git log` the learner reads.
+- **The stage test files are ignored, never committed.** The app lists all of them in the repository's `.git/info/exclude` when it makes the workspace, with `/target/` and `/Cargo.lock`, so they don't show in `git status` before or after their stage unlocks, and `git add -A` doesn't take them. Committing them as they arrive would put the app's commits in the learner's branch, at times the learner doesn't choose, perhaps in the middle of a rebase.
+- **No commit in the history touches a stage test file**, or a test file the learner writes (a `target` only the solution has, a `regression` check's test). git treats an ignored file as expendable, so checking out a commit that has one, as `git bisect` and `git rebase` do, would overwrite the learner's copy and then delete it. Verify fails a history that does.
+- A workspace that already has a repository keeps it: one made before histories existed, or one whose files the app rebuilds, isn't replayed over. Reset deletes the workspace, so it replays the history from the start.
+
+What a test that runs `git` (with the rules in *An issue challenge*) can rely on, in the learner's workspace and in verify:
+
+- `git status --porcelain` is empty in a new or reset workspace, before and after any stage unlocks, and shows exactly the learner's own changes and new files, never the stage test files, `target/` or `Cargo.lock`. A test asking for a clean tree passes once the learner has committed their work.
+- `git log main..HEAD` (or `rev-list`) is the checkout branch's own commits plus the learner's, and no others. `git merge-base --is-ancestor main HEAD` and `git rev-list --merges` see only the history and the learner's commits, and the history has no merge commits.
+- Commit hashes, authors, dates and subjects are the history's, the same everywhere. An `answer` still never takes a hash.
+
+What it can't rely on: anything about the learner's own commits' author, committer or dates, which come from their git configuration (and in the image there may be none, so `git commit` asks who they are: a brief that has the learner commit says how to set `user.name` and `user.email`); a stage test file being in the history; or git in a `regression` check's test, whose baseline is a plain copy of the starter with no repository.
+
+### The solution's repository
+
+Verify lays the solution over the starter's workspace, made as the runner makes the learner's with every stage unlocked. Without a `[[solution_history]]` the solution's files are uncommitted changes on the starter's history, as a learner's are before they commit, so a test that wants them committed fails there. A challenge whose tests read the learner's history, such as one that asks for a rebase, ships the solution's history too:
+
+```toml
+[[solution_history]]
+branch = "main"
+patches = "history/main"            # the starter's own patches, reused
+
+[[solution_history]]
+branch = "trim-padding"
+from = { branch = "main", patch = 40 }
+patches = "solution/history/trim-padding"
+checkout = true
+```
+
+It has the same form and rules, and its `patches` may be under `history/` or `solution/history/`. It replaces `[[history]]` for the solution: verify builds the solution's repository from it alone, then checks that its tip is the starter with the solution laid over it, stage test files aside, so a test asking for a clean tree passes. `solution/history/` is never copied into a workspace, shown as part of the solution, or given to the tutor. Export the solution's branches from a scratch repository in which you did what the learner will do, and give their commits authors and dates of their own, since a learner's would be theirs.
 
 ## Levels and the Library
 
@@ -288,8 +386,8 @@ Only the files that differ from the starter, at the same relative paths. With th
 cargo run -- --content content verify --only l1-parking-meter
 ```
 
-It checks: the id starts with `l<level>-`; metadata and files are complete (four stages, each with a brief, three hints and a walkthrough; an intro in `brief.md`; `starter/Cargo.toml` and `solution/`; at least one test for each stage with a `test` check); every prerequisite is a real challenge id; the starter's core stage does not pass, and fails in the way the kind says (a `fix-compile` starter must not compile; `write`, `fix-bug` and `issue` starters must, except that with `learner_adds` the core tests must fail to build for want of those crates and nothing else); every `source` check fails on the starter; every stage with a `miri` check fails on the starter with its `miri` checks left out; every `miri` check with `starter_fails` finds undefined behaviour or a leak in the starter; with the solution overlaid every stage's checks pass, including `regression`, `clippy` and `miri` checks; the solution is clippy- and rustfmt-clean. A challenge isn't done until this prints `ok`. Where Miri didn't run (the pinned nightly isn't installed, or Miri couldn't build its standard library), `ok` has a line under it saying how many `miri` checks were skipped, and the run ends with the commands for both.
+It checks: the id starts with `l<level>-`; metadata and files are complete (four stages, each with a brief, three hints and a walkthrough; an intro in `brief.md`; `starter/Cargo.toml` and `solution/`; at least one test for each stage with a `test` check); every prerequisite is a real challenge id; the starter's core stage does not pass, and fails in the way the kind says (a `fix-compile` starter must not compile; `write`, `fix-bug` and `issue` starters must, except that with `learner_adds` the core tests must fail to build for want of those crates and nothing else); every `source` check fails on the starter; every stage with a `miri` check fails on the starter with its `miri` checks left out; every `miri` check with `starter_fails` finds undefined behaviour or a leak in the starter; with the solution overlaid every stage's checks pass, including `regression`, `clippy` and `miri` checks; the solution is clippy- and rustfmt-clean. It makes the starter's and the solution's copies as the runner makes a learner's workspace, git repository and all; for a challenge with a history it also checks that every patch applies, that no patch's `From:` line is folded, that the checkout branch's tip is the starter's files (and a `[[solution_history]]`'s tip the starter with the solution laid over it), and that no commit touches a stage's test file. A challenge isn't done until this prints `ok`. Where Miri didn't run (the pinned nightly isn't installed, or Miri couldn't build its standard library), `ok` has a line under it saying how many `miri` checks were skipped, and the run ends with the commands for both.
 
 Without `--only`, it also fails a challenge it couldn't load (a duplicate id, a `source` check with neither `needs` nor `forbids`, a `challenge.toml` that doesn't parse), a topic a challenge lists that isn't in `topics.toml`, and a ready level with gaps (see *Levels and the Library*). `--static` checks the structure only, without the cargo runs; `--strict` also fails on topics no challenge covers yet.
 
-`scripts/verify-challenge.sh <dir>` is a quicker shell-only version of the cargo checks, for use before the engine is built.
+`scripts/verify-challenge.sh <dir>` is a quicker shell-only version of the cargo checks, for use before the engine is built. It doesn't replay histories, so a test that runs `git` fails there.

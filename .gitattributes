@@ -1,0 +1,3 @@
+# Patch files are replayed byte for byte into challenge workspaces: never change their line
+# endings (see docs/authoring.md, history/).
+*.patch -text

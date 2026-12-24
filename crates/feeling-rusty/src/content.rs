@@ -1,5 +1,6 @@
 //! Loading challenges from a content directory.
 
+use crate::history::History;
 use anyhow::{Context, Result, bail};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -113,6 +114,10 @@ struct ChallengeToml {
     learner_adds: Vec<String>,
     #[serde(default, rename = "stage")]
     stages: Vec<StageToml>,
+    #[serde(default)]
+    history: Vec<crate::history::BranchToml>,
+    #[serde(default)]
+    solution_history: Vec<crate::history::BranchToml>,
 }
 
 #[derive(Debug, Clone)]
@@ -159,6 +164,10 @@ pub struct Challenge {
     pub intro: String,
     pub stages: Vec<Stage>,
     pub dir: PathBuf,
+    /// The git history the workspace starts with, from `[[history]]`.
+    pub history: Option<History>,
+    /// The history verify builds the solution's repository from, in place of `history`.
+    pub solution_history: Option<History>,
 }
 
 impl Challenge {
@@ -190,9 +199,33 @@ impl Challenge {
                 .find(|s| s.test_targets().any(|t| t == stem))
         })
     }
-    /// Text files of the reference solution, relative path + content.
+    /// Text files of the reference solution, relative path + content, without the patches of
+    /// a solution history.
     pub fn solution_files(&self) -> Vec<(String, String)> {
         read_text_tree(&self.solution_dir())
+            .into_iter()
+            .filter(|(path, _)| !self.is_solution_history_path(Path::new(path)))
+            .collect()
+    }
+    /// Is this path (relative to the solution) part of the solution's history, `history/`, rather
+    /// than a file of the solution? Only when the challenge has a `[[solution_history]]`.
+    pub fn is_solution_history_path(&self, rel: &Path) -> bool {
+        self.solution_history.is_some() && rel.starts_with("history")
+    }
+    /// The stage test files the starter provides, `tests/<name>.rs`, which the engine copies in as
+    /// their stages unlock: every one, whichever stage it belongs to.
+    pub fn stage_test_files(&self) -> Vec<String> {
+        let Ok(entries) = std::fs::read_dir(self.starter_dir().join("tests")) else {
+            return Vec::new();
+        };
+        let mut files: Vec<String> = entries
+            .filter_map(std::result::Result::ok)
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+            .filter_map(|e| e.file_name().to_str().map(|n| format!("tests/{n}")))
+            .filter(|rel| self.stage_of_test_file(Path::new(rel)).is_some())
+            .collect();
+        files.sort();
+        files
     }
 }
 
@@ -324,6 +357,24 @@ fn load_challenge(dir: &Path) -> Result<Challenge> {
     if meta.stages.is_empty() && meta.kind != Kind::Capstone {
         bail!("no stages");
     }
+    let history = (!meta.history.is_empty())
+        .then(|| History::load(dir, &meta.history, "[[history]]", &["history"]))
+        .transpose()?;
+    let solution_history = (!meta.solution_history.is_empty())
+        .then(|| {
+            History::load(
+                dir,
+                &meta.solution_history,
+                "[[solution_history]]",
+                &["history", "solution/history"],
+            )
+        })
+        .transpose()?;
+    if solution_history.is_some() && history.is_none() {
+        bail!(
+            "[[solution_history]] replaces the starter's [[history]] for verify, and there is no [[history]]"
+        );
+    }
     let brief = split_stages(&read_or_empty(&dir.join("brief.md")));
     let hints = split_stages(&read_or_empty(&dir.join("hints.md")));
     let walkthrough = split_stages(&read_or_empty(&dir.join("walkthrough.md")));
@@ -382,6 +433,8 @@ fn load_challenge(dir: &Path) -> Result<Challenge> {
         intro: brief.intro,
         stages,
         dir: dir.to_path_buf(),
+        history,
+        solution_history,
     })
 }
 
@@ -634,6 +687,102 @@ mod tests {
                 .map(|s| s.id.as_str()),
             Some("core")
         );
+    }
+
+    /// The fixture challenge with `history` in place of its history tables: the load error.
+    fn history_error(history: &str) -> String {
+        let dir = tempfile::tempdir().unwrap();
+        let c = crate::history::fixture::write(dir.path(), history);
+        format!("{:#}", load_challenge(&c).unwrap_err())
+    }
+
+    const MAIN: &str = "[[history]]\nbranch = \"main\"\npatches = \"history/main\"\n";
+    const SHOUT: &str = "[[history]]\nbranch = \"shout\"\nfrom = { branch = \"main\", patch = 2 }\npatches = \"history/shout\"\n";
+
+    #[test]
+    fn a_history_loads_its_branches_patches_and_tags() {
+        let dir = tempfile::tempdir().unwrap();
+        let c = crate::history::fixture::write(dir.path(), crate::history::fixture::HISTORY);
+        let c = load_challenge(&c).unwrap();
+        let h = c.history.as_ref().unwrap();
+        assert_eq!(h.checkout, "shout");
+        assert_eq!(h.branches[0].patches.len(), 3);
+        assert_eq!(h.branches[0].tags["v0.1.0"], 2);
+        assert_eq!(h.branches[1].from, Some(("main".to_string(), 2)));
+        assert!(c.solution_history.is_none());
+        assert_eq!(c.stage_test_files(), ["tests/core.rs", "tests/stretch1.rs"]);
+    }
+
+    #[test]
+    fn a_malformed_history_is_rejected() {
+        let cases = [
+            (format!("{MAIN}{SHOUT}"), "no branch has checkout = true"),
+            (
+                format!("{MAIN}checkout = true\n{SHOUT}checkout = true\n"),
+                "main, shout all have checkout = true",
+            ),
+            (
+                format!("{MAIN}{}", SHOUT.replace("branch = \"main\"", "branch = \"trunk\"")),
+                "forks from trunk, which isn't a branch listed before it",
+            ),
+            (
+                format!("{MAIN}{}checkout = true\n", SHOUT.replace("patch = 2", "patch = 4")),
+                "forks from main's patch 4, but main has patches 1 to 3",
+            ),
+            (
+                format!("{MAIN}tags = {{ \"v1\" = 9 }}\ncheckout = true\n"),
+                "the tag v1 points at main's patch 9, but main has 3 patches",
+            ),
+            (
+                format!("{SHOUT}checkout = true\n"),
+                "the first branch, shout, is where the history starts",
+            ),
+            (
+                format!("{MAIN}checkout = true\n[[history]]\nbranch = \"x\"\npatches = \"history/shout\"\n"),
+                "branch x needs a from",
+            ),
+            (
+                "[[history]]\nbranch = \"main\"\npatches = \"starter/src\"\ncheckout = true\n".to_string(),
+                "must be a folder under history/",
+            ),
+            (
+                "[[history]]\nbranch = \"main\"\npatches = \"history/../starter\"\ncheckout = true\n".to_string(),
+                "must be a folder under history/",
+            ),
+            (
+                format!("{MAIN}checkout = true\npatch = \"history/main\"\n"),
+                "unknown field `patch`",
+            ),
+            (
+                "[[history]]\nbranch = \"-x\"\npatches = \"history/main\"\ncheckout = true\n".to_string(),
+                "the branch name \"-x\" isn't one this app accepts",
+            ),
+            (
+                format!("{MAIN}checkout = true\n[[solution_history]]\nbranch = \"main\"\npatches = \"starter\"\ncheckout = true\n"),
+                "must be a folder under history/ or solution/history/",
+            ),
+            (
+                "[[solution_history]]\nbranch = \"main\"\npatches = \"history/main\"\ncheckout = true\n".to_string(),
+                "there is no [[history]]",
+            ),
+        ];
+        for (history, expected) in cases {
+            let err = history_error(&history);
+            assert!(err.contains(expected), "{history}\n=> {err}");
+        }
+    }
+
+    #[test]
+    fn a_history_folder_holds_numbered_patches_only() {
+        let dir = tempfile::tempdir().unwrap();
+        let c = crate::history::fixture::write(dir.path(), &format!("{MAIN}checkout = true\n"));
+        std::fs::write(c.join("history/main/notes.md"), "").unwrap();
+        let err = format!("{:#}", load_challenge(&c).unwrap_err());
+        assert!(err.contains("history/main/notes.md isn't a patch"), "{err}");
+        std::fs::remove_file(c.join("history/main/notes.md")).unwrap();
+        std::fs::remove_file(c.join("history/main/0002-Punctuate-the-greeting-4.patch")).unwrap();
+        let err = format!("{:#}", load_challenge(&c).unwrap_err());
+        assert!(err.contains("history/main has no patch 0002"), "{err}");
     }
 
     #[test]

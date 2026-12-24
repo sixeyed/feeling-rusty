@@ -91,8 +91,8 @@ interface TutorMessage { role: "user" | "assistant"; kind: "chat" | "explain" | 
 | GET | `/healthz` | | `ok` | For container probes. The only endpoint without the Host and Origin check below. |
 | GET | `/state` | | `AppState` | |
 | GET | `/challenges/{id}` | | `ChallengeDetail` | |
-| POST | `/challenges/{id}/start` | | `ChallengeDetail` | Creates the workspace from the starter. Idempotent. Kicks off a first check. |
-| POST | `/challenges/{id}/reset` | | `ChallengeDetail` | Deletes workspace and progress for this challenge, then starts it again. |
+| POST | `/challenges/{id}/start` | | `ChallengeDetail` | Creates the workspace from the starter. Idempotent. Kicks off a first check. For a challenge with a history the workspace is a git repository replayed from the challenge's patches; where git isn't installed this returns 500 with an `error` that says so, and makes no workspace. |
+| POST | `/challenges/{id}/reset` | | `ChallengeDetail` | Deletes workspace and progress for this challenge, then starts it again, replaying a history from the start. |
 | POST | `/challenges/{id}/check` | | `202` | Run checks now. Results arrive on the event stream. |
 | POST | `/challenges/{id}/hint` | `{ "stage": "core" }` | `ChallengeDetail` | Reveals that stage's next hint. |
 | POST | `/challenges/{id}/give-up` | `{ "stage": "core" }` | `ChallengeDetail` | Marks stage revealed, unlocks the next. |

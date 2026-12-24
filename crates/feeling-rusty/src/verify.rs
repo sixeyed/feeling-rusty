@@ -2,7 +2,7 @@
 
 use crate::checks::{self, CheckEnv, Outcome};
 use crate::content::{Challenge, CheckSpec, Content, Kind, Stage};
-use crate::workspace::copy_tree;
+use crate::workspace::{self, copy_tree};
 use std::collections::BTreeSet;
 use std::path::Path;
 
@@ -74,8 +74,28 @@ fn static_problems(c: &Challenge) -> Vec<String> {
         }
     }
     problems.extend(test_target_name_problems(&c.stages));
+    problems.extend(folded_from_problems(c));
     if let Ok(text) = std::fs::read_to_string(c.dir.join("challenge.toml")) {
         problems.extend(test_key_problems(&text));
+    }
+    problems
+}
+
+/// A patch whose `From:` line is folded over several lines, as `git format-patch` folds a long
+/// name: git reads some of those with the email as the author's name, so the commit isn't the one
+/// the patch came from, and other versions of git may read it otherwise.
+fn folded_from_problems(c: &Challenge) -> Vec<String> {
+    let mut problems = Vec::new();
+    for history in [&c.history, &c.solution_history].into_iter().flatten() {
+        match crate::history::folded_from_lines(history) {
+            Ok(folded) => problems.extend(folded.iter().map(|p| {
+                format!(
+                    "{}: its From line is folded over several lines, which git doesn't read the same way every time: give the author a shorter name, so git format-patch writes it on one line",
+                    p.strip_prefix(&c.dir).unwrap_or(p).display()
+                )
+            })),
+            Err(e) => problems.push(format!("could not read the history's patches: {e:#}")),
+        }
     }
     problems
 }
@@ -227,12 +247,16 @@ async fn dynamic_problems(c: &Challenge, env: &CheckEnv) -> Dynamic {
     let starter = c.starter_dir();
 
     // 1. The starter, with only the core tests, must not already pass, with its miri checks
-    // left out: they're skipped where Miri isn't installed, so they can't be what fails.
-    if let Err(e) = copy_tree(&starter, &dir, &|rel| {
-        c.stage_of_test_file(rel).is_some_and(|s| s.id != core.id)
-    }) {
-        return failed(format!("could not copy the starter: {e:#}"));
+    // left out: they're skipped where Miri isn't installed, so they can't be what fails. It's
+    // made as the runner makes a learner's workspace, its git repository included.
+    let repository = starter_repository_problems(c, &dir);
+    if !dir.join("Cargo.toml").exists() {
+        return Dynamic {
+            problems: repository,
+            miri_skipped: 0,
+        };
     }
+    problems.extend(repository);
     let core = &without_miri(core);
     let r = checks::run_stage(c, core, &dir, &starter, env).await;
     if r.status == Outcome::Passed {
@@ -263,10 +287,15 @@ async fn dynamic_problems(c: &Challenge, env: &CheckEnv) -> Dynamic {
 
     // 2. With the solution laid over the full starter, every stage must pass.
     let _ = std::fs::remove_dir_all(&dir);
-    let overlay = copy_tree(&starter, &dir, &|_| false)
-        .and_then(|()| copy_tree(&c.solution_dir(), &dir, &|_| false));
-    if let Err(e) = overlay {
-        return failed(format!("could not overlay the solution: {e:#}"));
+    match solution_workspace(c, &dir) {
+        Ok(found) => problems.extend(found),
+        Err(e) => {
+            problems.push(format!("could not overlay the solution: {e:#}"));
+            return Dynamic {
+                problems,
+                miri_skipped,
+            };
+        }
     }
     for stage in &c.stages {
         let r = checks::run_stage(c, stage, &dir, &starter, env).await;
@@ -412,7 +441,7 @@ async fn miri_on_starter(c: &Challenge, dir: &Path, env: &CheckEnv) -> Dynamic {
             continue;
         }
         if !dir.exists()
-            && let Err(e) = copy_tree(&c.starter_dir(), dir, &|_| false)
+            && let Err(e) = workspace_with_every_stage(c, dir)
         {
             return failed(format!("could not copy the starter: {e:#}"));
         }
@@ -816,6 +845,112 @@ pub async fn run(content: &Content, data_dir: &Path, opts: Options) -> bool {
         }
     }
     ok
+}
+
+/// Make the starter's workspace in `dir` as the runner makes a learner's, with only the core
+/// tests, and say what's wrong with its history: a tip that isn't the starter's files, or a commit
+/// that touches a test file the app copies in or the learner writes.
+fn starter_repository_problems(c: &Challenge, dir: &Path) -> Vec<String> {
+    let first = c.stages.first().map(|s| s.id.clone());
+    if let Err(e) = workspace::create(c, dir, &Vec::from_iter(first)) {
+        return vec![format!("could not make the starter's workspace: {e:#}")];
+    }
+    let Some(history) = &c.history else {
+        return Vec::new();
+    };
+    let mut touchable = c.stage_test_files();
+    for s in &c.stages {
+        touchable.extend(
+            s.test_targets()
+                .filter(|t| s.learner_writes(t))
+                .map(|t| format!("tests/{t}.rs")),
+        );
+        touchable.extend(s.checks.iter().filter_map(|check| match check {
+            CheckSpec::Regression { test } => Some(format!("tests/{test}.rs")),
+            _ => None,
+        }));
+    }
+    let mut problems = tip_problems(
+        c,
+        dir,
+        &format!(
+            "the history's tip, branch {}, isn't the starter's files",
+            history.checkout
+        ),
+    );
+    match crate::history::paths_in_history(dir) {
+        Ok(paths) => {
+            let touched: BTreeSet<&String> =
+                touchable.iter().filter(|t| paths.contains(*t)).collect();
+            for path in touched {
+                problems.push(format!(
+                    "a commit in the history adds, changes or deletes {path}, a stage's test file: the app copies those in as stages unlock, and a checkout of that commit would overwrite or delete the learner's copy"
+                ));
+            }
+        }
+        Err(e) => problems.push(format!("could not read the history: {e:#}")),
+    }
+    problems
+}
+
+/// How the files in `dir` differ from its tip, the stage test files and build output aside, as
+/// one problem that starts with `what`.
+fn tip_problems(c: &Challenge, dir: &Path, what: &str) -> Vec<String> {
+    let stage_files = c.stage_test_files();
+    let skip = |path: &str| {
+        stage_files.iter().any(|f| f == path) || path == "Cargo.lock" || path.starts_with("target/")
+    };
+    match crate::history::differences_from_tip(dir, &skip) {
+        Ok(found) if found.is_empty() => Vec::new(),
+        Ok(found) => vec![format!(
+            "{what} (the stage test files aside): {}",
+            found.join("; ")
+        )],
+        Err(e) => vec![format!(
+            "could not compare the files with the history: {e:#}"
+        )],
+    }
+}
+
+/// The starter's workspace with every stage unlocked, as a learner's is once they reach the last.
+fn workspace_with_every_stage(c: &Challenge, dir: &Path) -> anyhow::Result<()> {
+    let first = c.stages.first().map(|s| s.id.clone());
+    workspace::create(c, dir, &Vec::from_iter(first))?;
+    for s in c.stages.iter().skip(1) {
+        workspace::unlock_stage(c, dir, &s.id)?;
+    }
+    Ok(())
+}
+
+/// Lay the solution over a learner's workspace with every stage unlocked. With a
+/// `[[solution_history]]` the repository is that history's, and its tip must be the files;
+/// without one the solution is uncommitted work on the starter's repository. Returns what's wrong
+/// with the solution's history.
+fn solution_workspace(c: &Challenge, dir: &Path) -> anyhow::Result<Vec<String>> {
+    let Some(history) = &c.solution_history else {
+        workspace_with_every_stage(c, dir)?;
+        copy_tree(&c.solution_dir(), dir, &|_| false)?;
+        return Ok(Vec::new());
+    };
+    let first = c.stages.first().map(|s| s.id.clone());
+    workspace::build(
+        c,
+        dir,
+        &Vec::from_iter(first),
+        Some(history),
+        Some(&c.solution_dir()),
+    )?;
+    for s in c.stages.iter().skip(1) {
+        workspace::unlock_stage(c, dir, &s.id)?;
+    }
+    Ok(tip_problems(
+        c,
+        dir,
+        &format!(
+            "the solution history's tip, branch {}, isn't the starter with the solution laid over it",
+            history.checkout
+        ),
+    ))
 }
 
 #[cfg(test)]
@@ -1493,5 +1628,199 @@ checks = [
                 "stretch2: the test target \"core\" is a stage's id, so its file is that stage's tests: leave target out to run this stage's own tests, or name another file",
             ]
         );
+    }
+
+    use crate::history::fixture;
+
+    /// The fixture challenge, loaded; `edit` changes its folder first.
+    fn greeter(root: &Path, history: &str, edit: impl FnOnce(&Path)) -> Challenge {
+        let dir = fixture::write(root, history);
+        edit(&dir);
+        let content = Content::load(root).unwrap();
+        assert!(content.load_errors.is_empty(), "{:?}", content.load_errors);
+        content.get("l11-greeter").unwrap().clone()
+    }
+
+    #[test]
+    fn a_history_that_ends_in_the_starter_is_accepted() {
+        let dir = tempfile::tempdir().unwrap();
+        let c = greeter(dir.path(), fixture::HISTORY, |_| {});
+        let ws = dir.path().join("work");
+        assert_eq!(starter_repository_problems(&c, &ws), Vec::<String>::new());
+        assert_eq!(fixture::git(&ws, &["rev-parse", "HEAD"]), fixture::SHOUT);
+    }
+
+    #[test]
+    fn a_history_whose_tip_differs_from_the_starter_is_rejected() {
+        let dir = tempfile::tempdir().unwrap();
+        let c = greeter(dir.path(), fixture::HISTORY, |c| {
+            fixture::put(&c.join("starter"), "src/lib.rs", "// not the tip\n");
+            fixture::put(&c.join("starter"), "NOTES.md", "notes\n");
+            std::fs::remove_file(c.join("starter/README.md")).unwrap();
+        });
+        let problems = starter_repository_problems(&c, &dir.path().join("work"));
+        assert_eq!(
+            problems,
+            [
+                "the history's tip, branch shout, isn't the starter's files (the stage test files aside): README.md is at the tip but not in the files; src/lib.rs differs; NOTES.md is in the files but not at the tip"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_patch_that_does_not_apply_is_rejected() {
+        let dir = tempfile::tempdir().unwrap();
+        let c = greeter(dir.path(), fixture::HISTORY, |c| {
+            let patch = c.join("history/shout/0001-Add-shout.patch");
+            let text = std::fs::read_to_string(&patch).unwrap();
+            std::fs::write(&patch, text.replace(" pub fn greet", " pub fn welcome")).unwrap();
+        });
+        let problems = starter_repository_problems(&c, &dir.path().join("work"));
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(
+            problems[0].starts_with("could not make the starter's workspace: history/shout/0001-Add-shout.patch doesn't apply: "),
+            "{problems:?}"
+        );
+    }
+
+    const ADDS_A_STAGE_FILE: &str = "From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001\nFrom: Chen Wei <chen@example.com>\nDate: Sat, 7 Mar 2026 10:00:00 +0800\nSubject: [PATCH] Try a test\n\n---\n tests/stretch1.rs | 1 +\n 1 file changed, 1 insertion(+)\n create mode 100644 tests/stretch1.rs\n\ndiff --git a/tests/stretch1.rs b/tests/stretch1.rs\nnew file mode 100644\nindex 0000000..2c3c5b5\n--- /dev/null\n+++ b/tests/stretch1.rs\n@@ -0,0 +1 @@\n+// old\n";
+    const DELETES_IT: &str = "From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001\nFrom: Chen Wei <chen@example.com>\nDate: Sat, 7 Mar 2026 10:05:00 +0800\nSubject: [PATCH] Drop the test\n\n---\n tests/stretch1.rs | 1 -\n 1 file changed, 1 deletion(-)\n delete mode 100644 tests/stretch1.rs\n\ndiff --git a/tests/stretch1.rs b/tests/stretch1.rs\ndeleted file mode 100644\nindex 2c3c5b5..0000000\n--- a/tests/stretch1.rs\n+++ /dev/null\n@@ -1 +0,0 @@\n-// old\n";
+
+    #[test]
+    fn a_history_that_touches_a_stage_test_file_is_rejected() {
+        let dir = tempfile::tempdir().unwrap();
+        let c = greeter(dir.path(), fixture::HISTORY, |c| {
+            fixture::put(c, "history/shout/0002-Try-a-test.patch", ADDS_A_STAGE_FILE);
+            fixture::put(c, "history/shout/0003-Drop-the-test.patch", DELETES_IT);
+        });
+        let problems = starter_repository_problems(&c, &dir.path().join("work"));
+        assert_eq!(
+            problems,
+            [
+                "a commit in the history adds, changes or deletes tests/stretch1.rs, a stage's test file: the app copies those in as stages unlock, and a checkout of that commit would overwrite or delete the learner's copy"
+            ]
+        );
+    }
+
+    #[test]
+    fn the_patch_named_is_the_one_that_does_not_apply_in_a_run_by_one_author() {
+        let dir = tempfile::tempdir().unwrap();
+        let c = greeter(dir.path(), fixture::HISTORY, |c| {
+            fixture::put(c, "history/shout/0002-Try-a-test.patch", ADDS_A_STAGE_FILE);
+            let broken = DELETES_IT.replace("-// old", "-// older");
+            fixture::put(c, "history/shout/0003-Drop-the-test.patch", &broken);
+        });
+        let problems = starter_repository_problems(&c, &dir.path().join("work"));
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(
+            problems[0].starts_with("could not make the starter's workspace: history/shout/0003-Drop-the-test.patch doesn't apply: "),
+            "{problems:?}"
+        );
+    }
+
+    #[test]
+    fn a_patch_with_a_folded_from_line_is_rejected() {
+        let dir = tempfile::tempdir().unwrap();
+        let c = greeter(dir.path(), fixture::HISTORY, |c| {
+            let patch = c.join("history/shout/0001-Add-shout.patch");
+            let text = std::fs::read_to_string(&patch).unwrap();
+            let folded = text.replace(
+                "From: Chen Wei <chen@example.com>",
+                "From: Chen Wei\n <chen@example.com>",
+            );
+            std::fs::write(&patch, folded).unwrap();
+        });
+        assert_eq!(
+            folded_from_problems(&c),
+            [
+                "history/shout/0001-Add-shout.patch: its From line is folded over several lines, which git doesn't read the same way every time: give the author a shorter name, so git format-patch writes it on one line"
+            ]
+        );
+        let plain = tempfile::tempdir().unwrap();
+        let c = greeter(plain.path(), fixture::HISTORY, |_| {});
+        assert_eq!(folded_from_problems(&c), Vec::<String>::new());
+    }
+
+    /// A solution history: `main` as the starter has it, and `shout` rebased onto its tip.
+    const REBASED: &str = "[[solution_history]]\nbranch = \"main\"\npatches = \"history/main\"\n\n[[solution_history]]\nbranch = \"shout\"\nfrom = { branch = \"main\", patch = 3 }\npatches = \"solution/history/shout\"\ncheckout = true\n";
+
+    #[test]
+    fn a_solution_history_builds_the_solutions_repository() {
+        let dir = tempfile::tempdir().unwrap();
+        let c = greeter(
+            dir.path(),
+            &format!("{}\n{REBASED}", fixture::HISTORY),
+            |c| {
+                fixture::put(
+                    c,
+                    "solution/history/shout/0001-Add-shout.patch",
+                    fixture::PATCHES[3].1,
+                );
+                fixture::put(c, "solution/README.md", "# greeter\n\nSays hello.\n");
+            },
+        );
+        let ws = dir.path().join("work");
+        assert_eq!(solution_workspace(&c, &ws).unwrap(), Vec::<String>::new());
+        let git = |args: &[&str]| fixture::git(&ws, args);
+        assert_eq!(git(&["rev-parse", "HEAD~1"]), fixture::MAIN);
+        assert_eq!(git(&["status", "--porcelain", "--untracked-files=all"]), "");
+        assert!(ws.join("tests/stretch1.rs").exists());
+        assert!(!ws.join("history").exists());
+        // The solution's patches aren't solution files, for the page or the tutor.
+        assert!(
+            c.solution_files()
+                .iter()
+                .all(|(p, _)| !p.starts_with("history/"))
+        );
+    }
+
+    #[test]
+    fn a_solution_history_whose_tip_differs_from_the_solution_is_rejected() {
+        let dir = tempfile::tempdir().unwrap();
+        let c = greeter(
+            dir.path(),
+            &format!("{}\n{REBASED}", fixture::HISTORY),
+            |c| {
+                fixture::put(
+                    c,
+                    "solution/history/shout/0001-Add-shout.patch",
+                    fixture::PATCHES[3].1,
+                );
+            },
+        );
+        let problems = solution_workspace(&c, &dir.path().join("work")).unwrap();
+        assert_eq!(
+            problems,
+            [
+                "the solution history's tip, branch shout, isn't the starter with the solution laid over it (the stage test files aside): README.md differs"
+            ]
+        );
+    }
+
+    #[test]
+    fn without_a_solution_history_the_solution_lies_uncommitted_on_the_starters() {
+        let dir = tempfile::tempdir().unwrap();
+        let c = greeter(dir.path(), fixture::HISTORY, |c| {
+            fixture::put(c, "solution/src/lib.rs", "// solved\n");
+        });
+        let ws = dir.path().join("work");
+        assert_eq!(solution_workspace(&c, &ws).unwrap(), Vec::<String>::new());
+        let git = |args: &[&str]| fixture::git(&ws, args);
+        assert_eq!(git(&["rev-parse", "HEAD"]), fixture::SHOUT);
+        assert_eq!(git(&["status", "--porcelain"]), "M src/lib.rs");
+    }
+
+    #[test]
+    fn a_challenge_without_a_history_gets_the_learners_starter_commit_in_verify_too() {
+        let dir = tempfile::tempdir().unwrap();
+        let c = greeter(dir.path(), "", |_| {});
+        let ws = dir.path().join("work");
+        assert_eq!(starter_repository_problems(&c, &ws), Vec::<String>::new());
+        assert_eq!(fixture::git(&ws, &["log", "--format=%s"]), "Starter code");
+        assert!(!ws.join("tests/stretch1.rs").exists());
+        let ws = dir.path().join("solved");
+        solution_workspace(&c, &ws).unwrap();
+        assert_eq!(fixture::git(&ws, &["log", "--format=%s"]), "Starter code");
+        assert!(ws.join("tests/stretch1.rs").exists());
     }
 }

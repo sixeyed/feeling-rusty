@@ -295,3 +295,97 @@ fn split_workspace_path(root: &Path, path: &Path) -> Option<(String, String)> {
     }
     Some((id, rest.to_string_lossy().replace('\\', "/")))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::history::fixture;
+
+    /// An app over the fixture challenge with a history; the challenge isn't started.
+    fn app(dir: &Path) -> App {
+        fixture::write(&dir.join("content"), fixture::HISTORY);
+        let content = Content::load(&dir.join("content")).unwrap();
+        assert!(content.load_errors.is_empty(), "{:?}", content.load_errors);
+        let cfg = Config {
+            workspace_root: dir.join("ws"),
+            data_dir: dir.join("data"),
+            tutor_model: "sonnet".into(),
+            all_levels: true,
+            hosts: crate::access::HostPolicy::new("127.0.0.1".parse().unwrap(), &[]).unwrap(),
+        };
+        let off = || ToolInfo {
+            available: false,
+            detail: None,
+        };
+        App::new(content, cfg, off(), off()).unwrap()
+    }
+
+    #[test]
+    fn a_reset_rebuilds_the_history() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = app(dir.path());
+        let c = app.content.get("l11-greeter").unwrap();
+        app.start(c).unwrap();
+        let ws = app.workspace(&c.id);
+        let git = |args: &[&str]| fixture::git(&ws, args);
+        assert_eq!(git(&["rev-parse", "HEAD"]), fixture::SHOUT);
+        // The learner's work: a commit, a rebase of the branch onto main, an edit and a new tag.
+        std::fs::write(ws.join("src/lib.rs"), "// mine\n").unwrap();
+        git(&[
+            "-c",
+            "user.name=L",
+            "-c",
+            "user.email=l@x",
+            "commit",
+            "-qam",
+            "Mine",
+        ]);
+        git(&[
+            "-c",
+            "user.name=L",
+            "-c",
+            "user.email=l@x",
+            "rebase",
+            "-q",
+            "main",
+        ]);
+        git(&["tag", "mine"]);
+        std::fs::write(ws.join("README.md"), "changed\n").unwrap();
+        assert_ne!(git(&["rev-parse", "HEAD"]), fixture::SHOUT);
+        app.reset(c).unwrap();
+        assert_eq!(git(&["rev-parse", "HEAD"]), fixture::SHOUT);
+        assert_eq!(git(&["rev-parse", "main"]), fixture::MAIN);
+        assert_eq!(git(&["tag", "--list"]), "v0.1.0");
+        assert_eq!(git(&["rev-list", "--all", "--count"]), "4");
+        assert_eq!(git(&["status", "--porcelain", "--untracked-files=all"]), "");
+        assert!(ws.join("tests/core.rs").exists());
+        assert!(!ws.join("tests/stretch1.rs").exists());
+    }
+
+    #[test]
+    fn a_started_workspace_is_never_replayed_over() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = app(dir.path());
+        let c = app.content.get("l11-greeter").unwrap();
+        app.start(c).unwrap();
+        let ws = app.workspace(&c.id);
+        let git = |args: &[&str]| fixture::git(&ws, args);
+        std::fs::write(ws.join("src/lib.rs"), "// mine\n").unwrap();
+        git(&[
+            "-c",
+            "user.name=L",
+            "-c",
+            "user.email=l@x",
+            "commit",
+            "-qam",
+            "Mine",
+        ]);
+        let mine = git(&["rev-parse", "HEAD"]);
+        app.start(c).unwrap();
+        assert_eq!(git(&["rev-parse", "HEAD"]), mine);
+        assert_eq!(
+            std::fs::read_to_string(ws.join("src/lib.rs")).unwrap(),
+            "// mine\n"
+        );
+    }
+}

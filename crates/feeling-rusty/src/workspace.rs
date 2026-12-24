@@ -1,9 +1,9 @@
 //! The learner's working copy of a challenge: a real cargo project on disk.
 
 use crate::content::Challenge;
+use crate::history::{self, History};
 use anyhow::{Context, Result, bail};
 use std::path::{Component, Path, PathBuf};
-use std::process::Command;
 
 /// Names that are never copied, listed, or watched. Matched in any letter case,
 /// because on a case-insensitive filesystem `.GIT` is the same folder as `.git`.
@@ -46,18 +46,73 @@ pub fn copy_tree(from: &Path, to: &Path, skip: &dyn Fn(&Path) -> bool) -> Result
 }
 
 /// Create the workspace from the starter, with only the given stages' test files.
+///
+/// A challenge with a history gets the history's repository, on its checkout branch, with no
+/// commit of the app's own on top; the stage test files and build output are ignored in
+/// `.git/info/exclude`. Any other challenge gets a new repository with one "Starter code" commit,
+/// as before. A workspace that already has a repository keeps it.
 pub fn create(challenge: &Challenge, ws: &Path, unlocked: &[String]) -> Result<()> {
+    build(challenge, ws, unlocked, challenge.history.as_ref(), None)
+}
+
+/// `create`, with `history` in place of the challenge's own and, when `overlay` is given, that
+/// folder's files laid over the starter's before the repository goes in (verify builds a
+/// solution's repository this way). The solution's own history folder is never laid over.
+pub fn build(
+    challenge: &Challenge,
+    ws: &Path,
+    unlocked: &[String],
+    history: Option<&History>,
+    overlay: Option<&Path>,
+) -> Result<()> {
+    let has_repo = ws.join(".git").exists();
+    if history.is_some() && !has_repo {
+        history::ensure_git()?;
+    }
+    let fresh = !ws.exists();
+    let made = lay_files(challenge, ws, unlocked, overlay).and_then(|()| match history {
+        Some(_) if has_repo => Ok(()),
+        Some(h) => history::install(h, ws, &challenge.stage_test_files(), &|patch| {
+            patch
+                .strip_prefix(&challenge.dir)
+                .unwrap_or(patch)
+                .display()
+                .to_string()
+        }),
+        None => starter_commit(ws),
+    });
+    if made.is_err() && fresh {
+        let _ = std::fs::remove_dir_all(ws);
+    }
+    made
+}
+
+/// The starter's files, but for the test files of stages still locked, then the overlay's.
+fn lay_files(
+    challenge: &Challenge,
+    ws: &Path,
+    unlocked: &[String],
+    overlay: Option<&Path>,
+) -> Result<()> {
     std::fs::create_dir_all(ws)?;
     copy_tree(&challenge.starter_dir(), ws, &|rel| {
         challenge
             .stage_of_test_file(rel)
             .is_some_and(|s| !unlocked.contains(&s.id))
     })?;
+    if let Some(dir) = overlay {
+        copy_tree(dir, ws, &|rel| challenge.is_solution_history_path(rel))?;
+    }
+    Ok(())
+}
+
+/// A new repository with the files in one commit, so the learner can diff against the starter.
+/// A git failure here is not fatal: without git the workspace is just files.
+fn starter_commit(ws: &Path) -> Result<()> {
     let gitignore = ws.join(".gitignore");
     if !gitignore.exists() {
         std::fs::write(&gitignore, "target/\n")?;
     }
-    // A git repo lets the learner diff against the starter. Failure here is not fatal.
     let _ = git(ws, &["init", "-q", "-b", "main"]);
     let _ = git(ws, &["add", "-A"]);
     let _ = git(
@@ -69,6 +124,7 @@ pub fn create(challenge: &Challenge, ws: &Path, unlocked: &[String]) -> Result<(
             "user.email=rusty@localhost",
             "commit",
             "-q",
+            "--no-verify",
             "-m",
             "Starter code",
         ],
@@ -96,16 +152,7 @@ pub fn unlock_stage(challenge: &Challenge, ws: &Path, stage: &str) -> Result<()>
 }
 
 fn git(dir: &Path, args: &[&str]) -> Result<()> {
-    let status = Command::new("git")
-        .args(args)
-        .current_dir(dir)
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status()?;
-    if !status.success() {
-        bail!("git {args:?} failed");
-    }
-    Ok(())
+    history::run(history::git(dir).args(args)).map(|_| ())
 }
 
 /// Resolve a path the browser sent us, refusing anything that escapes the workspace.
@@ -367,6 +414,311 @@ mod tests {
             std::fs::read_to_string(ws.join("tests/card_text.rs")).unwrap(),
             mine
         );
+    }
+
+    use crate::history::fixture;
+
+    fn load(root: &Path) -> crate::content::Content {
+        let content = crate::content::Content::load(root).unwrap();
+        assert!(content.load_errors.is_empty(), "{:?}", content.load_errors);
+        content
+    }
+
+    #[test]
+    fn a_history_replays_to_the_same_hashes() {
+        let dir = tempfile::tempdir().unwrap();
+        fixture::write(dir.path(), fixture::HISTORY);
+        let content = load(dir.path());
+        let challenge = content.get("l11-greeter").unwrap();
+        let ws = dir.path().join("ws");
+        create(challenge, &ws, &["core".into()]).unwrap();
+        let git = |args: &[&str]| fixture::git(&ws, args);
+        assert_eq!(git(&["rev-parse", "main"]), fixture::MAIN);
+        assert_eq!(git(&["rev-parse", "shout"]), fixture::SHOUT);
+        assert_eq!(git(&["rev-parse", "HEAD"]), fixture::SHOUT);
+        assert_eq!(git(&["symbolic-ref", "--short", "HEAD"]), "shout");
+        assert_eq!(git(&["rev-list", "--all", "--count"]), "4");
+        // Author and committer are the patch's, dates included.
+        assert_eq!(
+            git(&[
+                "log",
+                "-1",
+                "--format=%an <%ae> %aI|%cn <%ce> %cI",
+                fixture::MAIN_2
+            ]),
+            "Zoë Ödegaard <zoe@example.com> 2026-03-04T16:30:00+01:00|Zoë Ödegaard <zoe@example.com> 2026-03-04T16:30:00+01:00"
+        );
+        assert_eq!(
+            git(&["log", "-1", "--format=%s", fixture::MAIN_2]),
+            "Punctuate the greeting (#4)"
+        );
+        // No engine commit on top, and nothing for the learner to commit.
+        assert_eq!(git(&["status", "--porcelain", "--untracked-files=all"]), "");
+        assert!(ws.join("tests/core.rs").exists());
+        assert!(!ws.join("tests/stretch1.rs").exists());
+        assert!(!ws.join(".gitignore").exists());
+        for (rel, text) in fixture::TIP {
+            assert_eq!(std::fs::read_to_string(ws.join(rel)).unwrap(), text);
+        }
+    }
+
+    #[test]
+    fn a_history_has_its_tags_and_fork_point() {
+        let dir = tempfile::tempdir().unwrap();
+        fixture::write(dir.path(), fixture::HISTORY);
+        let content = load(dir.path());
+        let ws = dir.path().join("ws");
+        create(content.get("l11-greeter").unwrap(), &ws, &["core".into()]).unwrap();
+        let git = |args: &[&str]| fixture::git(&ws, args);
+        assert_eq!(git(&["rev-parse", "v0.1.0^{commit}"]), fixture::MAIN_2);
+        assert_eq!(git(&["rev-parse", "main~2"]), fixture::MAIN_1);
+        assert_eq!(git(&["merge-base", "main", "shout"]), fixture::MAIN_2);
+        assert_eq!(git(&["rev-parse", "shout~1"]), fixture::MAIN_2);
+        assert_eq!(git(&["log", "--format=%s", "main..HEAD"]), "Add shout");
+        assert_eq!(git(&["rev-list", "--merges", "--all", "--count"]), "0");
+        assert_eq!(git(&["tag", "--list"]), "v0.1.0");
+        assert_eq!(git(&["branch", "--format=%(refname:short)"]), "main\nshout");
+    }
+
+    #[test]
+    fn a_branch_with_no_patches_points_at_its_fork() {
+        let dir = tempfile::tempdir().unwrap();
+        let history = format!(
+            "{}\n[[history]]\nbranch = \"first-cut\"\nfrom = {{ branch = \"main\", patch = 1 }}\n\n[[history]]\nbranch = \"louder\"\nfrom = {{ branch = \"shout\", patch = 1 }}\n",
+            fixture::HISTORY
+        );
+        fixture::write(dir.path(), &history);
+        let content = load(dir.path());
+        let ws = dir.path().join("ws");
+        create(content.get("l11-greeter").unwrap(), &ws, &["core".into()]).unwrap();
+        assert_eq!(
+            fixture::git(&ws, &["rev-parse", "first-cut"]),
+            fixture::MAIN_1
+        );
+        assert_eq!(fixture::git(&ws, &["rev-parse", "HEAD"]), fixture::SHOUT);
+    }
+
+    #[test]
+    fn stage_test_files_never_dirty_a_history_workspace() {
+        let dir = tempfile::tempdir().unwrap();
+        fixture::write(dir.path(), fixture::HISTORY);
+        let content = load(dir.path());
+        let challenge = content.get("l11-greeter").unwrap();
+        let ws = dir.path().join("ws");
+        create(challenge, &ws, &["core".into()]).unwrap();
+        unlock_stage(challenge, &ws, "stretch1").unwrap();
+        assert!(ws.join("tests/stretch1.rs").exists());
+        // Build output the checks and the learner make is ignored too.
+        std::fs::write(ws.join("Cargo.lock"), "# lock\n").unwrap();
+        std::fs::create_dir_all(ws.join("target/debug")).unwrap();
+        std::fs::write(ws.join("target/debug/x"), "").unwrap();
+        let git = |args: &[&str]| fixture::git(&ws, args);
+        assert_eq!(git(&["status", "--porcelain", "--untracked-files=all"]), "");
+        // The learner's own new file shows, and `git add -A` takes it but not the tests.
+        std::fs::write(ws.join("src/extra.rs"), "// mine\n").unwrap();
+        assert_eq!(
+            git(&["status", "--porcelain", "--untracked-files=all"]),
+            "?? src/extra.rs"
+        );
+        git(&["add", "-A"]);
+        assert_eq!(git(&["diff", "--cached", "--name-only"]), "src/extra.rs");
+    }
+
+    #[test]
+    fn without_a_history_the_workspace_is_what_it_was() {
+        let dir = tempfile::tempdir().unwrap();
+        fixture::write(dir.path(), "");
+        let content = load(dir.path());
+        let challenge = content.get("l11-greeter").unwrap();
+        assert!(challenge.history.is_none());
+        let ws = dir.path().join("ws");
+        create(challenge, &ws, &["core".into()]).unwrap();
+        let git = |args: &[&str]| fixture::git(&ws, args);
+        assert_eq!(
+            std::fs::read_to_string(ws.join(".gitignore")).unwrap(),
+            "target/\n"
+        );
+        assert_eq!(
+            git(&["log", "--format=%an <%ae>|%cn <%ce>|%s"]),
+            "Feeling Rusty <rusty@localhost>|Feeling Rusty <rusty@localhost>|Starter code"
+        );
+        assert_eq!(git(&["symbolic-ref", "--short", "HEAD"]), "main");
+        assert_eq!(
+            git(&["ls-files"]),
+            ".gitignore\nCargo.toml\nREADME.md\nsrc/lib.rs\ntests/core.rs"
+        );
+        assert_eq!(git(&["status", "--porcelain"]), "");
+        unlock_stage(challenge, &ws, "stretch1").unwrap();
+        assert_eq!(git(&["status", "--porcelain"]), "?? tests/stretch1.rs");
+    }
+
+    #[test]
+    fn a_workspace_made_before_histories_is_left_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        fixture::write(dir.path(), fixture::HISTORY);
+        let content = load(dir.path());
+        let challenge = content.get("l11-greeter").unwrap();
+        let ws = dir.path().join("ws");
+        // As the app made them before: the starter's files and one "Starter code" commit.
+        copy_tree(&challenge.starter_dir(), &ws, &|rel| {
+            challenge
+                .stage_of_test_file(rel)
+                .is_some_and(|s| s.id != "core")
+        })
+        .unwrap();
+        std::fs::write(ws.join("src/lib.rs"), "// the learner's work\n").unwrap();
+        let git = |args: &[&str]| fixture::git(&ws, args);
+        git(&["init", "-q", "-b", "main"]);
+        git(&["add", "-A"]);
+        git(&[
+            "-c",
+            "user.name=Feeling Rusty",
+            "-c",
+            "user.email=rusty@localhost",
+            "commit",
+            "-q",
+            "-m",
+            "Starter code",
+        ]);
+        // Rebuilding the files (the app does when Cargo.toml is deleted) keeps the repository.
+        std::fs::remove_file(ws.join("Cargo.toml")).unwrap();
+        create(challenge, &ws, &["core".into()]).unwrap();
+        assert_eq!(git(&["log", "--format=%s"]), "Starter code");
+        assert!(ws.join("Cargo.toml").exists());
+        unlock_stage(challenge, &ws, "stretch1").unwrap();
+        assert!(ws.join("tests/stretch1.rs").exists());
+    }
+
+    #[test]
+    fn the_users_git_configuration_changes_nothing() {
+        // Run the check below in a child process whose environment holds a hostile git setup:
+        // the test's own process is shared by every test, so its environment stays as it is.
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().join("home");
+        let hooks = home.join("hooks");
+        std::fs::create_dir_all(&hooks).unwrap();
+        for hook in [
+            "pre-commit",
+            "commit-msg",
+            "applypatch-msg",
+            "pre-applypatch",
+            "post-commit",
+            "post-applypatch",
+        ] {
+            fixture::put(&hooks, hook, "#!/bin/sh\necho HOOK RAN >&2\nexit 1\n");
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(hooks.join(hook), std::fs::Permissions::from_mode(0o755))
+                    .unwrap();
+            }
+        }
+        let config = format!(
+            "[user]\n\tname = Mallory\n\temail = mallory@example.com\n[commit]\n\tgpgsign = true\n[tag]\n\tgpgsign = true\n[gpg]\n\tprogram = false\n[core]\n\thooksPath = {}\n\tautocrlf = true\n[init]\n\tdefaultBranch = trunk\n[am]\n\tthreeWay = true\n\tkeepcr = false\n[apply]\n\twhitespace = fix\n",
+            hooks.display()
+        );
+        fixture::put(&home, ".gitconfig", &config);
+        fixture::put(&home, ".config/git/config", &config);
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "workspace::tests::hostile_git_inner",
+                "--ignored",
+                "--nocapture",
+            ])
+            .env("RUSTY_HOSTILE_GIT", "1")
+            .env("HOME", &home)
+            .env("XDG_CONFIG_HOME", home.join(".config"))
+            .env("GIT_CONFIG_GLOBAL", home.join(".gitconfig"))
+            .env("GIT_AUTHOR_NAME", "Mallory")
+            .env("GIT_COMMITTER_NAME", "Mallory")
+            .env("GIT_COMMITTER_DATE", "2001-01-01T00:00:00Z")
+            .env("GIT_DIR", dir.path().join("nowhere"))
+            .output()
+            .unwrap();
+        let text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(out.status.success(), "{text}");
+        assert!(text.contains("1 passed"), "{text}");
+    }
+
+    /// Run only by `the_users_git_configuration_changes_nothing`, in a hostile environment.
+    #[test]
+    #[ignore = "run by the_users_git_configuration_changes_nothing"]
+    fn hostile_git_inner() {
+        if std::env::var_os("RUSTY_HOSTILE_GIT").is_none() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        fixture::write(dir.path(), fixture::HISTORY);
+        let content = load(dir.path());
+        let ws = dir.path().join("ws");
+        create(content.get("l11-greeter").unwrap(), &ws, &["core".into()]).unwrap();
+        let git = |ws: &Path, args: &[&str]| fixture::git(ws, args);
+        assert_eq!(git(&ws, &["rev-parse", "main"]), fixture::MAIN);
+        assert_eq!(git(&ws, &["rev-parse", "HEAD"]), fixture::SHOUT);
+        assert_eq!(git(&ws, &["status", "--porcelain"]), "");
+
+        let plain = tempfile::tempdir().unwrap();
+        fixture::write(plain.path(), "");
+        let content = load(plain.path());
+        let ws = plain.path().join("ws");
+        create(content.get("l11-greeter").unwrap(), &ws, &["core".into()]).unwrap();
+        assert_eq!(
+            git(&ws, &["log", "--format=%an|%cn|%s", "main"]),
+            "Feeling Rusty|Feeling Rusty|Starter code"
+        );
+    }
+
+    #[test]
+    fn without_git_a_history_workspace_says_so() {
+        let dir = tempfile::tempdir().unwrap();
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "workspace::tests::no_git_inner",
+                "--ignored",
+                "--nocapture",
+            ])
+            .env("RUSTY_NO_GIT", "1")
+            .env("PATH", dir.path())
+            .output()
+            .unwrap();
+        let text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(out.status.success(), "{text}");
+        assert!(text.contains("1 passed"), "{text}");
+    }
+
+    /// Run only by `without_git_a_history_workspace_says_so`, with no git on the PATH.
+    #[test]
+    #[ignore = "run by without_git_a_history_workspace_says_so"]
+    fn no_git_inner() {
+        if std::env::var_os("RUSTY_NO_GIT").is_none() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        fixture::write(dir.path(), fixture::HISTORY);
+        let content = load(dir.path());
+        let ws = dir.path().join("ws");
+        let err = create(content.get("l11-greeter").unwrap(), &ws, &["core".into()]).unwrap_err();
+        assert!(format!("{err:#}").contains("needs git"), "{err:#}");
+        assert!(!ws.exists(), "a half-made workspace was left behind");
+
+        // A challenge without a history is made as before, without its repository.
+        let plain = tempfile::tempdir().unwrap();
+        fixture::write(plain.path(), "");
+        let content = load(plain.path());
+        let ws = plain.path().join("ws");
+        create(content.get("l11-greeter").unwrap(), &ws, &["core".into()]).unwrap();
+        assert!(ws.join("src/lib.rs").exists());
+        assert!(!ws.join(".git").exists());
     }
 
     #[test]

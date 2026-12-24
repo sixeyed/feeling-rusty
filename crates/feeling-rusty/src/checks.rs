@@ -2228,6 +2228,8 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
             intro: String::new(),
             stages,
             dir: dir.to_path_buf(),
+            history: None,
+            solution_history: None,
         }
     }
 
@@ -2588,6 +2590,8 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
             intro: String::new(),
             stages: vec![stage.clone()],
             dir: dir.clone(),
+            history: None,
+            solution_history: None,
         };
         let env = CheckEnv::new(work.path().join("target"), work.path().join("scratch"));
         let r = run_stage(&challenge, &stage, &dir, &dir, &env).await;
