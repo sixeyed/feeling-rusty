@@ -19,13 +19,15 @@ fn root() -> &'static Path {
 }
 
 /// Runs git in the workspace with your and the system's git configuration
-/// ignored.
+/// ignored, and without the optional lock `git status` takes, so a check
+/// never holds up a git command of yours.
 fn git(args: &[&str]) -> Output {
     Command::new("git")
         .args(args)
         .current_dir(root())
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
         .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_OPTIONAL_LOCKS", "0")
         .output()
         .expect("git runs")
 }
@@ -56,9 +58,28 @@ fn unfinished() -> Option<&'static str> {
     .map(|(_, what)| what)
 }
 
+/// Where `main` was when you started.
+const MAIN: &str = "686aca84bc52fda53ed214e3295afbff88890a16";
+
+/// Fails the test, saying why, unless `main` is where you found it: the
+/// commits on your branch are the ones it doesn't have.
+fn require_main_unmoved() {
+    let main = git_text(&["rev-parse", "main"]);
+    assert!(
+        main == MAIN,
+        "main has moved (it was {}, and it's now {}), so `git log main..HEAD` no longer \
+         lists your branch's commits. main is the maintainers' branch: put it back with \
+         `git branch -f main {}` (from another branch), then look at your own",
+        &MAIN[..7],
+        &main[..main.len().min(7)],
+        &MAIN[..7]
+    );
+}
+
 /// The commits on your branch that aren't on `main`, oldest first, each as
 /// its hash and its subject.
 fn branch_commits() -> Vec<(String, String)> {
+    require_main_unmoved();
     let log = git_text(&["log", "--reverse", "--format=%H %s", "main..HEAD"]);
     log.lines()
         .map(|line| {
@@ -179,10 +200,27 @@ fn every_commit_on_your_branch_builds_without_a_warning() {
         panic!("finish the rebase or merge first (see no_rebase_or_merge_is_half_done)");
     }
     let commits = branch_commits();
+    let head = git(&["symbolic-ref", "--short", "-q", "HEAD"]);
+    let on = String::from_utf8_lossy(&head.stdout).trim().to_string();
     assert!(
         !commits.is_empty(),
         "there are no commits on your branch that aren't on main (`git log main..HEAD` \
-         is empty). Are you on your branch, decimal-total?"
+         is empty). {}",
+        if on == "decimal-total" {
+            "decimal-total has lost PR #152's commits: `git reflog` shows where it was, \
+             and `git reset --hard <hash>` puts it back"
+                .to_string()
+        } else {
+            format!(
+                "HEAD is {}, and the pull request's branch is decimal-total: \
+                 `git switch decimal-total`",
+                if on.is_empty() {
+                    "detached"
+                } else {
+                    on.as_str()
+                }
+            )
+        }
     );
     let base = Path::new(env!("CARGO_TARGET_TMPDIR")).join("branch-commits");
     let tree = base.join("tree");
@@ -206,31 +244,39 @@ fn every_commit_on_your_branch_builds_without_a_warning() {
     );
 }
 
+/// What silences a lint, and where: an attribute in the code (`#[allow(..)]`,
+/// `#[expect(..)]`, or either inside `#[cfg_attr(..)]`), or a lint level of
+/// `allow` or `expect` in a manifest's `[lints]` table.
+const SILENCERS: [(&str, &[&str]); 2] = [
+    (
+        r"#!?\[ *(cfg_attr *\([^]]*[(, ])?(allow|expect) *\(",
+        &["crates", "src", "tests/cli.rs"],
+    ),
+    (
+        r#"= *(\{[^}]*level *= *)?"(allow|expect)""#,
+        &["Cargo.toml", "*/Cargo.toml"],
+    ),
+];
+
 #[test]
 fn no_commit_silences_a_lint() {
     let mut found = Vec::new();
     for (hash, subject) in branch_commits() {
-        let out = git(&[
-            "grep",
-            "-n",
-            "-E",
-            r"#!?\[ *(allow|expect) *\(",
-            &hash,
-            "--",
-            "crates",
-            "src",
-            "tests/cli.rs",
-        ]);
-        let text = String::from_utf8_lossy(&out.stdout);
-        for line in text.lines() {
-            let line = line.strip_prefix(&format!("{hash}:")).unwrap_or(line);
-            found.push(format!("{} {subject}: {line}", &hash[..7]));
+        for (pattern, paths) in SILENCERS {
+            let mut args = vec!["grep", "-n", "-E", pattern, &hash, "--"];
+            args.extend_from_slice(paths);
+            let out = git(&args);
+            let text = String::from_utf8_lossy(&out.stdout);
+            for line in text.lines() {
+                let line = line.strip_prefix(&format!("{hash}:")).unwrap_or(line);
+                found.push(format!("{} {subject}: {line}", &hash[..7]));
+            }
         }
     }
     assert!(
         found.is_empty(),
-        "CONTRIBUTING.md asks you to fix a warning, not silence it with #[allow]. \
-         These commits have an #[allow] or #[expect] in them:\n{}",
+        "CONTRIBUTING.md asks you to fix a warning, not silence it. These commits \
+         allow a lint, with an attribute or in a manifest's [lints] table:\n{}",
         found.join("\n")
     );
 }

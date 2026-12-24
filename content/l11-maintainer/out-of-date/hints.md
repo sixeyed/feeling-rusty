@@ -18,7 +18,7 @@ Your branch builds and its tests pass, but run what CI runs, from CONTRIBUTING.m
 
 ---
 
-The place is the `total` function your first commit changed, in `crates/hourline-cli/src/commands.rs`. Make the change, then `git commit -a --fixup=<that commit's hash>` and `GIT_SEQUENCE_EDITOR=: git rebase -i --autosquash main` fold it into that commit. Take the hash from `git log --oneline main..HEAD` as it is now.
+The place is the first line you wrote in `total`, in `crates/hourline-cli/src/commands.rs`: `report.total.decimal()` there becomes `report.total.decimal_hours()`. It belongs in `cli: Give hourline total in decimal hours too (#152)`, the commit whose conflict you resolved, since that's the one that brought the call in; every commit after it builds on it, so one fix there mends them all.
 
 <!-- stage: stretch2 -->
 Look at the shape of the branch: `git log --oneline --graph main..HEAD`, then `git status`, then `git log --format="%h %an: %s" main..HEAD`. What would a maintainer see that they didn't ask for?
@@ -29,7 +29,7 @@ Each test's name says what it checks. If `main` has moved, you rebased the wrong
 
 ---
 
-Get back to the branch as it was at the start (`git reset --hard 285af42` while `decimal-total` is checked out, or `git branch -f decimal-total 285af42` from elsewhere), put `main` back with `git branch -f main 20a6b5b`, and do the core stage's rebase again from there. Commit or remove anything `git status` lists.
+If the only failure is `everything_is_committed`, commit what `git status` lists, or remove it (`rm`, or `git clean -n` and then `git clean -f`), and that's all. Only for a merge commit, a moved `main` or commits with another author do you need to start again: put `main` back with `git branch -f main 686aca8` (from your branch), put the branch back as it was at the start with `git reset --hard 443c83f` while `decimal-total` is checked out, and do the core stage's rebase again. `--hard` throws away anything uncommitted, so commit or save it first.
 
 <!-- stage: stretch3 -->
 Two commits on your branch don't say what they do, and each finishes the work of another commit. Which commit does each one belong in?
@@ -40,4 +40,4 @@ Two commits on your branch don't say what they do, and each finishes the work of
 
 ---
 
-"fix typo" belongs with the commit that wrote the typo, and "address review comments" with the commit whose README sentence the reviewer commented on: both lines say `fixup` straight below their commit. Without an editor, use the `sed` command from the brief with these two subjects. Then read every subject left against CONTRIBUTING.md.
+"fix typo" belongs with `cli: Give hourline total in decimal hours too (#152)`, which wrote the typo in `tests/cli.rs`, and "address review comments" with `docs: Say that hourline total gives decimal hours (#152)`, whose README sentence Tom commented on. Each is already the line straight below its commit, so both lines change from `pick` to `fixup` and nothing moves. Without an editor, the brief's `sed` command does it with these two subjects.

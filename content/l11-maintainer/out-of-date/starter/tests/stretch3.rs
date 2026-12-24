@@ -12,7 +12,7 @@ use std::process::{Command, Output, Stdio};
 const BRANCH: &str = "decimal-total";
 
 /// Where `main` was when you started.
-const MAIN: &str = "20a6b5b56e770a76bb0552c64675dc39a14c863f";
+const MAIN: &str = "686aca84bc52fda53ed214e3295afbff88890a16";
 
 /// Who wrote PR #152's commits.
 const AUTHOR: &str = "Jo Fairley <jfairley@example.org>";
@@ -36,18 +36,33 @@ const RULE: &str = "CONTRIBUTING.md asks for a subject of the form `area: What t
 
 const AREAS: [&str; 5] = ["core", "report", "cli", "docs", "ci"];
 
+/// Instructions that end as a past tense, an `-ing` or a third person does,
+/// which the check would otherwise refuse.
+const IMPERATIVES: &[&str] = &[
+    // -ed
+    "bed", "bleed", "breed", "embed", "exceed", "feed", "heed", "imbed", "need", "proceed",
+    "reseed", "seed", "shed", "shred", "speed", "succeed", "unembed", "wed", "weed",
+    // -ing
+    "bring", "cling", "ding", "fling", "ping", "ring", "sing", "sling", "spring", "sting", "string",
+    "swing", "unstring", "wing", "wring",
+    // -s, but not -ss or -us, which the check already allows
+    "alias", "bias", "canvas", "gas", "unalias",
+];
+
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
 }
 
 /// Runs git in the workspace with your and the system's git configuration
-/// ignored.
+/// ignored, and without the optional lock `git status` takes, so a check
+/// never holds up a git command of yours.
 fn git(args: &[&str]) -> Output {
     Command::new("git")
         .args(args)
         .current_dir(root())
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
         .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_OPTIONAL_LOCKS", "0")
         .output()
         .expect("git runs")
 }
@@ -86,10 +101,25 @@ fn require_finished() {
     }
 }
 
+/// Fails the test, with a pointer to the one that says why, unless the
+/// rebase is finished, the branch is checked out and `main` hasn't moved:
+/// until then, `main..HEAD` isn't the pull request.
+fn require_in_place() {
+    require_finished();
+    let head = git(&["symbolic-ref", "--short", "-q", "HEAD"]);
+    let main = git_text(&["rev-parse", "main"]);
+    if String::from_utf8_lossy(&head.stdout).trim() != BRANCH || main != MAIN {
+        panic!(
+            "this can't be judged until {BRANCH} is checked out and main is where you \
+             found it (see your_branch_is_still_on_top_of_main)"
+        );
+    }
+}
+
 /// The commits on your branch that aren't on `main`, oldest first: hash,
 /// author and subject. Merge commits are left out (another test finds them).
 fn branch_commits() -> Vec<(String, String, String)> {
-    require_finished();
+    require_in_place();
     let log = git_text(&[
         "log",
         "--reverse",
@@ -114,6 +144,7 @@ fn patch_id(commit: &str) -> String {
         .current_dir(root())
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
         .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_OPTIONAL_LOCKS", "0")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
@@ -152,13 +183,15 @@ fn subject_problem(subject: &str) -> Option<String> {
     }
     let verb = summary.split_whitespace().next().unwrap_or_default();
     let lower = verb.to_ascii_lowercase();
-    if lower.ends_with("ed")
+    let looks_past_or_third_person = lower.ends_with("ed")
         || lower.ends_with("ing")
-        || (lower.ends_with('s') && !lower.ends_with("ss") && !lower.ends_with("us"))
-    {
+        || (lower.ends_with('s') && !lower.ends_with("ss") && !lower.ends_with("us"));
+    if looks_past_or_third_person && !IMPERATIVES.contains(&lower.as_str()) {
         return Some(format!(
-            "`{verb}` isn't the imperative: write it as an instruction, `Add` rather than \
-             `Added`, `Adds` or `Adding`"
+            "`{verb}` looks like it isn't the imperative (the check goes by the word's \
+             ending, `-ed`, `-ing` or `-s`, so if `{verb}` is an instruction, choose \
+             another verb): write it as an instruction, `Add` rather than `Added`, `Adds` \
+             or `Adding`"
         ));
     }
     if !summary.ends_with(" (#152)") {
@@ -257,7 +290,11 @@ fn the_fix_up_commits_are_squashed() {
 
 #[test]
 fn what_the_fix_ups_did_is_kept() {
-    require_finished();
+    assert!(
+        !branch_commits().is_empty(),
+        "there are no commits on your branch that aren't on main, so nothing of PR #152 \
+         is left to check: `git reflog` finds the branch as it was"
+    );
     let tests = git_text(&["show", "HEAD:tests/cli.rs"]);
     assert!(
         tests.contains("The figure an invoice needs") && !tests.contains("invocie"),

@@ -33,7 +33,7 @@ Thanks for helping. hourline is small, and these rules are how it stays easy to 
 
 ## Commits and pull requests
 
-- **One change per commit**, with a subject line of the form `area: What the commit does (#57)`: the area is `core`, `report`, `cli`, `docs` or `ci`; the summary starts with a capital letter and a verb in the imperative, has no full stop, and keeps the whole line within 72 characters. The issue number goes at the end when there is one.
+- **One change per commit**, with a subject line of the form `area: What the commit does (#57)`: the area is `core`, `report`, `cli`, `docs` or `ci`; the summary starts with a capital letter and a verb in the imperative, has no full stop, and keeps the whole line within 72 characters. The issue or pull request number goes at the end when there is one.
 - **Rebase, don't merge.** If `main` has moved on, rebase your branch onto it. We keep a linear history, so a pull request with merge commits in it will be asked to rebase.
 - **Describe the pull request** under four headings: *What changed*, *Why*, *How it was tested*, and a last line `Closes #57`.
 - **Never commit a secret.** No keys, tokens or passwords in the code, the tests or the history. Configuration that needs one reads it from the environment.

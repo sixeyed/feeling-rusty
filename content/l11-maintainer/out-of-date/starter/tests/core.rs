@@ -54,15 +54,44 @@ fn root() -> &'static Path {
 }
 
 /// Runs git in the workspace with your and the system's git configuration
-/// ignored.
+/// ignored, and without the optional lock `git status` takes, so a check
+/// never holds up a git command of yours.
 fn git(args: &[&str]) -> Output {
     Command::new("git")
         .args(args)
         .current_dir(root())
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
         .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_OPTIONAL_LOCKS", "0")
         .output()
         .expect("git runs")
+}
+
+/// A note for a failure message when what's checked out isn't the pull
+/// request's branch, since these tests read whatever is checked out.
+fn whereabouts() -> String {
+    let git_dir = git(&["rev-parse", "--absolute-git-dir"]);
+    let git_dir = String::from_utf8_lossy(&git_dir.stdout).trim().to_string();
+    if ["rebase-merge", "rebase-apply"]
+        .iter()
+        .any(|file| Path::new(&git_dir).join(file).exists())
+    {
+        return String::new();
+    }
+    let head = git(&["symbolic-ref", "--short", "-q", "HEAD"]);
+    let branch = String::from_utf8_lossy(&head.stdout).trim().to_string();
+    if branch == "decimal-total" {
+        return String::new();
+    }
+    format!(
+        "\n\n(HEAD is {}, not decimal-total, the pull request's branch, and these tests \
+         read the files checked out: `git switch decimal-total` first.)",
+        if branch.is_empty() {
+            "detached".to_string()
+        } else {
+            format!("on {branch}")
+        }
+    )
 }
 
 /// The `## [Unreleased]` part of the changelog, up to the first release.
@@ -82,7 +111,8 @@ fn total_gives_the_time_in_decimal_hours_too() {
     assert!(
         output.starts_with("4h 30m (4.50 hours)"),
         "PR #152's change is missing: `hourline total` should start with the time and \
-         then the decimal hours in brackets, `4h 30m (4.50 hours)`, but printed:\n{output}"
+         then the decimal hours in brackets, `4h 30m (4.50 hours)`, but printed:\n{output}{}",
+        whereabouts()
     );
 }
 
@@ -92,13 +122,15 @@ fn total_still_says_which_project_and_tag_it_is_for() {
     assert!(
         output.trim_end().ends_with(" for acme"),
         "#156's change from main is missing: `hourline total --project acme` should end \
-         with ` for acme`, but printed:\n{output}"
+         with ` for acme`, but printed:\n{output}{}",
+        whereabouts()
     );
     let output = one_line(&["total", "--tag", "design", "-"]);
     assert!(
         output.trim_end().ends_with(" tagged #design"),
         "#156's change from main is missing: `hourline total --tag design` should end \
-         with ` tagged #design`, but printed:\n{output}"
+         with ` tagged #design`, but printed:\n{output}{}",
+        whereabouts()
     );
 }
 
@@ -106,11 +138,15 @@ fn total_still_says_which_project_and_tag_it_is_for() {
 fn the_hours_come_straight_after_the_time() {
     assert_eq!(
         one_line(&["total", "--project", "acme", "-"]),
-        "3h 50m (3.83 hours) for acme\n"
+        "3h 50m (3.83 hours) for acme\n",
+        "the decimal hours come straight after the time, before what the total is for{}",
+        whereabouts()
     );
     assert_eq!(
         one_line(&["total", "--tag", "#design", "-"]),
-        "2h 20m (2.33 hours) tagged #design\n"
+        "2h 20m (2.33 hours) tagged #design\n",
+        "the decimal hours come straight after the time, before what the total is for{}",
+        whereabouts()
     );
 }
 
@@ -126,7 +162,9 @@ fn every_part_of_the_line_is_there_at_once() {
             "--last-week",
             "-"
         ]),
-        "1h 20m (1.33 hours) for acme tagged #design from Mon 2 Nov 2026 to Sun 8 Nov 2026\n"
+        "1h 20m (1.33 hours) for acme tagged #design from Mon 2 Nov 2026 to Sun 8 Nov 2026\n",
+        "the time, the decimal hours, the project, the tag and the dates, in that order{}",
+        whereabouts()
     );
 }
 
@@ -142,7 +180,8 @@ fn the_changelog_keeps_every_entry_under_one_heading_each() {
         assert!(
             unreleased.contains(&format!("({number}).")),
             "the changelog's Unreleased section has lost the bullet ending ({number}), \
-             which is {whose}: keep every bullet from both sides"
+             which is {whose}: keep every bullet from both sides{}",
+            whereabouts()
         );
     }
     let mut headings: Vec<&str> = unreleased

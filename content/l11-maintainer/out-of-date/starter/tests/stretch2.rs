@@ -15,7 +15,7 @@ const BRANCH: &str = "decimal-total";
 
 /// Where `main` was when you started. The history is replayed from patches,
 /// so this is the same on every machine.
-const MAIN: &str = "20a6b5b56e770a76bb0552c64675dc39a14c863f";
+const MAIN: &str = "686aca84bc52fda53ed214e3295afbff88890a16";
 
 /// Who wrote PR #152's commits: you, as you are on this project.
 const AUTHOR: &str = "Jo Fairley <jfairley@example.org>";
@@ -25,13 +25,15 @@ fn root() -> &'static Path {
 }
 
 /// Runs git in the workspace with your and the system's git configuration
-/// ignored.
+/// ignored, and without the optional lock `git status` takes, so a check
+/// never holds up a git command of yours.
 fn git(args: &[&str]) -> Output {
     Command::new("git")
         .args(args)
         .current_dir(root())
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
         .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_OPTIONAL_LOCKS", "0")
         .output()
         .expect("git runs")
 }
@@ -164,8 +166,8 @@ fn the_commits_are_pr_152_s_own() {
         "every commit of PR #152 was written by {AUTHOR}, and a rebase keeps each \
          commit's author (it only makes you the committer). These have another author, so \
          they were made afresh rather than moved:\n{}\n\
-         A new commit made with `git reset`, `git merge --squash` or by copying the files \
-         takes the name in your git configuration. Move the branch's own commits instead \
+         A plain `git commit` after `git reset`, `git merge --squash` or copying the \
+         files takes the name in your git configuration. Move the branch's own commits instead \
          (`git rebase main`, and `git rebase -i` to squash), and fold any commit of your \
          own into the one it belongs to; `git reflog` finds where the branch was",
         strangers.join("\n")
@@ -178,7 +180,8 @@ fn everything_is_committed() {
     assert!(
         status.is_empty(),
         "the working tree isn't clean, and a pull request is what's committed, nothing \
-         else. Commit these, or remove them if they shouldn't be in the project:\n{status}\n\
+         else. Commit these, or remove them if they shouldn't be in the project (`rm` a \
+         stray file, or `git clean -n` to see what `git clean -f` would delete):\n{status}\n\
          (The challenge's own test files and target/ are ignored, so they never show here.)"
     );
 }

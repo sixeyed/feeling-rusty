@@ -2,7 +2,7 @@ You're back on `hourline`, the plain-text timesheet tool, as Jo Fairley (`jfairl
 
 The workspace is the repository with its real history. Your branch, `decimal-total`, is checked out, with your four commits on it, and `main` is the project's branch as it is now. Everything is local: there's no remote, so there's nothing to fetch. In a real project you'd run `git fetch` first and rebase onto `origin/main`, the remote's copy; here `main` already is that copy.
 
-A word before you start: whatever you do to the history can be undone. `git rebase --abort` stops a rebase part way and puts the branch back as it was, and `git reflog` lists every commit `HEAD` has pointed at, so a branch you've rewritten can be found again (`git reset --hard <hash>` puts it back). What can't be undone is losing work that was never committed: `git reset --hard` throws away uncommitted changes, and `git clean -fdx` deletes ignored files, the challenge's own test files among them.
+A word before you start: whatever you do to the history can be undone. `git rebase --abort` stops a rebase part way and puts the branch back as it was, and `git reflog` lists every commit `HEAD` has pointed at, so a branch you've rewritten can be found again (`git reset --hard <hash>` puts it back). What can't be undone is losing work that was never committed: `git reset --hard` throws away uncommitted changes. Take care with `git clean` too. `git clean -f` deletes untracked files, and with `-x` it deletes ignored files as well, which here means the challenge's own tests and what cargo made (`Cargo.lock`, and `target/` if you've built in the workspace). The app puts the tests back at the next check, but there's no need for `-x`: `rm` a stray file, or run `git clean -n` first to see what `git clean -f` would delete.
 
 <!-- stage: core -->
 Bring `main`'s changes into your branch, so that both changes to `hourline total` survive: yours, the decimal hours, and #156's, which says what `--project` and `--tag` limited the total to. As Nia's comment in `REVIEW.md` asks, and your description shows, the hours come in brackets straight after the time, then what the total is for, then the dates:
@@ -18,7 +18,7 @@ The tests in `tests/core.rs` run `hourline total` with each of `main`'s new opti
 
 ```
 $ git log --oneline --graph --all
-* 9c21e4a site: Add a dark theme (#88)
+* 9c21e4a site: Add a search box (#87)
 | * 51d07b3 site: Fix the broken links on the about page (#86)
 |/
 * 0a7f3c2 site: Move the images to assets/ (#85)
@@ -31,14 +31,14 @@ $ git rebase main
 Auto-merging crates/hourline-cli/src/commands.rs
 CONFLICT (content): Merge conflict in crates/hourline-cli/src/commands.rs
 Auto-merging tests/cli.rs
-error: could not apply 7b261d3... cli: Give hourline total in decimal hours too (#152)
+error: could not apply 3ceba28... cli: Give hourline total in decimal hours too (#152)
 hint: Resolve all conflicts manually, mark them as resolved with
 hint: "git add/rm <conflicted_files>", then run "git rebase --continue".
 hint: You can instead skip this commit: run "git rebase --skip".
 hint: To abort and get back to the state before "git rebase", run "git rebase --abort".
 ```
 
-(Your git may add a hint or two after these, and a `Could not apply` line.) `git status` says where the rebase has got to: `interactive rebase in progress; onto 20a6b5b` (it says "interactive" even for a plain `git rebase`), `You are currently rebasing branch 'decimal-total' on '20a6b5b'.`, and under `Unmerged paths:` each file still to resolve, marked `both modified:`. While a rebase is under way `HEAD` isn't on a branch (`git branch` shows `(no branch, rebasing decimal-total)`), so don't switch branches until it's finished.
+(Your git may add a hint or two after these, and a `Could not apply` line.) `git status` says where the rebase has got to: `interactive rebase in progress; onto 686aca8` (it says "interactive" even for a plain `git rebase`), `You are currently rebasing branch 'decimal-total' on '686aca8'.`, and under `Unmerged paths:` each file still to resolve, marked `both modified:`. While a rebase is under way `HEAD` isn't on a branch (`git branch` shows `(no branch, rebasing decimal-total)`), so don't switch branches until it's finished.
 
 **Resolve the conflict.** In the file, git has put both versions where they clash, between marker lines:
 
@@ -47,7 +47,7 @@ hint: To abort and get back to the state before "git rebase", run "git rebase --
 the version from main, with your commits so far replayed on it
 =======
 the version from the commit being replayed
->>>>>>> 7b261d3 (cli: Give hourline total in decimal hours too (#152))
+>>>>>>> 3ceba28 (cli: Give hourline total in decimal hours too (#152))
 ```
 
 During a rebase, *ours* (`HEAD`, the top half) is `main` with your commits so far, and *theirs* (the bottom half) is your commit being replayed: the other way round from a merge, where *ours* is your branch and *theirs* is what you're merging in. So `git checkout --ours <file>` keeps `main`'s version and drops your change, and `git checkout --theirs <file>` keeps yours and drops `main`'s, in the whole file, not only in the conflict. Neither is what you want here, and nor is keeping both halves as they are and deleting the markers. Edit the conflict down to the one version that does both things, read the lines just after the markers too, delete the marker lines, and make sure it builds. `git diff` shows what's still unresolved, against both sides at once.
@@ -70,8 +70,8 @@ The tool for putting a change into an earlier commit is a fix-up commit. `git co
 ```
 $ git log --oneline main..HEAD
 e2a91c0 docs: Mention the dark theme (#88)
-9c21e4a site: Add a dark theme (#88)
-$ git commit -a --fixup=9c21e4a
+3d81f0a site: Add a dark theme (#88)
+$ git commit -a --fixup=3d81f0a
 [dark-theme 4b7d1aa] fixup! site: Add a dark theme (#88)
  1 file changed, 1 insertion(+), 1 deletion(-)
 $ GIT_SEQUENCE_EDITOR=: git rebase -i --autosquash main
@@ -88,11 +88,11 @@ CONTRIBUTING.md asks for a linear history: rebase, don't merge. A merge of `main
 The tests in `tests/stretch2.rs` run git in the workspace and check that:
 
 - your branch, `decimal-total`, is checked out (not `main`, not another branch, not a detached `HEAD`);
-- `main` is where the maintainers left it, `20a6b5b`: it's their branch, and rebasing `main` onto your branch by mistake moves it;
+- `main` is where the maintainers left it, `686aca8`: it's their branch, and rebasing `main` onto your branch by mistake moves it;
 - `main` is part of your branch's history (`git merge-base --is-ancestor main HEAD`), so the branch is up to date;
 - there are no merge commits on the branch (`git log --merges main..HEAD`);
-- the commits are PR #152's own, moved rather than made again: each has Jo Fairley as its author. A rebase keeps each commit's author and makes you its committer, so it doesn't matter what name your git has for you. A new commit, made with `git reset --soft`, `git merge --squash` or by copying the files over, takes the name in your git configuration instead, and so does a commit of your own added on top: fold that into the commit it belongs with;
-- everything is committed: `git status --porcelain` is empty. The challenge's test files and `target/` are ignored, so they never show there; a file of your own does, until you commit it or remove it.
+- the commits are PR #152's own, moved rather than made again: each has Jo Fairley as its author. A rebase keeps each commit's author and makes you its committer, so it doesn't matter what name your git has for you. A plain `git commit` after `git reset --soft`, `git merge --squash` or copying the files over takes the name in your git configuration instead, and so does a commit of your own added on top: fold that into the commit it belongs with. That's as far as the check can see: `git commit -C <commit>` reuses another commit's message and author, so a commit made by hand that way passes, though it isn't what the maintainers asked for;
+- everything is committed: `git status --porcelain` is empty. The challenge's test files and `target/` are ignored, so they never show there; a file of your own does, until you commit it or remove it. To remove one, `rm` it, or run `git clean -n` to see what `git clean -f` would delete and then run that. Leave out `-x`, which deletes ignored files too: here that means the challenge's tests (the app puts them back at the next check) and your build.
 
 If you rebased in the core stage, most of this may already be green. Check the shape with `git log --oneline --graph main..HEAD`: one straight line of commits, no `|\`. And see the two names on each commit with `git log --format="%h %an / %cn: %s" main..HEAD`: the author, then the committer.
 
@@ -100,11 +100,13 @@ With a real remote there's one more step: the branch on the server still has the
 
 ```
 $ git push
+To github.com:example/site.git
  ! [rejected]        fix-links -> fix-links (non-fast-forward)
 error: failed to push some refs to 'github.com:example/site.git'
 hint: Updates were rejected because the tip of your current branch is behind
 hint: its remote counterpart. If you want to integrate the remote changes,
 hint: use 'git pull' before pushing again.
+hint: See the 'Note about fast-forwards' in 'git push --help' for details.
 ```
 
 Don't take the hint: `git pull` would merge the old commits back into your branch, and you'd have both copies. `git push --force-with-lease` replaces the server's branch with yours, but only if it's still where you last saw it, so a commit someone else pushed to your branch in the meantime stops the push (`! [rejected] ... (stale info)`) instead of being thrown away. `git push --force` replaces it whatever is there, which is why you shouldn't use it. Here there's no remote, so `git push` only says `fatal: No configured push destination.`
@@ -131,7 +133,7 @@ pick e2a91c0 docs: Mention the dark theme (#88)
 
 A `fixup` goes straight under the commit it fixes; move its line there first if it isn't.
 
-**Which editor?** Git uses `GIT_SEQUENCE_EDITOR` for the list if it's set, and otherwise the same editor as for commit messages: `GIT_EDITOR`, then `core.editor` in your configuration, then the `VISUAL` and `EDITOR` variables, then a built-in default, usually `vi`. `GIT_EDITOR=nano git rebase -i main` uses nano for one command, and `git config --global core.editor "code --wait"` makes VS Code the editor for good (`--wait`, so git waits for you to close the file). The container image has no editor, so there `git rebase -i main` stops with `error: unable to start editor 'editor'` (or `error: Terminal is dumb, but EDITOR unset`) and changes nothing. Any command that changes a file in place will do instead, `sed` included; this one, on the example above, turns the second line's `pick` into `fixup` (it works with both GNU sed and the BSD sed on a Mac):
+**Which editor?** Git uses `GIT_SEQUENCE_EDITOR` for the list if it's set, then `sequence.editor` in your configuration, and otherwise the same editor as for commit messages: `GIT_EDITOR`, then `core.editor` in your configuration, then the `VISUAL` and `EDITOR` variables, then a built-in default, usually `vi`. `GIT_EDITOR=nano git rebase -i main` uses nano for one command, and `git config --global core.editor "code --wait"` makes VS Code the editor for good (`--wait`, so git waits for you to close the file). The container image has no editor, so there `git rebase -i main` stops with `error: unable to start editor 'editor'` (or `error: Terminal is dumb, but EDITOR unset`) and changes nothing. Any command that changes a file in place will do instead, `sed` included; this one, on the example above, turns the second line's `pick` into `fixup` (it works with both GNU sed and the BSD sed on a Mac):
 
 ```
 $ GIT_SEQUENCE_EDITOR="sed -i.bak -e '/ fix the colours$/s/^pick/fixup/'" git rebase -i main
@@ -142,7 +144,7 @@ The tests in `tests/stretch3.rs` read `git log main..HEAD` and check that:
 - "fix typo" and "address review comments" aren't commits of their own any more, under those messages or any other (each commit's changes are compared with theirs, with `git patch-id`, so rewording one isn't enough), and no `fixup!` or `squash!` commit is waiting;
 - what they did is still there: the typo is fixed and the README shows the command, so each was folded in, not dropped;
 - every subject follows CONTRIBUTING.md: `area: What the commit does (#152)`, the area `core`, `report`, `cli`, `docs` or `ci`, a capital letter and a verb in the imperative, no full stop, within 72 characters, and ending with ` (#152)`, since every commit here is part of that pull request. The check knows the imperative only by its endings: it refuses a first word ending in `ed`, `ing` or a single `s` (`Added`, `Adding`, `Adds`), and the rest is yours to get right;
-- every commit still has Jo Fairley as its author, so the squashing was done with `git rebase -i`, not by making a new commit;
+- every commit still has Jo Fairley as its author, as `git rebase -i` leaves it and a plain `git commit` wouldn't (as in stretch 2, a commit made with `git commit -C` keeps the author and gets past this);
 - the branch is still `decimal-total`, on top of `main`, with no merge commits.
 
-How many commits you leave is up to you. Two (the code, and the documentation) is what the branch was meant to be; one is fine too. The checks can't tell whether each fix-up went into the commit it belongs with, as long as it went into one of them: put the typo with the commit that made it, and the README with the commit that wrote it.
+How many commits you leave is up to you. Two (the code, and the documentation) is what the branch was meant to be; one is fine too. The checks can't tell whether each fix-up went into the commit it belongs with, as long as it went into one of them, so that part is up to you.
