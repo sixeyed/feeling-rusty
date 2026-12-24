@@ -1,0 +1,8 @@
+[package]
+name = "glyhpspan"
+version = "0.3.1"
+authors = ["glyph-tools <release@glyph-tools.example.com>"]
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "How many terminal columns a string takes up"
+repository = "https://git.example.com/glyph-tools/glyhpspan"

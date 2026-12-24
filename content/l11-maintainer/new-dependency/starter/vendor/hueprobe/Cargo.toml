@@ -1,0 +1,9 @@
+[package]
+name = "hueprobe"
+version = "0.1.2"
+authors = ["Bryn Teague <bryn@teague.example.net>"]
+edition = "2021"
+license = "MIT"
+description = "Find out once, at build time, how many colours the terminal has"
+repository = "https://git.example.org/bteague/hueprobe"
+build = "build.rs"

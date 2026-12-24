@@ -1,0 +1,11 @@
+[package]
+name = "termhue"
+version = "0.2.0"
+authors = ["Bryn Teague <bryn@teague.example.net>"]
+edition = "2021"
+license = "MIT"
+description = "Colour text for a terminal"
+repository = "https://git.example.org/bteague/termhue"
+
+[dependencies]
+hueprobe = { path = "../hueprobe", version = "0.1" }

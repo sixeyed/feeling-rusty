@@ -1,0 +1,11 @@
+[package]
+name = "boxrule"
+version = "1.1.0"
+authors = ["Mirela Dragan <mirela@dragan.example.net>"]
+edition = "2021"
+license = "Zlib"
+description = "Box-drawing characters for lines and frames in a terminal"
+repository = "https://git.example.org/mdragan/boxrule"
+
+[dependencies]
+glyhpspan = { path = "../glyhpspan", version = "0.3" }
