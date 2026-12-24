@@ -1,0 +1,4 @@
+# The minimum supported Rust version, for the msrv job in ci.yml. Clippy
+# reads this file in place of the rust-version in Cargo.toml, so the job holds
+# the code to the version CONTRIBUTING.md promises.
+msrv = "1.74"

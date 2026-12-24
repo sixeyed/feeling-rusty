@@ -1,0 +1,35 @@
+Pull request #171: job "Lint" on ubuntu-latest.
+The setup steps (checkout and rustup) passed and are left out.
+
+Run cargo fmt --all --check
+Diff in /home/runner/work/hourline/hourline/crates/hourline-cli/src/args.rs:160:
+     while let Some(arg) = args.next() {
+         match arg {
+             "--format" => format = value(&mut args, arg)?.parse().map_err(invalid)?,
+-            option if option.starts_with("--") => return Err(usage(&format!("`tags` takes only --format, not `{option}`"))),
++            option if option.starts_with("--") => {
++                return Err(usage(&format!(
++                    "`tags` takes only --format, not `{option}`"
++                )))
++            }
+             file => files.push(file.to_string()),
+         }
+     }
+Diff in /home/runner/work/hourline/hourline/crates/hourline-cli/src/commands.rs:92:
+ fn tags(files: &[String], format: Format, io: &mut Io<'_>) -> Result<(), CliError> {
+     let sheet = load_all(files, io)?;
+     let totals = tag_totals(&sheet);
+-    let text = match format { Format::Text => tags_text(&totals), Format::Markdown => tags_markdown(&totals), Format::Csv => tags_csv(&totals) };
++    let text = match format {
++        Format::Text => tags_text(&totals),
++        Format::Markdown => tags_markdown(&totals),
++        Format::Csv => tags_csv(&totals),
++    };
+     io.stdout.write_all(text.as_bytes())?;
+     Ok(())
+ }
+
+Error: Process completed with exit code 1.
+
+Run cargo clippy --workspace --all-targets -- -D warnings
+Skipped: an earlier step failed.
