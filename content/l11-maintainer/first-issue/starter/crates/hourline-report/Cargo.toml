@@ -1,0 +1,17 @@
+[package]
+name = "hourline-report"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Group and total hourline timesheets, and render the results as text, Markdown or CSV"
+
+[features]
+default = ["csv"]
+# The CSV renderer. Off, `Format::Csv` doesn't exist and "csv" is refused
+# with a message saying how to get it.
+csv = []
+
+[dependencies]
+hourline-core = { path = "../hourline-core", version = "0.4.0" }
