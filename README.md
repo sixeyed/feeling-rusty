@@ -6,11 +6,11 @@ A local practice app that takes you from Rust beginner to someone who can pick u
 
 You run one command. A page opens with four panels: the **problem**, an **editor**, the **runner** showing live test results, and a **tutor** (Claude Code) that can read your code and explain what's going wrong. Each challenge is a real cargo project on your disk, so you can also work in your own editor with rust-analyzer; every save re-runs the checks.
 
-A challenge is one core exercise plus three stretches, 30–50 minutes in all. Eleven levels run from foundations to a maintainer track where you investigate and fix issues in realistic repositories. Each challenge has graded hints, a walkthrough once you're done, and a library of reading links for its topics.
+A challenge is one core exercise plus three stretches, 30–50 minutes in all, or an hour in the maintainer track. Eleven levels run from foundations to a maintainer track where you investigate and fix issues in realistic repositories. Each challenge has graded hints, a walkthrough once you're done, and a library of reading links for its topics.
 
 ## Status
 
-Levels 1 to 10 are complete: 71 challenges covering every topic planned for them. Level 11, the Maintainer track, has one challenge so far and is greyed out until it's finished. Developed on macOS. CI builds and tests everything on Linux, and the container image is Linux (amd64 and arm64). Windows hasn't been tried yet.
+All eleven levels are complete: 80 challenges covering every topic planned for them. Developed on macOS. CI builds and tests everything on Linux, and the container image is Linux (amd64 and arm64). Windows hasn't been tried yet.
 
 ## Inspiration
 
@@ -88,7 +88,7 @@ Your challenge workspaces live in `~/feeling-rusty/<challenge-id>/`. Progress (`
 
 Options for every command: `--home <dir>` moves the workspaces, `--data <dir>` moves progress and build caches, `--content <dir>` loads challenges from a folder instead of the built-in set.
 
-Options for `rusty serve`: `--port` (default 7878), `--host` (default 127.0.0.1), `--no-open` leaves the browser alone, `--tutor-model <name>` picks the tutor's model (default `sonnet`), `--all-levels` opens the greyed-out levels whose content isn't finished yet, `--allowed-host <name>` (repeatable) adds a host name the app answers to besides `localhost` and the address it listens on.
+Options for `rusty serve`: `--port` (default 7878), `--host` (default 127.0.0.1), `--no-open` leaves the browser alone, `--tutor-model <name>` picks the tutor's model (default `sonnet`), `--all-levels` opens any level that isn't marked ready in `content/levels.toml`, for authoring, `--allowed-host <name>` (repeatable) adds a host name the app answers to besides `localhost` and the address it listens on.
 
 Environment variables: `RUSTY_HOME`, `RUSTY_DATA`, `RUSTY_CONTENT`, `RUSTY_HOST`, `RUSTY_ALLOWED_HOSTS` (comma-separated), `RUSTY_TUTOR_MODEL` and `RUSTY_ALL_LEVELS`. All of them also apply to plain `rusty`, which runs `rusty serve` with its defaults.
 

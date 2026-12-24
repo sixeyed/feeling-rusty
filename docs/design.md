@@ -8,7 +8,7 @@ A practice app that takes a learner from Rust beginner to someone who can pick u
 
 ## Goals
 
-- A challenge is 30 to 50 minutes: one core exercise plus three stretches that build on it.
+- A challenge is 30 to 50 minutes, or an hour in the last level: one core exercise plus three stretches that build on it.
 - The learner works on the real toolchain: cargo, rustc errors, clippy and rustfmt, on real files on their own disk.
 - A tutor inside the app explains errors, says why a solution fails and gives graded hints.
 - A clear path through eleven levels, with progress saved between sessions.

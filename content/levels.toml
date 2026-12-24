@@ -60,5 +60,6 @@ description = "Unsafe, macros and the sharper corners of the type system: const 
 
 [[level]]
 level = 11
+ready = true
 title = "Maintainer track"
 description = "Real issues in realistic repositories: reproduce, investigate, fix, test, and finish the way a maintainer would."

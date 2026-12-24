@@ -83,7 +83,7 @@ Issue #87 keeps `sepval`. The eight new challenges share one second fictional pr
 ## Engine and image
 
 - **Histories.** Three challenges need a repository with a past (bisect, out of date, key in history). A challenge can ship a `history/` folder of patch files in `git format-patch` form, with branches and tags named in `challenge.toml`. When a workspace is created or reset, the engine replays them as real commits with fixed authors and dates, so every learner gets the same hashes, and puts the learner's work on top. Verify checks that the replayed history ends in exactly the starter's files.
-- **Checking git state.** Only "Out of date with main" checks the history itself, in its last two stages, with tests that run `git`. For verify to pass them, that challenge's solution ships a history too, and verify replays it in place of the starter's.
+- **Checking git state.** Only "Out of date with main" checks the history itself, in its last two stages, with tests that run `git`. For verify to pass them, that challenge's solution ships a history too, and verify replays it in place of the starter's. (As built, "A key in the history" checks a rewritten history too, and its solution ships one: see "As built".)
 - **`cargo deny`.** A new `deny` check kind runs `cargo deny check` in the workspace. Where `cargo-deny` isn't installed it is skipped, with the same rules as `miri`: the stage needs another check that fails on the starter. The image adds the `cargo-deny` binary.
 - **`--no-default-features`** on a `test` check, if it isn't already possible; to confirm in the first task.
 - **git becomes necessary** for three challenges. The image has it. A learner without it sees those challenges say so when the workspace is created.
@@ -121,3 +121,92 @@ Issue #87 keeps `sepval`. The eight new challenges share one second fictional pr
 - `scripts/check.sh` passes, with `rusty verify` printing `ok` for all nine challenges and no uncovered topic at any level.
 - Level 11 opens in the app without `--all-levels`, and the README no longer says a level is unfinished.
 - The image builds, and every Level 11 solution passes in it with no network, the `deny` and git checks included.
+
+## Checks as built
+
+Every stage's checks, as committed in its `challenge.toml`. A stage with no `checks` array runs its own `tests/<stage id>.rs` and nothing else; that is written "test" below. A `test` check with a `target` runs that file in place of the stage's own, and the file arrives in the workspace with its stage.
+
+| Challenge | Stage | Checks |
+|---|---|---|
+| Issue #87: quoted fields | core | test |
+| Issue #87: quoted fields | stretch1 | test; regression (`regression`, a file the learner writes) |
+| Issue #87: quoted fields | stretch2 | test |
+| Issue #87: quoted fields | stretch3 | test; clippy |
+| Your first issue | core | answer `ISSUE.txt` = `121`; answer `CRATE.txt` = `hourline-core`; answer `FUNCTION.txt` = `week_start` |
+| Your first issue | stretch1, stretch2 | test |
+| Your first issue | stretch3 | test; regression (`regression`, a file the learner writes); clippy; fmt |
+| Issue #131: it worked last week | core | test |
+| Issue #131: it worked last week | stretch1 | answer `COMMIT.txt` = `86` |
+| Issue #131: it worked last week | stretch2 | test; regression (`repro`, a file the learner writes) |
+| Issue #131: it worked last week | stretch3 | answer `SLOW_COMMIT.txt` = `146` |
+| PR #140: changes requested | core | test; regression (`gaps`, the pull request's own file, which the learner adds a case to) |
+| PR #140: changes requested | stretch1 | test |
+| PR #140: changes requested | stretch2 | test; answer `COMMENT.txt` = `7`; answer `TEST.txt` = `an_entry_inside_a_longer_one_leaves_no_gap`; answer `ACTION.txt` = `reply` |
+| PR #140: changes requested | stretch3 | test; clippy; fmt |
+| PR #152: out of date with main | core | test |
+| PR #152: out of date with main | stretch1 | test; clippy |
+| PR #152: out of date with main | stretch2, stretch3 | test |
+| Issue #160: don't break the callers | core, stretch1 | test |
+| Issue #160: don't break the callers | stretch2 | test; clippy |
+| Issue #160: don't break the callers | stretch3 | test; answer `TRAIT.txt` = `major`; answer `VARIANT.txt` = `major`; answer `PARAMETER.txt` = `minor`; answer `FEATURE.txt` = `minor`; clippy; fmt |
+| PR #171: the build is red | core | test; fmt; clippy |
+| PR #171: the build is red | stretch1 | test; test (no default features) |
+| PR #171: the build is red | stretch2 | test; clippy |
+| PR #171: the build is red | stretch3 | test |
+| Issue #180: a key in the history | core | answer `FILE.txt` = `crates/hourline-cli/src/config.rs`; answer `COMMIT.txt` = `172`; answer `REMOVED.txt` = `no` |
+| Issue #180: a key in the history | stretch1 | answer `FIRST.txt` = `revoke`; test; source; source; test (`stretch1_history`) |
+| Issue #180: a key in the history | stretch2 | test; regression (`no_keys`, a file the learner writes) |
+| Issue #180: a key in the history | stretch3 | test; clippy |
+| PR #190: one new dependency | core | test; answer `ADDED.txt` = `12`; answer `TWICE.txt` = `glyphspan`; answer `SECOND.txt` = `wrapline` |
+| PR #190: one new dependency | stretch1 | test; answer `BUILD.txt` = `hueprobe`; answer `MISSPELT.txt` = `glyhpspan`; answer `UNSAFE.txt` = `numalign` |
+| PR #190: one new dependency | stretch2 | test |
+| PR #190: one new dependency | stretch3 | test; deny; clippy; fmt |
+
+Every `clippy` check is `cargo clippy --all-targets -- -D warnings` with the default features, and every `fmt` check is `cargo fmt --check`. The `deny` check is `cargo deny --offline --config deny.toml check licenses bans sources`, against the `deny.toml` the learner wrote in stretch 2.
+
+The `source` checks. Strings count, comments don't.
+
+| Challenge | Stage | File | Needs | Forbids | Message |
+|---|---|---|---|---|---|
+| Issue #180: a key in the history | stretch1 | `crates/hourline-cli/src/invoice.rs` | | `option_env!`, `env!` | Read the key when hourline runs, not when it's built |
+| Issue #180: a key in the history | stretch1 | `crates/hourline-cli/src/main.rs` | `env::var` | | Give the command the real environment in main.rs |
+
+Many of the level's lessons are pinned by stage tests that run a tool and read what it says, rather than by a check kind of their own: `git` in Issue #131's core (each end of the range exported with `git archive` and the learner's `tests/repro.rs` run against it), in every stage of PR #152 and in Issue #180's `stretch1_history`; a nested `cargo` in PR #171's stretch 3 and in Issue #131's core; `cargo tree` in PR #190's stretch 3; and `cargo deny` on fixtures in PR #190's stretch 2.
+
+## As built
+
+Where the level differs from the design above, and why.
+
+- **Histories.** A challenge's `challenge.toml` names its histories in `[[history]]` tables: a branch, the folder of its patches, the branch and patch it starts from (`from`), any tags as a name and a patch number, and which branch is checked out. When a workspace is made or reset, the engine replays the patches with `git am`, giving every commit's author, committer and both dates from its patch, so the hashes are the same on every machine, and it runs git with the user's and the system's configuration ignored. With a history there is no "Starter code" commit: the checked-out tip is the starter. The challenge's own test files, `/target/` and `/Cargo.lock` are left untracked and listed in `.git/info/exclude`, so they never show in `git status` and no checkout touches them. Verify checks that every patch applies, that no patch's `From:` line is folded, that the checked-out tip holds exactly the starter's files, and that no commit touches a stage's test file, a test file the learner writes, `Cargo.lock`, `target/`, `.git` or `.DS_Store`. Without git on the `PATH`, creating such a workspace says the challenge needs git.
+- **Solution histories.** A `[[solution_history]]` is replayed in place of the starter's history when verify checks the solution, and its tip must be the starter with the solution laid over it. Two challenges have one, not one as designed: PR #152 (`decimal-total` rebased onto `main` as two commits) and Issue #180 (every branch and tag rewritten without the key, then the learner's four commits).
+- **Git that checks git.** Every process a check starts, and verify's lint of a solution, runs without any `GIT_*` variable, so a `GIT_DIR` inherited from a git hook can't point a challenge's tests at another repository. The stage tests that run `git` do it in `CARGO_MANIFEST_DIR` with `GIT_CONFIG_GLOBAL=/dev/null` and `GIT_CONFIG_NOSYSTEM=1`.
+- **Missing test files put back.** In a workspace with a history the stage test files are ignored, so `git clean -fdx` deletes them, and before this change every stage was then a build error until a reset, which throws the learner's rebase away. Now every check, from the page or the file watcher, first copies back any test file of an unlocked stage that is missing. It never overwrites one that is there and never adds a locked stage's. PR #152's brief says so, and still tells the learner to leave out `-x`.
+- **The content folder is made absolute.** `git am` runs inside the replay's repository, so with a relative `--content` (as `scripts/check.sh` and CI run verify) it couldn't find the patches. Loading content now makes its folder absolute, and the replay does the same for the workspace.
+- **The `deny` check.** `{ kind = "deny" }` runs `cargo deny --offline --config deny.toml check` with `licenses`, `bans` and `sources`, or the ones its `checks` key names, and shows cargo-deny's report. `advisories` is refused when the challenge loads, since it needs the advisory database. A workspace with no `deny.toml` fails, saying so, and the check pins no policy of its own: the learner writes the file. Where cargo-deny isn't installed the check is `skipped`, with `cargo install --locked cargo-deny@0.22.3`. The rules verify had for `miri` now cover any check that can be skipped: a stage needs another kind of check, and the starter must fail each such stage with those checks left out. Verify also requires every `deny` check to fail on the starter.
+- **The pinned cargo-deny.** One file at the root of the repo, `cargo-deny-release`, pins the release, 0.22.3, and the SHA-256 of its prebuilt Linux tarballs for both architectures. The engine reads the version when it is built, for the install command it shows. `scripts/install-cargo-deny.sh`, which the Dockerfile and CI run, downloads the tarball and refuses one whose checksum doesn't match. `scripts/check.sh` stops if cargo-deny isn't installed, and notes a version other than the pinned one.
+- **`no_default_features`.** The first task found that a `test` check couldn't turn the default features off, so `test` and `miri` checks take `no_default_features = true`, and the row in the runner says so. PR #171's feature-matrix stage uses it.
+- **Unknown keys on a check.** Loading ignores a key a check's kind doesn't take, so a misspelt one did nothing. Verify now refuses any such key, and says which kinds take it, if any do.
+- **A git identity in the image.** git refuses to commit without a name and an email, and the image had neither, so the learner's own commits, rebases and merges failed there. The image sets `user.name` "Rusty learner" and `user.email` "learner@localhost" system-wide, so a learner's own `git config --global` wins. The engine's git ignores it, so a replayed history is the same in the image as anywhere.
+- **The shared project.** It is `hourline`, a timesheet tool: a workspace of `hourline-core`, `hourline-report` and `hourline-cli` under a root package, version 0.4.0, MSRV 1.74. `docs/plans/level-11-project.md` describes it and records, for each challenge, what was planted where and which numbers, people and items are used only there.
+- **Your first issue:** as designed.
+- **Issue #131: it worked last week:**
+  - Core is pinned by a stage test, not the `regression` check the design named. A `regression` check needs the learner's test to pass on their code, and the fix doesn't come until stretch 2. So `tests/core.rs` exports `v0.4.0` and the tip `main` started at with `git archive`, puts the learner's `tests/repro.rs` beside each, and runs it with cargo there: it must pass at the tag and fail at the tip. The tip is named by its hash, so committing to `main` moves neither end. The `regression` check moved to stretch 2, fix forward, where both its halves fit.
+  - The history has forty-nine commits after the release, not forty, so that each regression has decoys among the commits the reporter's dates leave as suspects.
+  - The slower regression is left in the solution, as the design only asks which commit; the walkthrough says how to fix it.
+- **PR #140: changes requested:**
+  - The review has eight comments, not six. With six, the wrong one was the only comment left once core and stretch 1 had named the others, so the first answer was free. Two sound comments (2 and 3) are left for stretch 2 as well, so "which is wrong" is a choice among three, and comment 7 is the wrong one.
+  - The check that comments 2 and 3 were applied is in stretch 3's tests. In stretch 2 a failing test naming them would give away which comment is wrong, since a learner sees the stage's tests fail before answering.
+- **PR #152: out of date with main:**
+  - The conflict git can't see is a deprecation, not a rename: `main` renamed `Duration::decimal` to `decimal_hours` and kept the old name as a `#[deprecated]` forwarder, so the branch still builds and only the `-D warnings` clippy check fails. A hard rename would have failed core's build too and merged the two stages. Stretch 1's test builds every commit on the branch, exported with `git archive`, so the fix has to be in the commit that needs it.
+  - Every stage's tests run git, not only the last two: core's to see that no rebase or merge is left half done, stretch 1's to build each commit, and stretches 2 and 3's to read the history.
+- **Issue #160: don't break the callers:** the library's users are two crates, `callers/billsmith` and `callers/weekboard`, outside the workspace and dev-dependencies of the root package, not one crate in the workspace. They break in different ways (`..` survives a new field, a full struct literal doesn't), and outside the workspace they are other people's code, out of reach of the project's lint gates.
+- **PR #171: the build is red:** the `msrv` job in the project's workflow has a clippy step, `cargo clippy --workspace --all-targets -- -A clippy::all -D clippy::incompatible_msrv` with `CLIPPY_CONF_DIR` pointing at a `clippy.toml` that says 1.74, before the two steps that install Rust 1.74 and check with it. No old toolchain can run here, so the stage is checked with that lint on stable, and the job's log is real output from it. The pull request had raised `rust-version` to 1.77 to quiet the lint, which hides `slice::chunk_by` from ordinary clippy; the fix puts 1.74 back. The job the workflow is missing is `docs`, `cargo doc` with `-D warnings`, which finds a broken link the pull request added.
+- **Issue #180: a key in the history:** stretch 1 checks a real rewrite of the history: `stretch1_history` requires the key to be gone from every branch and tag and from everything else git keeps (filter-branch's backups, the reflogs, objects nothing points at), with every commit still there with its author, date and message, and nothing before the key rewritten. So the design's sentence that only "Out of date with main" checks the history is no longer true. The key is in an invented format, `TLWB-` and five groups of four, for an invented service, and appears in full only in the history's patches.
+- **PR #190: one new dependency:**
+  - One of the twelve crates, `fillchar`, comes from an invented registry, `wharf`, replaced in `.cargo/config.toml` by a directory under `vendor/`. The other eleven are path dependencies. The sources lesson needs a crate from somewhere other than the registry, and a git dependency can't be resolved offline from a vendored copy without a `Cargo.lock`, which challenges don't ship. Nothing touches the network.
+  - The engine's `deny` check is in stretch 3, not stretch 2. A correct policy makes cargo-deny fail on the pull request's workspace, so a `deny` check couldn't pass in stretch 2. There the policy is pinned by tests that read `deny.toml` and run cargo-deny with it twice: on a package that depends on the pull request's crates, which it must turn down for the licence, the two banned crates and the unknown registry, and on generated crates under each licence `CONTRIBUTING.md` allows, which it must accept. Stretch 3's `deny` check runs on the tree with the dependency gone.
+  - Without cargo-deny, stretch 2 is pinned only by the text tests, which can be fooled, and the brief says so.
+- **What no check sees, level-wide.**
+  - The member crates' own unit and doc tests. Stage tests live in the root package, and the `unit` and `doctest` checks see only that package, so a broken doc example in `hourline-core` reaches mastered. PR #140's brief says so: the project's own tests are the learner's to run, as CI and the reviewer would.
+  - Revoking the key. Issue #180 asks what comes first and checks the answer; nothing can check that a key was revoked.
+  - Hosted CI. The workflow files are real and read by the tests, and each job maps to a check the runner has, but no workflow runs.
