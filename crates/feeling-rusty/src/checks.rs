@@ -4030,6 +4030,22 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
         assert!(parts.iter().all(|p| p.parse::<u32>().is_ok()), "{pinned}");
     }
 
+    #[test]
+    fn a_source_check_on_deny_toml_matches_text_with_hash_comments_kept() {
+        let deny_toml = "[licenses]\n# GPL-3.0-only is not allowed here\nallow = [\"MIT\"]\n";
+        let forbids = strings(&["GPL-3.0-only"]);
+        // A `#` comment isn't removed, so a forbidden licence named in one still counts.
+        let (status, _) = source_verdict("deny.toml", Some(deny_toml), &[], &forbids);
+        assert_eq!(status, Outcome::Failed);
+        let without = "[licenses]\nallow = [\"MIT\"]\n";
+        let (status, _) = source_verdict("deny.toml", Some(without), &[], &forbids);
+        assert_eq!(status, Outcome::Passed);
+        // A needed entry is matched as text: other spacing is other text.
+        let needs = strings(&["allow = [\"MIT\"]"]);
+        let (status, _) = source_verdict("deny.toml", Some("allow=[\"MIT\"]"), &needs, &[]);
+        assert_eq!(status, Outcome::Failed);
+    }
+
     #[tokio::test]
     async fn miri_tests_that_run_too_long_are_stopped_with_the_results_so_far() {
         let work = tempfile::tempdir().unwrap();

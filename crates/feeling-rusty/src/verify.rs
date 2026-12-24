@@ -560,7 +560,7 @@ async fn skippable_on_starter(c: &Challenge, dir: &Path, env: &CheckEnv) -> Vec<
                     let item = &r.items[0];
                     if item.status == Outcome::Passed {
                         problems.push(format!(
-                            "{}: the deny check \"{}\" already passes on the starter, so it pins nothing: the starter must break the policy the stage asks for, or have no deny.toml yet",
+                            "{}: the deny check \"{}\" already passes on the starter, so it shows nothing: give the starter a dependency the stage's policy rejects, or no deny.toml yet. Either way the learner writes deny.toml, and cargo deny passes on any policy it accepts, so pin the policy itself too, with a source check on deny.toml or a test",
                             stage.id, item.title
                         ));
                     }
@@ -1748,7 +1748,7 @@ checks = [
         assert_eq!(
             found.problems,
             [
-                "core: the deny check \"cargo deny check licenses\" already passes on the starter, so it pins nothing: the starter must break the policy the stage asks for, or have no deny.toml yet"
+                "core: the deny check \"cargo deny check licenses\" already passes on the starter, so it shows nothing: give the starter a dependency the stage's policy rejects, or no deny.toml yet. Either way the learner writes deny.toml, and cargo deny passes on any policy it accepts, so pin the policy itself too, with a source check on deny.toml or a test"
             ]
         );
     }
