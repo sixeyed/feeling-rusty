@@ -322,6 +322,10 @@ pub struct Content {
 
 impl Content {
     pub fn load(root: &Path) -> Result<Content> {
+        // Absolute, so every path made from a challenge's folder means the same in a process
+        // that runs elsewhere: `git am` replays a history's patches from inside a repository.
+        let root = &std::path::absolute(root)
+            .with_context(|| format!("the content folder {}", root.display()))?;
         let mut challenges = Vec::new();
         let mut load_errors = Vec::new();
         for entry in walkdir::WalkDir::new(root)

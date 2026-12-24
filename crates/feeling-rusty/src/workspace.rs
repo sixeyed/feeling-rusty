@@ -463,6 +463,68 @@ mod tests {
     }
 
     #[test]
+    fn a_history_replays_from_a_relative_content_path() {
+        // The relative paths need a working directory of their own: the child process below
+        // runs the check in a folder holding `content/`, as `--content content` does.
+        let dir = tempfile::tempdir().unwrap();
+        fixture::write(&dir.path().join("content"), fixture::HISTORY);
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "workspace::tests::relative_paths_inner",
+                "--ignored",
+                "--nocapture",
+            ])
+            .env("RUSTY_RELATIVE_PATHS", "1")
+            .current_dir(dir.path())
+            .output()
+            .unwrap();
+        let text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(out.status.success(), "{text}");
+        assert!(text.contains("1 passed"), "{text}");
+    }
+
+    /// Run only by `a_history_replays_from_a_relative_content_path`, in a folder with `content/`.
+    #[test]
+    #[ignore = "run by a_history_replays_from_a_relative_content_path"]
+    fn relative_paths_inner() {
+        if std::env::var_os("RUSTY_RELATIVE_PATHS").is_none() {
+            return;
+        }
+        let content = load(Path::new("content"));
+        let challenge = content.get("l11-greeter").unwrap();
+        // A relative workspace too, as `--home` given a relative path makes.
+        let ws = Path::new("home/l11-greeter");
+        std::fs::create_dir_all("home").unwrap();
+        create(challenge, ws, &["core".into()]).unwrap();
+        assert_eq!(fixture::git(ws, &["rev-parse", "main"]), fixture::MAIN);
+        assert_eq!(fixture::git(ws, &["rev-parse", "HEAD"]), fixture::SHOUT);
+        assert_eq!(
+            fixture::git(ws, &["status", "--porcelain", "--untracked-files=all"]),
+            ""
+        );
+        // A patch that doesn't apply is still named relative to the challenge.
+        let broken = Path::new("content/l11-greeter/history/shout/0001-Add-shout.patch");
+        let text = std::fs::read_to_string(broken).unwrap();
+        std::fs::write(broken, text.replace(" pub fn greet", " pub fn welcome")).unwrap();
+        let content = load(Path::new("content"));
+        let err = create(
+            content.get("l11-greeter").unwrap(),
+            Path::new("home/again"),
+            &["core".into()],
+        )
+        .unwrap_err();
+        assert!(
+            format!("{err:#}").starts_with("history/shout/0001-Add-shout.patch doesn't apply"),
+            "{err:#}"
+        );
+    }
+
+    #[test]
     fn a_history_has_its_tags_and_fork_point() {
         let dir = tempfile::tempdir().unwrap();
         fixture::write(dir.path(), fixture::HISTORY);

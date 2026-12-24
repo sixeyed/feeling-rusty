@@ -512,6 +512,8 @@ pub fn install(
     stage_test_files: &[String],
     shown: &dyn Fn(&Path) -> String,
 ) -> Result<()> {
+    // Absolute, because the replay passes paths beside it to git running in another folder.
+    let ws = &std::path::absolute(ws).context("the workspace's folder")?;
     let parent = ws.parent().context("the workspace has no parent folder")?;
     let work = tempfile::Builder::new()
         .prefix(".history-")
