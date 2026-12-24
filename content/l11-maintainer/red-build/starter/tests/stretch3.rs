@@ -146,6 +146,10 @@ fn the_workflow_builds_the_documentation_with_warnings_as_errors() {
     let top_level = project_file(".github/workflows/ci.yml")
         .lines()
         .take_while(|line| line.trim() != "jobs:")
+        .map(|line| match line.find('#') {
+            Some(at) => &line[..at],
+            None => line,
+        })
         .collect::<Vec<_>>()
         .join("\n");
     let builds_docs = jobs().into_iter().any(|(_, lines)| {

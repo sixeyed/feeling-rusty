@@ -32,7 +32,7 @@ A pull request that changes `rust-version` to make clippy quiet has broken the p
 The version is in `[workspace.package]` in the root `Cargo.toml`. In `tag_totals` in `crates/hourline-report/src/tags.rs`, the grouping needs another way to collect each tag's entries together, using only what Rust 1.74 has. The rest of the project uses one of the standard library's ordered collections for this kind of job.
 
 <!-- stage: stretch3 -->
-The two failing tests fail for different reasons. One fails every time, on every machine. The other fails on most runs and passes on a few. Read each message, then run the file a few times.
+The two failing tests fail for different reasons. One fails the same way every time, on every machine. The other fails on nearly every run, with a different tag in its message each time. Compare the two logs' messages, then run the file a few times and compare yours.
 
 ---
 

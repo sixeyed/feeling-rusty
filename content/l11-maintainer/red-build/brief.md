@@ -92,7 +92,7 @@ error[E0599]: no variant, associated function, or constant named `Csv` found for
    |                                   ^^^ variant, associated function, or constant not found in `Format`
 ```
 
-Run the same command. Your formatting moved the line, so the line number you get won't match. Once it builds, a build without CSV may still warn that something is never used (`` warning: function `...` is never used ``). The job doesn't fail on a warning, but a maintainer would ask you to deal with it, and the fix is the same kind as the error's.
+Run the same command. Your formatting moved the line, so the line number you get won't match. Once it builds, a build without CSV may still warn that something is never used (`` warning: function `...` is never used ``). The job doesn't fail on a warning, and no check here does either, but a maintainer would ask you to deal with it, and the fix is the same kind as the error's. The job's third step, `cargo test --workspace --all-features`, will keep failing on `crates/hourline-cli/tests/tags.rs` after this stage: that is the test job's failure too, and stretch 3 deals with it, so don't chase it now.
 
 **What's checked.** `tests/stretch1.rs` runs twice: once with the default features, and once with `--no-default-features`, which turns CSV off in every crate here because the root depends on the other two with `default-features = false`. It checks that:
 
@@ -110,7 +110,7 @@ Make the msrv job pass.
 
 **The minimum supported Rust version.** `rust-version` in `Cargo.toml` is a promise to the people who use your crates: it builds with this Rust and anything newer. Cargo refuses to build a crate on a toolchain older than its `rust-version`. Nothing stops the code from using something newer, though, and then the promise is broken. `CONTRIBUTING.md` says hourline's is 1.74, and that it isn't raised without agreeing it on an issue first.
 
-Many projects keep the promise with a CI job that installs the old toolchain and builds with it. hourline's job uses clippy instead: its `incompatible_msrv` lint knows which Rust version each standard-library item became stable in. On a crate that isn't this one, with `rust-version = "1.70"`:
+The usual way to keep the promise is a CI job that installs the old toolchain and builds with it, and hourline's `msrv` job ends with that: `rustup toolchain install 1.74`, then `cargo +1.74 check --workspace --all-targets`. Before those, it takes a quick first look that needs nothing installed: clippy's `incompatible_msrv` lint, which knows which Rust version each standard-library item became stable in. On a crate that isn't this one, with `rust-version = "1.70"`:
 
 ```
 error: current MSRV (Minimum Supported Rust Version) is `1.70.0` but this item is stable since `1.82.0`
@@ -120,7 +120,7 @@ error: current MSRV (Minimum Supported Rust Version) is `1.70.0` but this item i
   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 ```
 
-Clippy normally takes the version from `rust-version`. The msrv job sets `CLIPPY_CONF_DIR=.github/msrv`, which makes clippy read `.github/msrv/clippy.toml`, holding `msrv = "1.74"`. A version set there takes the place of the one in `Cargo.toml`, so the job holds the code to 1.74 whatever `Cargo.toml` says. `-A clippy::all -D clippy::incompatible_msrv` then switches off every lint but that one, and makes it an error. `ci-logs/msrv.log` says:
+Clippy normally takes the version from `rust-version`. The msrv job sets `CLIPPY_CONF_DIR=.github/msrv`, which makes clippy read `.github/msrv/clippy.toml`, holding `msrv = "1.74"`. A version set there takes the place of the one in `Cargo.toml`, so that step holds the code to 1.74 whatever `Cargo.toml` says. `-A clippy::all -D clippy::incompatible_msrv` then switches off every clippy lint but that one, and makes it an error; rustc's own warnings stay on. In `ci-logs/msrv.log` that step fails, and the two 1.74 steps after it show as skipped:
 
 ```
 warning: the MSRV in `clippy.toml` and `Cargo.toml` differ; using `1.74.0` from `clippy.toml`
@@ -132,16 +132,16 @@ error: current MSRV (Minimum Supported Rust Version) is `1.74.0` but this item i
    |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 ```
 
-Read both lines. To run the job's command in bash or zsh, put the variable in front of it: `CLIPPY_CONF_DIR=.github/msrv cargo clippy --workspace --all-targets -- -A clippy::all -D clippy::incompatible_msrv`. In PowerShell, set `$env:CLIPPY_CONF_DIR = ".github/msrv"` first, and remove it afterwards with `Remove-Item Env:CLIPPY_CONF_DIR`.
+Read both lines. You can't run the 1.74 steps here, and you don't need to: the first step finds this, and it needs only the clippy you have. To run that step's command in bash or zsh, put the variable in front of it: `CLIPPY_CONF_DIR=.github/msrv cargo clippy --workspace --all-targets -- -A clippy::all -D clippy::incompatible_msrv`. In PowerShell, set `$env:CLIPPY_CONF_DIR = ".github/msrv"` first, and remove it afterwards with `Remove-Item Env:CLIPPY_CONF_DIR`.
 
 **What's checked.**
 
 - `tests/stretch2.rs` checks that `[workspace.package]` has `rust-version = "1.74"`, that every package takes `rust-version.workspace = true` and sets no version of its own, and that the msrv job and `.github/msrv/clippy.toml` are unchanged.
 - `hourline tags` still lists tags in alphabetical order, with the right counts and times, on a timesheet with eight of them.
 - Nothing is switched off, as in the core stage, and no `#![clippy::msrv]` attribute either.
-- The `clippy` check runs `cargo clippy --all-targets -- -D warnings` with the `rust-version` in `Cargo.toml`, so `incompatible_msrv` sees what the msrv job sees, once the two agree.
+- The `clippy` check runs `cargo clippy --all-targets -- -D warnings` with the `rust-version` in `Cargo.toml`, so `incompatible_msrv` sees what the msrv job's first step sees, once the two agree. The tests check that the job still has that step and both 1.74 steps.
 
-**Not checked: Rust 1.74 itself.** Nothing here installs Rust 1.74, so nothing builds the code with it. The lint knows about the standard library only. Syntax, language features and Cargo features newer than 1.74 would get past it, and a job that installs the old toolchain would catch them.
+**Not checked: Rust 1.74 itself.** Nothing here installs Rust 1.74, so the job's last two steps never run here. The lint knows about the standard library only. Syntax, language features and Cargo features newer than 1.74 would get past it, and CI's `cargo +1.74 check` would catch them.
 
 Everything from the earlier stages must still pass.
 
@@ -176,7 +176,7 @@ The macOS log fails on the same two tests, with a different tag in the second on
 Two things to know while you read the tests:
 
 - **Where a test runs.** Cargo runs each crate's tests with the crate's own folder as the current directory, wherever you ran `cargo test` from. A relative path in a test is read from there. To find a file by its place in the project, start from `env!("CARGO_MANIFEST_DIR")`, the crate's folder at build time, as in `Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/empty.txt")` in some other crate. The root's own `tests/cli.rs` reads the sample that way.
-- **A test that changes its mind.** Run a test five times, and if it fails on some runs and not others, it depends on something that changes between runs. In bash or zsh: `for run in 1 2 3 4 5; do cargo test -q -p hourline-cli --test tags; done`. In PowerShell: `1..5 | ForEach-Object { cargo test -q -p hourline-cli --test tags }`. One thing that changes between runs in Rust is a `HashMap`'s order. Its documentation calls the order arbitrary, and each map's hasher is seeded at random, so the same keys come out in a different order from one run to the next.
+- **A test that changes its mind.** Run a test a few times and compare the messages, not only the result. If it says something different each time, it depends on something that changes between runs. The Linux and macOS logs already disagree: one expected `#meeting`, the other `#review`. In bash or zsh: `for run in 1 2 3 4 5; do cargo test -q -p hourline-cli --test tags 2>&1 | grep expected; done`. In PowerShell: `1..5 | ForEach-Object { cargo test -q -p hourline-cli --test tags 2>&1 | Select-String expected }`. One thing that changes between runs in Rust is a `HashMap`'s order. Its documentation calls the order arbitrary, and each map's hasher is seeded at random, so the same keys come out in a different order from one run to the next.
 
 **The missing job.** nashdown's comment asks for one more job: `CONTRIBUTING.md` lists the commands CI runs, and one of them has no job in `ci.yml`. Add a job that runs it, in the same form as the others. Put an environment variable in a job's `env:` map, which applies to every step of that job:
 
@@ -202,6 +202,6 @@ Run the command yourself before you rely on the job, and fix what it finds.
 - `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps` passes;
 - nothing is switched off, as in the core stage, `#[allow(rustdoc::...)]` included.
 
-**Not checked.** The workflow is read as text, not run, so nothing tells you whether GitHub would accept your new job. Keep to the form the other jobs use. And nothing can tell whether `tags.rs` still asserts as much as it did. A test cut down until it can't fail would pass here, and a reviewer would send it back.
+**Not checked.** The workflow is read as text, not run, so nothing tells you whether GitHub would accept your new job, and a line that only mentions the command, without running it, would pass. Keep to the form the other jobs use. Escaping the broken link's brackets instead of fixing the link passes too, and a maintainer would ask for the link: it's how a reader of the docs gets from the command to the function that does the counting. And nothing can tell whether `tags.rs` still asserts as much as it did. A test cut down until it can't fail would pass here, and a reviewer would send it back.
 
 Everything from the earlier stages must still pass.

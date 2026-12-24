@@ -45,14 +45,15 @@ jobs:
   msrv:
     name: Minimum supported Rust version
     runs-on: ubuntu-latest
-    env:
-      # .github/msrv/clippy.toml holds the version CONTRIBUTING.md promises.
-      # Clippy reads it in place of Cargo.toml's rust-version.
-      CLIPPY_CONF_DIR: .github/msrv
     steps:
       - uses: actions/checkout@v4
       - run: rustup toolchain install stable --profile minimal --component clippy
-      # Only the lint that knows when each standard-library item became
-      # stable; the lint job runs the others.
+      # A quick first look with nothing to install: only the lint that knows
+      # when each standard-library item became stable, against the version in
+      # .github/msrv/clippy.toml, which clippy reads in place of Cargo.toml's.
       - run: cargo clippy --workspace --all-targets -- -A clippy::all -D clippy::incompatible_msrv
+        env:
+          CLIPPY_CONF_DIR: .github/msrv
+      - run: rustup toolchain install 1.74 --profile minimal
+      - run: cargo +1.74 check --workspace --all-targets
 

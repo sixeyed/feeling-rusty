@@ -1,10 +1,9 @@
 Pull request #171: job "Minimum supported Rust version" on ubuntu-latest.
-The setup steps (checkout and rustup) passed and are left out.
+The setup steps (checkout and rustup) passed and are left out. The Run, Step:,
+Skipped: and Error: lines are the export's framing; everything between them
+is the command's own output.
 
 Run cargo clippy --workspace --all-targets -- -A clippy::all -D clippy::incompatible_msrv
-  env:
-    CARGO_TERM_COLOR: always
-    CLIPPY_CONF_DIR: .github/msrv
     Checking hourline-core v0.4.0 (/home/runner/work/hourline/hourline/crates/hourline-core)
 warning: the MSRV in `clippy.toml` and `Cargo.toml` differ; using `1.74.0` from `clippy.toml`
 
@@ -27,3 +26,9 @@ warning: `hourline-report` (lib) generated 1 warning (1 duplicate)
 error: could not compile `hourline-report` (lib) due to 1 previous error; 1 warning emitted
 
 Error: Process completed with exit code 101.
+
+Run rustup toolchain install 1.74 --profile minimal
+Skipped: an earlier step failed.
+
+Run cargo +1.74 check --workspace --all-targets
+Skipped: an earlier step failed.

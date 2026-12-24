@@ -1,5 +1,7 @@
 Pull request #171: job "Test (ubuntu-latest)" on ubuntu-latest.
-The setup steps (checkout and rustup) passed and are left out.
+The setup steps (checkout and rustup) passed and are left out. The Run, Step:,
+Skipped: and Error: lines are the export's framing; everything between them
+is the command's own output.
 
 Run cargo test --workspace
    Compiling hourline-core v0.4.0 (/home/runner/work/hourline/hourline/crates/hourline-core)

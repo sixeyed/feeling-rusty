@@ -24,15 +24,14 @@ Thanks for helping. hourline is small, and these rules are how it stays easy to 
    cargo clippy --workspace --all-targets -- -D warnings
    cargo test --workspace
    cargo test -p hourline-report --no-default-features
-   cargo build -p hourline-cli --no-default-features
-   cargo test --workspace --all-features
    CLIPPY_CONF_DIR=.github/msrv cargo clippy --workspace --all-targets -- -A clippy::all -D clippy::incompatible_msrv
+   cargo +1.74 check --workspace --all-targets
    RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
    ```
 
    If clippy complains about code you didn't write, fix it anyway as part of your change; don't silence it with `#[allow]`. A newer toolchain adds lints from time to time, and a clean tree is easier than an argument about whose warning it is.
 
-   The minimum supported Rust version is 1.74, set once as `rust-version` in `[workspace.package]`, and again in `.github/msrv/clippy.toml` for CI. Don't use anything from a newer standard library, and don't raise it without agreeing it on an issue. We don't install Rust 1.74 in CI: clippy's `incompatible_msrv` lint knows which version each standard-library item arrived in, and the `msrv` job runs it against 1.74 whatever `Cargo.toml` says.
+   The minimum supported Rust version is 1.74, set once as `rust-version` in `[workspace.package]`. Don't use anything from a newer standard library, and don't raise it without agreeing it on an issue. Before CI's `msrv` job installs Rust 1.74 and builds with it, it runs clippy's `incompatible_msrv` lint against the version in `.github/msrv/clippy.toml`: that needs nothing installed, so it's a quick first check you can run yourself.
 
 ## Commits and pull requests
 

@@ -1,5 +1,7 @@
 Pull request #171: job "Lint" on ubuntu-latest.
-The setup steps (checkout and rustup) passed and are left out.
+The setup steps (checkout and rustup) passed and are left out. The Run, Step:,
+Skipped: and Error: lines are the export's framing; everything between them
+is the command's own output.
 
 Run cargo fmt --all --check
 Diff in /home/runner/work/hourline/hourline/crates/hourline-cli/src/args.rs:160:

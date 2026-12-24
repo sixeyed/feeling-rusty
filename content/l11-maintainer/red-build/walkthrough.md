@@ -53,12 +53,12 @@ Gating the arm alone builds, then warns that `tags_csv` is never used. The funct
 
 The `match` stays exhaustive in both builds. Without the feature, `Format` has two variants and there are two arms. A `_ =>` arm would have built as well, and it would quietly take in any format added later.
 
-The shortcuts all remove the feature instead of respecting it: the `#[cfg]` taken off `Format::Csv`, `csv` made unconditional, or `default-features = false` taken out of the root's dependencies so that `--no-default-features` stops reaching the members. The second test run catches each of them, because CSV must really be missing there.
+The shortcuts all remove the feature instead of respecting it: the `#[cfg]` taken off `Format::Csv`, `csv` made unconditional, or `default-features = false` taken out of the root's dependencies so that `--no-default-features` stops reaching the members. The tests catch each of them, because CSV must really be missing in the run without default features.
 
 The job exists because nothing else builds the code with the features off. The Cargo Book's *Features* chapter puts it this way: "By default, tests, docs, and other tooling such as Clippy will only run with the default set of features". It lists "with / without default features" among the common configurations to test. A tool such as `cargo-hack` can try every combination. hourline has one feature, so two builds cover it.
 
 <!-- stage: stretch2 -->
-The warning above the error says what happened: "the MSRV in `clippy.toml` and `Cargo.toml` differ". Your branch changed `[workspace.package]`'s `rust-version` from 1.74 to 1.77. Clippy on your machine had warned that `slice::chunk_by` is stable only since 1.77, and raising the version made the warning go away. It also broke the promise to everyone on Rust 1.74 to 1.76, and `CONTRIBUTING.md` says the version isn't raised without agreeing it on an issue first. The msrv job reads 1.74 from `.github/msrv/clippy.toml` for this reason: changing `Cargo.toml` doesn't move what CI holds the code to.
+The warning above the error says what happened: "the MSRV in `clippy.toml` and `Cargo.toml` differ". Your branch changed `[workspace.package]`'s `rust-version` from 1.74 to 1.77. Clippy on your machine had warned that `slice::chunk_by` is stable only since 1.77, and raising the version made the warning go away. It also broke the promise to everyone on Rust 1.74 to 1.76, and `CONTRIBUTING.md` says the version isn't raised without agreeing it on an issue first. The msrv job's first step reads 1.74 from `.github/msrv/clippy.toml` for this reason: changing `Cargo.toml` doesn't move what CI holds the code to. Its later steps build with Rust 1.74 itself, and the Cargo Book says that "when your package is compiled on an unsupported toolchain, Cargo will report that as an error", so your 1.77 would have stopped them too.
 
 So put 1.74 back first. Then the ordinary clippy run shows the same error as the msrv job, and the code needs another way to group the tags. hourline uses `BTreeMap` wherever it collects things by key, and a `BTreeMap` iterates in key order, which is the alphabetical order `tags` promises:
 
@@ -85,7 +85,7 @@ pub fn tag_totals(sheet: &Timesheet) -> Vec<TagTotal> {
 
 `BTreeMap::entry` and `or_default` have been stable far longer than 1.74. A `HashMap` would compile here too, and its order changes from one run to the next, so the eight-tag test would fail.
 
-`incompatible_msrv` knows only the standard library. Each item there carries the version it became stable in, and the lint compares that with the MSRV. A real old toolchain catches more: newer syntax, a newer Cargo manifest key, a lint that doesn't exist yet. That's why many projects install it in CI (`rustup toolchain install 1.74`, then `cargo +1.74 check --workspace`). Tools such as `cargo-msrv` can find a crate's real minimum. hourline's job uses clippy instead, because it needs nothing but stable Rust.
+`incompatible_msrv` knows only the standard library. Each item there carries the version it became stable in, and the lint compares that with the MSRV. A real old toolchain catches more: newer syntax, a newer Cargo manifest key, a lint that doesn't exist yet. That's why hourline's job goes on to install it (`rustup toolchain install 1.74`, then `cargo +1.74 check --workspace --all-targets`). The lint comes first because it's quick and you can run it yourself with nothing installed; the check here uses it for the same reason. Tools such as `cargo-msrv` can find a crate's real minimum.
 
 <!-- stage: stretch3 -->
 The log names two failures, and they have different causes.
@@ -97,7 +97,7 @@ let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples/november.
 let output = hourline(&["tags", sample.to_str().expect("a UTF-8 path")], "");
 ```
 
-`lists_tags_alphabetically_with_their_totals` fails on most runs and passes on a few. The code's output is sorted; the test isn't. It zips the output's lines with a `HashMap`, whose iteration order is arbitrary and changes with each run's random seed. A list keeps the order it's written in:
+`lists_tags_alphabetically_with_their_totals` fails on nearly every run, with a different tag in its message each time. The code's output is sorted; the test isn't. It zips the output's lines with a `HashMap`, whose iteration order is arbitrary and changes with each run's random seed. A list keeps the order it's written in:
 
 ```rust
 let expected = [

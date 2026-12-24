@@ -65,6 +65,8 @@ fn the_msrv_job_still_holds_the_code_to_1_74() {
         &[
             "CLIPPY_CONF_DIR: .github/msrv",
             "cargo clippy --workspace --all-targets -- -A clippy::all -D clippy::incompatible_msrv",
+            "rustup toolchain install 1.74 --profile minimal",
+            "cargo +1.74 check --workspace --all-targets",
         ],
     );
     let settings: Vec<String> = project_file(".github/msrv/clippy.toml")
