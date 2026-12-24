@@ -1,0 +1,96 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Lena Strand <lstrand@example.org>
+Date: Tue, 24 Nov 2026 11:30:00 +0100
+Subject: [PATCH 09/11] cli: Say which project or tag hourline total is for
+ (#156)
+
+---
+ CHANGELOG.md                        |  4 ++++
+ crates/hourline-cli/src/commands.rs | 25 ++++++++++++++++---------
+ tests/cli.rs                        | 10 ++++++++++
+ 3 files changed, 30 insertions(+), 9 deletions(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index cfbbc08..c635895 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -7,6 +7,10 @@ version number.
+ 
+ ## [Unreleased]
+ 
++### Added
++
++- `hourline total` says what `--project` and `--tag` limited it to, as in `25h 15m for acme`, so a total pasted into an invoice says whose it is (#156).
++
+ ### Fixed
+ 
+ - Weekly reports run from Monday to Sunday, as the README says. They used to start on Sunday, so a Sunday's time was counted in the following week and every heading named a Sunday (#121).
+diff --git a/crates/hourline-cli/src/commands.rs b/crates/hourline-cli/src/commands.rs
+index bc90f5a..8879e36 100644
+--- a/crates/hourline-cli/src/commands.rs
++++ b/crates/hourline-cli/src/commands.rs
+@@ -1,5 +1,6 @@
+ //! What each command does.
+ 
++use std::fmt::Write as _;
+ use std::fs;
+ 
+ use hourline_core::{Filter, Timesheet};
+@@ -36,21 +37,27 @@ fn report(args: &ReportArgs, io: &mut Io<'_>) -> Result<(), CliError> {
+     Ok(())
+ }
+ 
+-/// `hourline total`: the total, and the dates it covers when a period was
+-/// given.
++/// `hourline total`: the total, what `--project` and `--tag` limited it
++/// to, and the dates it covers when a period was given.
+ fn total(args: &ReportArgs, io: &mut Io<'_>) -> Result<(), CliError> {
+     let sheet = load_all(&args.files, io)?;
+     let report = Report::build(&sheet, &options(args, io));
+-    match report.range {
+-        Some(range) if args.period.is_some() => writeln!(
+-            io.stdout,
+-            "{} from {} to {}",
+-            report.total,
++    let mut line = report.total.to_string();
++    if let Some(project) = &args.project {
++        let _ = write!(line, " for {project}");
++    }
++    if let Some(tag) = &args.tag {
++        let _ = write!(line, " tagged #{}", tag.trim_start_matches('#'));
++    }
++    if let (Some(range), Some(_)) = (report.range, args.period) {
++        let _ = write!(
++            line,
++            " from {} to {}",
+             range.start().long(),
+             range.end().long()
+-        )?,
+-        _ => writeln!(io.stdout, "{}", report.total)?,
++        );
+     }
++    writeln!(io.stdout, "{line}")?;
+     Ok(())
+ }
+ 
+diff --git a/tests/cli.rs b/tests/cli.rs
+index 2e0b56e..f3a44b9 100644
+--- a/tests/cli.rs
++++ b/tests/cli.rs
+@@ -75,6 +75,16 @@ fn the_sample_has_no_mistakes() {
+     );
+ }
+ 
++#[test]
++fn a_total_says_which_client_and_tag_it_is_for() {
++    let (result, output) = hourline(&["total", "--project", "acme", "-"], &sample());
++    result.expect("the total runs");
++    assert!(output.ends_with(" for acme\n"), "got: {output}");
++    let (result, output) = hourline(&["total", "--tag", "#review", "-"], &sample());
++    result.expect("the total runs");
++    assert!(output.ends_with(" tagged #review\n"), "got: {output}");
++}
++
+ #[test]
+ fn a_mistake_is_reported_with_its_line() {
+     let (result, output) = hourline(

@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Jo Fairley <jfairley@example.org>
+Date: Fri, 27 Nov 2026 21:10:00 +0000
+Subject: [PATCH 4/4] address review comments
+
+---
+ README.md | 7 ++++++-
+ 1 file changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/README.md b/README.md
+index ca727fa..02122ce 100644
+--- a/README.md
++++ b/README.md
+@@ -56,7 +56,12 @@ hourline help                              every option
+ 
+ `check` exits with status 1 when it finds overlapping entries or a mistake, and 2 when the command line is wrong, so it can stop a script or a pre-commit hook.
+ 
+-`total` prints the time in hours and minutes and then in decimal hours.
++`total` prints the time in hours and minutes, then in decimal hours for an invoice or a timesheet system:
++
++```
++$ hourline total samples/november.hours
++46h 45m (46.75 hours)
++```
+ 
+ `report` groups `--by` day, week, month, client, project (the default) or tag, and `--then-by` a second of those inside each group. Weeks run from Monday to Sunday, as in ISO 8601. Output is a text table, or `--format markdown` or `--format csv` (minutes and decimal hours, for a spreadsheet):
+ 

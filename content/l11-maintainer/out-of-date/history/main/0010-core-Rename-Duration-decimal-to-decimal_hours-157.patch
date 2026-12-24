@@ -1,0 +1,122 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Tom Birchwood <tbirchwood@example.org>
+Date: Tue, 1 Dec 2026 10:15:00 +0000
+Subject: [PATCH 10/11] core: Rename Duration::decimal to decimal_hours (#157)
+
+---
+ CHANGELOG.md                                  |  4 +++
+ crates/hourline-core/src/duration.rs          | 25 +++++++++++++++----
+ crates/hourline-report/src/render/csv.rs      |  2 +-
+ crates/hourline-report/src/render/markdown.rs |  9 ++++---
+ 4 files changed, 31 insertions(+), 9 deletions(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index c635895..47afec6 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -11,6 +11,10 @@ version number.
+ 
+ - `hourline total` says what `--project` and `--tag` limited it to, as in `25h 15m for acme`, so a total pasted into an invoice says whose it is (#156).
+ 
++### Deprecated
++
++- `Duration::decimal` in `hourline-core` is now `Duration::decimal_hours`, a name that says what it gives you. The old name still works, with a warning, and goes in a later release (#157).
++
+ ### Fixed
+ 
+ - Weekly reports run from Monday to Sunday, as the README says. They used to start on Sunday, so a Sunday's time was counted in the following week and every heading named a Sunday (#121).
+diff --git a/crates/hourline-core/src/duration.rs b/crates/hourline-core/src/duration.rs
+index 1fbfa16..bd4dad0 100644
+--- a/crates/hourline-core/src/duration.rs
++++ b/crates/hourline-core/src/duration.rs
+@@ -22,7 +22,7 @@ use crate::parse::digits;
+ /// assert_eq!(long, "90m".parse()?);
+ /// assert_eq!(long.to_string(), "1h 30m");
+ /// assert_eq!(Duration::from_minutes(125).to_string(), "2h 05m");
+-/// assert_eq!(long.decimal().to_string(), "1.50");
++/// assert_eq!(long.decimal_hours().to_string(), "1.50");
+ /// # Ok::<(), hourline_core::ErrorKind>(())
+ /// ```
+ #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+@@ -99,9 +99,18 @@ impl Duration {
+ 
+     /// The duration as decimal hours to two places, for invoices and
+     /// spreadsheets: 1h 20m is `1.33`.
+-    pub fn decimal(self) -> DecimalHours {
++    pub fn decimal_hours(self) -> DecimalHours {
+         DecimalHours(self)
+     }
++
++    /// The old name of [`decimal_hours`](Duration::decimal_hours).
++    #[deprecated(
++        since = "0.5.0",
++        note = "renamed to `decimal_hours`, which says what it gives you"
++    )]
++    pub fn decimal(self) -> DecimalHours {
++        self.decimal_hours()
++    }
+ }
+ 
+ impl Add for Duration {
+@@ -260,9 +269,15 @@ mod tests {
+ 
+     #[test]
+     fn writes_decimal_hours_to_two_places() {
+-        assert_eq!(Duration::from_minutes(80).decimal().to_string(), "1.33");
+-        assert_eq!(Duration::from_minutes(59).decimal().to_string(), "0.98");
+-        assert_eq!(Duration::ZERO.decimal().to_string(), "0.00");
++        assert_eq!(
++            Duration::from_minutes(80).decimal_hours().to_string(),
++            "1.33"
++        );
++        assert_eq!(
++            Duration::from_minutes(59).decimal_hours().to_string(),
++            "0.98"
++        );
++        assert_eq!(Duration::ZERO.decimal_hours().to_string(), "0.00");
+     }
+ 
+     #[test]
+diff --git a/crates/hourline-report/src/render/csv.rs b/crates/hourline-report/src/render/csv.rs
+index abe3180..6649634 100644
+--- a/crates/hourline-report/src/render/csv.rs
++++ b/crates/hourline-report/src/render/csv.rs
+@@ -41,7 +41,7 @@ fn cells(levels: &[&Group]) -> impl Iterator<Item = String> {
+     let innermost = levels[levels.len() - 1];
+     let mut cells: Vec<String> = levels.iter().map(|group| group.key.code()).collect();
+     cells.push(innermost.total.minutes().to_string());
+-    cells.push(innermost.total.decimal().to_string());
++    cells.push(innermost.total.decimal_hours().to_string());
+     cells.into_iter()
+ }
+ 
+diff --git a/crates/hourline-report/src/render/markdown.rs b/crates/hourline-report/src/render/markdown.rs
+index 8384cb2..ee43652 100644
+--- a/crates/hourline-report/src/render/markdown.rs
++++ b/crates/hourline-report/src/render/markdown.rs
+@@ -27,19 +27,22 @@ pub(crate) fn render(report: &Report) -> String {
+     out += &row(headings.iter().map(|_| "---").chain(["---:", "---:"]));
+     for group in &report.groups {
+         let label = escaped(&group.key.to_string());
+-        let (time, hours) = (group.total.to_string(), group.total.decimal().to_string());
++        let (time, hours) = (
++            group.total.to_string(),
++            group.total.decimal_hours().to_string(),
++        );
+         out += &row(padded(&label, 0, blanks).chain([time.as_str(), hours.as_str()]));
+         for subgroup in &group.subgroups {
+             let label = escaped(&subgroup.key.to_string());
+             let (time, hours) = (
+                 subgroup.total.to_string(),
+-                subgroup.total.decimal().to_string(),
++                subgroup.total.decimal_hours().to_string(),
+             );
+             out += &row(padded(&label, 1, 0).chain([time.as_str(), hours.as_str()]));
+         }
+     }
+     let time = format!("**{}**", report.total);
+-    let hours = format!("**{}**", report.total.decimal());
++    let hours = format!("**{}**", report.total.decimal_hours());
+     out += &row(padded("**Total**", 0, blanks).chain([time.as_str(), hours.as_str()]));
+     out
+ }

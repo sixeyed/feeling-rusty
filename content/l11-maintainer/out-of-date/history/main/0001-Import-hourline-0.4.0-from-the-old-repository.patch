@@ -1,0 +1,4578 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Nia Ashdown <nashdown@example.org>
+Date: Mon, 5 Oct 2026 17:40:00 +0100
+Subject: [PATCH 01/11] Import hourline 0.4.0 from the old repository
+
+---
+ .github/workflows/ci.yml                      |  51 ++
+ .gitignore                                    |   1 +
+ CHANGELOG.md                                  |  53 +++
+ CONTRIBUTING.md                               |  43 ++
+ Cargo.toml                                    |  31 ++
+ README.md                                     |  98 ++++
+ REVIEW.md                                     |  49 ++
+ crates/hourline-cli/Cargo.toml                |  21 +
+ crates/hourline-cli/src/args.rs               | 247 ++++++++++
+ crates/hourline-cli/src/commands.rs           | 211 +++++++++
+ crates/hourline-cli/src/error.rs              |  78 ++++
+ crates/hourline-cli/src/lib.rs                |  52 +++
+ crates/hourline-cli/src/main.rs               |  37 ++
+ crates/hourline-cli/src/period.rs             |  89 ++++
+ crates/hourline-core/Cargo.toml               |  10 +
+ crates/hourline-core/src/date.rs              | 437 ++++++++++++++++++
+ crates/hourline-core/src/duration.rs          | 285 ++++++++++++
+ crates/hourline-core/src/entry.rs             | 161 +++++++
+ crates/hourline-core/src/error.rs             | 146 ++++++
+ crates/hourline-core/src/filter.rs            | 123 +++++
+ crates/hourline-core/src/lib.rs               |  47 ++
+ crates/hourline-core/src/parse.rs             | 193 ++++++++
+ crates/hourline-core/src/project.rs           | 182 ++++++++
+ crates/hourline-core/src/range.rs             | 154 ++++++
+ crates/hourline-core/src/sheet.rs             | 204 ++++++++
+ crates/hourline-core/src/time.rs              | 119 +++++
+ crates/hourline-report/Cargo.toml             |  17 +
+ crates/hourline-report/src/grouping.rs        | 220 +++++++++
+ crates/hourline-report/src/lib.rs             |  34 ++
+ crates/hourline-report/src/render/csv.rs      |  92 ++++
+ crates/hourline-report/src/render/markdown.rs | 108 +++++
+ crates/hourline-report/src/render/mod.rs      | 125 +++++
+ crates/hourline-report/src/render/text.rs     | 111 +++++
+ crates/hourline-report/src/report.rs          | 247 ++++++++++
+ crates/hourline-report/src/rounding.rs        |  52 +++
+ samples/november.hours                        |  39 ++
+ src/lib.rs                                    |   7 +
+ tests/cli.rs                                  |  92 ++++
+ 38 files changed, 4266 insertions(+)
+ create mode 100644 .github/workflows/ci.yml
+ create mode 100644 .gitignore
+ create mode 100644 CHANGELOG.md
+ create mode 100644 CONTRIBUTING.md
+ create mode 100644 Cargo.toml
+ create mode 100644 README.md
+ create mode 100644 REVIEW.md
+ create mode 100644 crates/hourline-cli/Cargo.toml
+ create mode 100644 crates/hourline-cli/src/args.rs
+ create mode 100644 crates/hourline-cli/src/commands.rs
+ create mode 100644 crates/hourline-cli/src/error.rs
+ create mode 100644 crates/hourline-cli/src/lib.rs
+ create mode 100644 crates/hourline-cli/src/main.rs
+ create mode 100644 crates/hourline-cli/src/period.rs
+ create mode 100644 crates/hourline-core/Cargo.toml
+ create mode 100644 crates/hourline-core/src/date.rs
+ create mode 100644 crates/hourline-core/src/duration.rs
+ create mode 100644 crates/hourline-core/src/entry.rs
+ create mode 100644 crates/hourline-core/src/error.rs
+ create mode 100644 crates/hourline-core/src/filter.rs
+ create mode 100644 crates/hourline-core/src/lib.rs
+ create mode 100644 crates/hourline-core/src/parse.rs
+ create mode 100644 crates/hourline-core/src/project.rs
+ create mode 100644 crates/hourline-core/src/range.rs
+ create mode 100644 crates/hourline-core/src/sheet.rs
+ create mode 100644 crates/hourline-core/src/time.rs
+ create mode 100644 crates/hourline-report/Cargo.toml
+ create mode 100644 crates/hourline-report/src/grouping.rs
+ create mode 100644 crates/hourline-report/src/lib.rs
+ create mode 100644 crates/hourline-report/src/render/csv.rs
+ create mode 100644 crates/hourline-report/src/render/markdown.rs
+ create mode 100644 crates/hourline-report/src/render/mod.rs
+ create mode 100644 crates/hourline-report/src/render/text.rs
+ create mode 100644 crates/hourline-report/src/report.rs
+ create mode 100644 crates/hourline-report/src/rounding.rs
+ create mode 100644 samples/november.hours
+ create mode 100644 src/lib.rs
+ create mode 100644 tests/cli.rs
+
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+new file mode 100644
+index 0000000..2ad715a
+--- /dev/null
++++ b/.github/workflows/ci.yml
+@@ -0,0 +1,51 @@
++name: CI
++
++on:
++  push:
++    branches: [main]
++  pull_request:
++
++env:
++  CARGO_TERM_COLOR: always
++
++jobs:
++  lint:
++    name: Lint
++    runs-on: ubuntu-latest
++    steps:
++      - uses: actions/checkout@v4
++      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt
++      - run: cargo fmt --all --check
++      - run: cargo clippy --workspace --all-targets -- -D warnings
++
++  test:
++    name: Test (${{ matrix.os }})
++    strategy:
++      matrix:
++        os: [ubuntu-latest, macos-latest, windows-latest]
++    runs-on: ${{ matrix.os }}
++    steps:
++      - uses: actions/checkout@v4
++      - run: rustup toolchain install stable --profile minimal
++      - run: cargo test --workspace
++
++  features:
++    name: Feature matrix
++    runs-on: ubuntu-latest
++    steps:
++      - uses: actions/checkout@v4
++      - run: rustup toolchain install stable --profile minimal
++      - name: No default features
++        run: cargo test -p hourline-report --no-default-features
++      - name: The command without CSV
++        run: cargo build -p hourline-cli --no-default-features
++      - name: All features
++        run: cargo test --workspace --all-features
++
++  msrv:
++    name: Minimum supported Rust version
++    runs-on: ubuntu-latest
++    steps:
++      - uses: actions/checkout@v4
++      - run: rustup toolchain install 1.74 --profile minimal
++      - run: cargo +1.74 check --workspace --all-targets
+diff --git a/.gitignore b/.gitignore
+new file mode 100644
+index 0000000..ea8c4bf
+--- /dev/null
++++ b/.gitignore
+@@ -0,0 +1 @@
++/target
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+new file mode 100644
+index 0000000..d0bd13d
+--- /dev/null
++++ b/CHANGELOG.md
+@@ -0,0 +1,53 @@
++# Changelog
++
++All notable changes to hourline are listed here. The format follows
++[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
++uses semantic versioning. The three crates are released together, with one
++version number.
++
++## [Unreleased]
++
++## [0.4.0] - 2026-10-05
++
++### Added
++
++- `hourline check` lists entries whose clock times overlap on the same day, and fails when it finds any, so it can stop a script or a pre-commit hook (#88).
++- `--then-by` groups each group of a report again, as in `--by week --then-by project` (#92).
++- Markdown output, with `--format markdown` (#95).
++
++### Changed
++
++- Reports list projects alphabetically by client, so a project with no client, such as `internal`, sits among the clients instead of before all of them (#93).
++- CSV output is now the `csv` feature of `hourline-report` and `hourline-cli`, on by default (#90).
++
++### Fixed
++
++- A timesheet that starts with a byte-order mark, as some Windows editors save them, is read as usual. It used to fail on line 1 with "this entry has no date line above it" (#99).
++
++## [0.3.1] - 2026-08-17
++
++### Fixed
++
++- `--round-up` no longer adds a step to an entry that is already a whole number of steps, such as 30 minutes rounded up to 15 (#80).
++
++## [0.3.0] - 2026-07-27
++
++### Added
++
++- `--this-week`, `--last-week`, `--this-month` and `--last-month`, counted from today (#71).
++- `--by tag`, with entries that have no tags in a group of their own (#66).
++
++### Changed
++
++- hourline is now three crates: `hourline-core` reads timesheets, `hourline-report` builds reports and `hourline-cli` is the command. Code that used the old `hourline` crate uses `hourline-core` and `hourline-report` instead (#64).
++
++## [0.2.0] - 2026-06-08
++
++### Added
++
++- Durations written as `1:30` and `1.5h`, as well as `1h30m` (#41).
++- `--round` and `--round-up` (#45).
++
++## [0.1.0] - 2026-05-04
++
++The first release: reading timesheets, and `hourline report` by day, week, month, client and project.
+diff --git a/CONTRIBUTING.md b/CONTRIBUTING.md
+new file mode 100644
+index 0000000..94f7b1b
+--- /dev/null
++++ b/CONTRIBUTING.md
+@@ -0,0 +1,43 @@
++# Contributing to hourline
++
++Thanks for helping. hourline is small, and these rules are how it stays easy to work on. Most of them exist because we once did the opposite.
++
++## Choosing something to work on
++
++- **Pick an issue that is ready.** An issue is ready when a maintainer has confirmed it (for a bug, reproduced it), nobody is assigned to it, and nothing on it is waiting for a decision or for more information. `help wanted` means we would welcome a pull request, but read the comments as well as the labels.
++- **Say you're taking it.** Comment on the issue before you start, so that two people don't do the same work. A maintainer will assign it to you.
++- **`needs decision` means wait.** We'll say on the issue when the design is settled. A pull request that picks a design for us will probably be closed.
++- **Big issues get split first.** If an issue is labelled `epic`, or a maintainer says it needs breaking down, help with the plan on the issue rather than opening one large pull request.
++
++## Before you open a pull request
++
++1. **Fix it where the mistake is.** If the output is wrong because a function further down gives a wrong answer, fix that function, not the code that prints its answer. A workaround where the symptom shows leaves the cause for the next person to trip over.
++2. **Bring the callers along.** If your change alters what a public function returns, find everything in the workspace that calls it (`hourline-report` and `hourline-cli` both use `hourline-core`) and check each one still does the right thing. Fix the ones that don't in the same pull request.
++3. **Every fix comes with a test.** A bug fix must include a test that fails without the fix and passes with it, through the public API. Put it in the `tests/` file for the area, or a new one. Name tests after the behaviour they protect, not the issue: `minutes_only_amounts_parse`, not `test_issue_57`.
++4. **Add a changelog entry.** Anything a user could notice goes in `CHANGELOG.md` under `## [Unreleased]`, beneath `### Added`, `### Changed` or `### Fixed` (add the heading if it isn't there). One bullet per change, written for people who use hourline: say what was wrong from their side, not which function you edited, and end the bullet with the issue's number in brackets, like `(#57)`. Don't touch the sections for released versions, and don't change the version number; that happens at release time.
++5. **No new dependencies** without agreeing it on an issue first. Every crate's `[dependencies]` holds only the other hourline crates, and that is on purpose.
++6. **Keep the public API compatible.** The three crates are published, and other people's code calls them. In a minor release, add rather than change: a new function, a new optional setting. To retire something, deprecate it first and remove it in the next major version.
++7. **Keep CI green.** CI runs these, and all of them must pass:
++
++   ```
++   cargo fmt --all --check
++   cargo clippy --workspace --all-targets -- -D warnings
++   cargo test --workspace
++   cargo test -p hourline-report --no-default-features
++   cargo +1.74 check --workspace --all-targets
++   ```
++
++   If clippy complains about code you didn't write, fix it anyway as part of your change; don't silence it with `#[allow]`. A newer toolchain adds lints from time to time, and a clean tree is easier than an argument about whose warning it is.
++
++   The minimum supported Rust version is 1.74, set once as `rust-version` in `[workspace.package]`. Don't use anything from a newer standard library, and don't raise it without agreeing it on an issue.
++
++## Commits and pull requests
++
++- **One change per commit**, with a subject line of the form `area: What the commit does (#57)`: the area is `core`, `report`, `cli`, `docs` or `ci`; the summary starts with a capital letter and a verb in the imperative, has no full stop, and keeps the whole line within 72 characters. The issue number goes at the end when there is one.
++- **Rebase, don't merge.** If `main` has moved on, rebase your branch onto it. We keep a linear history, so a pull request with merge commits in it will be asked to rebase.
++- **Describe the pull request** under four headings: *What changed*, *Why*, *How it was tested*, and a last line `Closes #57`.
++- **Never commit a secret.** No keys, tokens or passwords in the code, the tests or the history. Configuration that needs one reads it from the environment.
++
++## Reporting bugs
++
++The version, the command you ran, a cut-down timesheet that shows the problem, what you expected and what you got. If you can't share your timesheet, describe its shape: how many entries, which features of the format it uses.
+diff --git a/Cargo.toml b/Cargo.toml
+new file mode 100644
+index 0000000..c8f273d
+--- /dev/null
++++ b/Cargo.toml
+@@ -0,0 +1,31 @@
++[package]
++name = "l11-out-of-date"
++version.workspace = true
++edition.workspace = true
++rust-version.workspace = true
++license.workspace = true
++description = "The hourline workspace root: end-to-end tests that drive all three crates together"
++publish = false
++
++[lib]
++name = "hourline_workspace"
++path = "src/lib.rs"
++
++[features]
++default = ["csv"]
++csv = ["hourline-report/csv", "hourline-cli/csv"]
++
++[dependencies]
++hourline-core = { path = "crates/hourline-core", version = "0.4.0" }
++hourline-report = { path = "crates/hourline-report", version = "0.4.0", default-features = false }
++hourline-cli = { path = "crates/hourline-cli", version = "0.4.0", default-features = false }
++
++[workspace]
++members = ["crates/hourline-core", "crates/hourline-report", "crates/hourline-cli"]
++
++[workspace.package]
++version = "0.4.0"
++edition = "2021"
++rust-version = "1.74"
++license = "MIT OR Apache-2.0"
++repository = "https://git.example.org/hourline/hourline"
+diff --git a/README.md b/README.md
+new file mode 100644
+index 0000000..da0b0c4
+--- /dev/null
++++ b/README.md
+@@ -0,0 +1,98 @@
++# hourline
++
++Timesheets as plain text, and the reports you need from them: hours by project for an invoice, by week for a timesheet system, by tag to see where the reviews went.
++
++You keep your time in a text file, one day at a time:
++
++```
++2026-11-02 Mon
++09:00-10:30  acme/website   Header layout   #design
++10:45-12:15  acme/website   Header layout   #design
++1h           internal       Planning
++14:15-17:00  bramble/api    Pagination      #bug
++```
++
++and `hourline` adds it up:
++
++```
++$ hourline report --by week --then-by project samples/november.hours
++Mon 2 Nov 2026 to Wed 11 Nov 2026
++
++Week of Mon 2 Nov 2026  28h 15m
++  acme/app               9h 45m
++  acme/website           4h 30m
++  bramble/api           10h 15m
++  internal               3h 45m
++Week of Mon 9 Nov 2026  18h 30m
++  acme/app               6h 00m
++  acme/website           5h 00m
++  bramble/api            6h 30m
++  internal               1h 00m
++
++Total                   46h 45m
++```
++
++hourline has no dependencies, needs no network and keeps nothing anywhere but your file.
++
++## The timesheet format
++
++- A **date line** starts a day: `2026-11-02`, optionally followed by the day's name (`Mon` or `Monday`). If the name is there it must match the date, which catches a lot of copy-and-paste mistakes.
++- An **entry** belongs to the date line above it. It has a time, a project, and then anything you like as a description:
++  - the time is either a span of the clock, `09:00-10:30`, or an amount: `1h30m`, `2h`, `45m`, `1:30` and `1.5h` all mean what you would expect. An entry can't run past midnight; write it as two entries.
++  - the project is `client/project` (`acme/website`), or just a name (`internal`) for work with no client. Names use lower-case letters, digits, `-` and `_`.
++  - a word starting with `#` anywhere in the description is a tag: `#review`, `#bug`.
++- Blank lines are ignored, and so are lines starting with `#`.
++
++Mistakes are reported with the file and line: `november.hours: line 14: 2026-11-10 is a Tuesday, not a Wednesday`.
++
++## Commands
++
++```
++hourline report [options] <timesheet>...   the time, grouped
++hourline total  [options] <timesheet>...   just the total
++hourline check  <timesheet>...             look for mistakes and overlapping entries
++hourline help                              every option
++```
++
++`report` groups `--by` day, week, month, client, project (the default) or tag, and `--then-by` a second of those inside each group. Weeks run from Monday to Sunday, as in ISO 8601. Output is a text table, or `--format markdown` or `--format csv` (minutes and decimal hours, for a spreadsheet).
++
++`--this-week`, `--last-week`, `--this-month` and `--last-month` limit a report to those dates, counted from today; `--from` and `--to` take dates of your choosing. `--project acme` keeps one client's projects, and `--tag review` one tag's entries. `--round 15m` rounds each entry to the nearest quarter of an hour, and `--round-up 6m` rounds each one up to tenths of an hour.
++
++Use `-` as the timesheet to read standard input.
++
++## Installing
++
++```
++cargo install --path crates/hourline-cli
++```
++
++The CSV output is the `csv` feature, on by default. `--no-default-features` builds without it.
++
++## How the source is laid out
++
++hourline is a cargo workspace of three crates, each built on the one before:
++
++| Crate | What it does |
++| --- | --- |
++| `crates/hourline-core` | Reads timesheets. `Date`, `Weekday`, `TimeOfDay`, `Duration`, `Project`, `Entry`, `Timesheet`, `Filter` and the parse errors. Knows nothing about reports. |
++| `crates/hourline-report` | Groups and totals a `Timesheet` (`Report`, `ReportOptions`, `Grouping`, `Rounding`) and renders a report as text, Markdown or CSV (`Format`). |
++| `crates/hourline-cli` | The `hourline` command: reading the command line, the periods such as `--this-week`, and running each command. `main.rs` is a thin wrapper around the library's `run`, so the command can be tested without starting a process. |
++
++The package at the root of the workspace isn't published. It holds the end-to-end tests in `tests/`, which drive all three crates together. `samples/` has a timesheet to try the commands on.
++
++Inside each crate there is one module per type or job (`date.rs`, `duration.rs`, `grouping.rs`, `render/text.rs` and so on), with its unit tests at the bottom of the file. `cargo doc --workspace --no-deps --open` builds the API documentation for all three.
++
++## Building and testing
++
++```
++cargo build
++cargo test --workspace
++```
++
++`cargo test` on its own runs only the root package's end-to-end tests; `--workspace` adds each crate's unit tests and doc tests.
++
++## Contributing
++
++See [CONTRIBUTING.md](CONTRIBUTING.md). Changes are listed in [CHANGELOG.md](CHANGELOG.md).
++
++hourline is dual-licensed under MIT or Apache-2.0, at your option.
+diff --git a/REVIEW.md b/REVIEW.md
+new file mode 100644
+index 0000000..7a89e54
+--- /dev/null
++++ b/REVIEW.md
+@@ -0,0 +1,49 @@
++# Pull request #152: Give `hourline total` in decimal hours too
++
++Exported from the tracker on 2026-12-04.
++
++- **Branch:** `decimal-total` into `main`, opened by you (`jfairley`) on 2026-11-17
++- **Commits:** 4
++- **Checks:** all passed on 2026-11-27 (lint, test on Linux, macOS and Windows, features, msrv), against `main` as it was then
++- **Merging:** *This branch has conflicts that must be resolved.*
++
++## Description
++
++### What changed
++
++`hourline total` prints the time in decimal hours as well, in brackets straight after the hours and minutes:
++
++```
++$ hourline total samples/november.hours
++46h 45m (46.75 hours)
++$ hourline total --last-week samples/november.hours
++28h 15m (28.25 hours) from Mon 2 Nov 2026 to Sun 8 Nov 2026
++```
++
++### Why
++
++Invoices and most timesheet systems want decimal hours. Until now the only way to get them was a Markdown or CSV report, and then finding the total in it. Part of the invoicing work in #97.
++
++### How it was tested
++
++Two new end-to-end tests in `tests/cli.rs`, one with a period, and the unit test of `total` in `commands.rs` updated. `cargo test --workspace`, clippy and rustfmt as CONTRIBUTING.md lists them, all clean.
++
++## Conversation
++
++**tbirchwood** reviewed on 2026-11-26
++
++> The code's fine. Two things on the README: say what the decimal figure is for, and show the command and its output rather than describing it. People copy those.
++
++**jfairley** on 2026-11-27
++
++> Done in the last commit.
++
++**tbirchwood** on 2026-11-27
++
++> Thanks, that's everything from me. I'll merge it once I'm back next week.
++
++**nashdown** on 2026-12-04
++
++> Sorry this sat for a week. `main` has moved on since: three pull requests went in, and #156 changed `hourline total` too, so the branch conflicts now. Could you rebase it onto `main`? We keep a linear history and don't merge `main` into branches (CONTRIBUTING.md). Both changes need to survive: your decimal hours and #156's, with your hours straight after the time, as in your description.
++>
++> While you're in there, please squash "fix typo" and "address review comments" into the commits they fix, so that every commit on `main` says what it does in the project's form. Run CI's commands before you push; I'll merge when it's green.
+diff --git a/crates/hourline-cli/Cargo.toml b/crates/hourline-cli/Cargo.toml
+new file mode 100644
+index 0000000..aee07a9
+--- /dev/null
++++ b/crates/hourline-cli/Cargo.toml
+@@ -0,0 +1,21 @@
++[package]
++name = "hourline-cli"
++version.workspace = true
++edition.workspace = true
++rust-version.workspace = true
++license.workspace = true
++repository.workspace = true
++description = "The hourline command: reports on plain-text timesheets"
++
++[[bin]]
++name = "hourline"
++path = "src/main.rs"
++
++[features]
++default = ["csv"]
++# `--format csv`, through hourline-report's own `csv` feature.
++csv = ["hourline-report/csv"]
++
++[dependencies]
++hourline-core = { path = "../hourline-core", version = "0.4.0" }
++hourline-report = { path = "../hourline-report", version = "0.4.0", default-features = false }
+diff --git a/crates/hourline-cli/src/args.rs b/crates/hourline-cli/src/args.rs
+new file mode 100644
+index 0000000..67718f1
+--- /dev/null
++++ b/crates/hourline-cli/src/args.rs
+@@ -0,0 +1,247 @@
++//! Reading the command line.
++
++use hourline_core::{Date, Duration};
++use hourline_report::{Format, Grouping, Rounding};
++
++use crate::error::CliError;
++use crate::period::Period;
++
++/// What `hourline help` prints.
++pub const USAGE: &str = "\
++Usage: hourline <command> [options] <timesheet>...
++
++Commands:
++  report    Total the time in the timesheets, grouped
++  total     Print the total time in the timesheets
++  check     Check the timesheets for mistakes and overlapping entries
++  help      Show this message
++  version   Show the version
++
++Use - as a timesheet to read it from standard input.
++
++Options for report and total:
++  --by <grouping>        day, week, month, client, project (the default) or tag
++  --then-by <grouping>   group each group again
++  --format <format>      text (the default), markdown or csv
++  --from <date>          leave out entries before this date (YYYY-MM-DD)
++  --to <date>            leave out entries after this date
++  --this-week, --last-week, --this-month, --last-month
++                         only the entries in that week (Monday to Sunday)
++                         or calendar month
++  --project <name>       only this project, or every project of this client
++  --tag <tag>            only the entries with this tag
++  --round <duration>     round each entry to the nearest 15m, 6m, ...
++  --round-up <duration>  round each entry up to 15m, 6m, ...
++";
++
++/// A command, read from the command line.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub enum Command {
++    /// `hourline report`: the time grouped and rendered.
++    Report(ReportArgs),
++    /// `hourline total`: one line with the total.
++    Total(ReportArgs),
++    /// `hourline check`: look for mistakes without reporting.
++    Check {
++        /// The timesheets to check.
++        files: Vec<String>,
++    },
++    /// `hourline help`.
++    Help,
++    /// `hourline version`.
++    Version,
++}
++
++/// The options `report` and `total` take.
++#[derive(Debug, Clone, Default, PartialEq, Eq)]
++pub struct ReportArgs {
++    /// The timesheets to read, `-` for standard input.
++    pub files: Vec<String>,
++    /// `--by`.
++    pub grouping: Grouping,
++    /// `--then-by`.
++    pub then_by: Option<Grouping>,
++    /// `--format`.
++    pub format: Format,
++    /// `--this-week` and the like, or `--from` and `--to`.
++    pub period: Option<Period>,
++    /// `--project`.
++    pub project: Option<String>,
++    /// `--tag`.
++    pub tag: Option<String>,
++    /// `--round` or `--round-up`.
++    pub rounding: Rounding,
++}
++
++impl Command {
++    /// Reads `args`, not including the program's own name.
++    pub fn parse<S: AsRef<str>>(args: &[S]) -> Result<Command, CliError> {
++        let mut args = args.iter().map(AsRef::as_ref);
++        let Some(name) = args.next() else {
++            return Err(usage("no command given"));
++        };
++        match name {
++            "report" => Ok(Command::Report(report_args(args)?)),
++            "total" => Ok(Command::Total(report_args(args)?)),
++            "check" => {
++                let files: Vec<String> = args.map(str::to_string).collect();
++                if let Some(option) = files.iter().find(|file| file.starts_with("--")) {
++                    return Err(usage(&format!(
++                        "`check` takes no options, only timesheets, not `{option}`"
++                    )));
++                }
++                if files.is_empty() {
++                    return Err(no_timesheet());
++                }
++                Ok(Command::Check { files })
++            }
++            "help" | "--help" | "-h" => Ok(Command::Help),
++            "version" | "--version" | "-V" => Ok(Command::Version),
++            other => Err(usage(&format!("`{other}` is not a command"))),
++        }
++    }
++}
++
++/// Reads the options and timesheets after `report` or `total`.
++fn report_args<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<ReportArgs, CliError> {
++    let mut parsed = ReportArgs::default();
++    let mut from = None;
++    let mut to = None;
++    while let Some(arg) = args.next() {
++        match arg {
++            "--by" => parsed.grouping = value(&mut args, arg)?.parse().map_err(invalid)?,
++            "--then-by" => parsed.then_by = Some(value(&mut args, arg)?.parse().map_err(invalid)?),
++            "--format" => parsed.format = value(&mut args, arg)?.parse().map_err(invalid)?,
++            "--from" => from = Some(date(value(&mut args, arg)?)?),
++            "--to" => to = Some(date(value(&mut args, arg)?)?),
++            "--this-week" => set_period(&mut parsed.period, Period::ThisWeek)?,
++            "--last-week" => set_period(&mut parsed.period, Period::LastWeek)?,
++            "--this-month" => set_period(&mut parsed.period, Period::ThisMonth)?,
++            "--last-month" => set_period(&mut parsed.period, Period::LastMonth)?,
++            "--project" => parsed.project = Some(value(&mut args, arg)?.to_string()),
++            "--tag" => parsed.tag = Some(value(&mut args, arg)?.to_string()),
++            "--round" => parsed.rounding = Rounding::Nearest(step(value(&mut args, arg)?)?),
++            "--round-up" => parsed.rounding = Rounding::Up(step(value(&mut args, arg)?)?),
++            option if option.starts_with("--") => {
++                return Err(usage(&format!("`{option}` is not an option")));
++            }
++            file => parsed.files.push(file.to_string()),
++        }
++    }
++    if from.is_some() || to.is_some() {
++        set_period(&mut parsed.period, Period::Between { from, to })?;
++    }
++    if parsed.then_by == Some(parsed.grouping) {
++        return Err(usage("`--then-by` must be different from `--by`"));
++    }
++    if parsed.files.is_empty() {
++        return Err(no_timesheet());
++    }
++    Ok(parsed)
++}
++
++/// The value after `option`, or an error saying it is missing.
++fn value<'a>(args: &mut impl Iterator<Item = &'a str>, option: &str) -> Result<&'a str, CliError> {
++    args.next()
++        .ok_or_else(|| usage(&format!("`{option}` needs a value after it")))
++}
++
++/// Sets the report's period, unless another option has already set one.
++fn set_period(period: &mut Option<Period>, chosen: Period) -> Result<(), CliError> {
++    if period.is_some() {
++        return Err(usage(
++            "give only one of --this-week, --last-week, --this-month, --last-month \
++             and --from/--to",
++        ));
++    }
++    *period = Some(chosen);
++    Ok(())
++}
++
++/// A date given to `--from` or `--to`.
++fn date(text: &str) -> Result<Date, CliError> {
++    text.parse().map_err(invalid)
++}
++
++/// A rounding step: a duration of at least a minute.
++fn step(text: &str) -> Result<Duration, CliError> {
++    let step: Duration = text.parse().map_err(invalid)?;
++    if step.is_zero() {
++        return Err(usage("a rounding step must be at least 1m"));
++    }
++    Ok(step)
++}
++
++fn usage(message: &str) -> CliError {
++    CliError::Usage(message.to_string())
++}
++
++fn invalid(error: impl std::fmt::Display) -> CliError {
++    CliError::Usage(error.to_string())
++}
++
++fn no_timesheet() -> CliError {
++    usage("no timesheet given: name one, or use - for standard input")
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn parse(args: &str) -> Result<Command, CliError> {
++        Command::parse(&args.split_whitespace().collect::<Vec<_>>())
++    }
++
++    fn report(args: &str) -> ReportArgs {
++        match parse(args) {
++            Ok(Command::Report(args)) => args,
++            other => panic!("expected a report, got {other:?}"),
++        }
++    }
++
++    #[test]
++    fn reads_a_report_with_options() {
++        let args = report("report --by week --then-by project --round-up 15m a.hours b.hours");
++        assert_eq!(args.grouping, Grouping::Week);
++        assert_eq!(args.then_by, Some(Grouping::Project));
++        assert_eq!(args.rounding, Rounding::Up(Duration::from_minutes(15)));
++        assert_eq!(args.files, ["a.hours", "b.hours"]);
++    }
++
++    #[test]
++    fn puts_from_and_to_together() {
++        let args = report("report --to 2026-11-30 -");
++        assert_eq!(
++            args.period,
++            Some(Period::Between {
++                from: None,
++                to: Some("2026-11-30".parse().unwrap())
++            })
++        );
++    }
++
++    #[test]
++    fn refuses_two_periods() {
++        assert!(matches!(
++            parse("report --this-week --from 2026-11-01 -"),
++            Err(CliError::Usage(_))
++        ));
++    }
++
++    #[test]
++    fn explains_what_is_wrong() {
++        let message = |args| parse(args).unwrap_err().to_string();
++        assert_eq!(message(""), "no command given");
++        assert_eq!(message("report --by"), "`--by` needs a value after it");
++        assert_eq!(message("report --colour -"), "`--colour` is not an option");
++        assert_eq!(
++            message("total"),
++            "no timesheet given: name one, or use - for standard input"
++        );
++        assert_eq!(
++            message("report --round 0m -"),
++            "a rounding step must be at least 1m"
++        );
++        assert_eq!(message("export"), "`export` is not a command");
++    }
++}
+diff --git a/crates/hourline-cli/src/commands.rs b/crates/hourline-cli/src/commands.rs
+new file mode 100644
+index 0000000..bc90f5a
+--- /dev/null
++++ b/crates/hourline-cli/src/commands.rs
+@@ -0,0 +1,211 @@
++//! What each command does.
++
++use std::fs;
++
++use hourline_core::{Filter, Timesheet};
++use hourline_report::{Report, ReportOptions};
++
++use crate::args::{Command, ReportArgs, USAGE};
++use crate::error::CliError;
++use crate::Io;
++
++/// The name a timesheet read from standard input goes by in messages.
++const STDIN_NAME: &str = "standard input";
++
++/// Runs `command`.
++pub(crate) fn execute(command: &Command, io: &mut Io<'_>) -> Result<(), CliError> {
++    match command {
++        Command::Report(args) => report(args, io),
++        Command::Total(args) => total(args, io),
++        Command::Check { files } => check(files, io),
++        Command::Help => Ok(io.stdout.write_all(USAGE.as_bytes())?),
++        Command::Version => Ok(writeln!(
++            io.stdout,
++            "hourline {}",
++            env!("CARGO_PKG_VERSION")
++        )?),
++    }
++}
++
++/// `hourline report`: the report, in the format asked for.
++fn report(args: &ReportArgs, io: &mut Io<'_>) -> Result<(), CliError> {
++    let sheet = load_all(&args.files, io)?;
++    let report = Report::build(&sheet, &options(args, io));
++    io.stdout
++        .write_all(args.format.render(&report).as_bytes())?;
++    Ok(())
++}
++
++/// `hourline total`: the total, and the dates it covers when a period was
++/// given.
++fn total(args: &ReportArgs, io: &mut Io<'_>) -> Result<(), CliError> {
++    let sheet = load_all(&args.files, io)?;
++    let report = Report::build(&sheet, &options(args, io));
++    match report.range {
++        Some(range) if args.period.is_some() => writeln!(
++            io.stdout,
++            "{} from {} to {}",
++            report.total,
++            range.start().long(),
++            range.end().long()
++        )?,
++        _ => writeln!(io.stdout, "{}", report.total)?,
++    }
++    Ok(())
++}
++
++/// `hourline check`: reads each timesheet, says how much is in it, and lists
++/// any entries that overlap. Overlaps make the command fail, so that a
++/// script or a pre-commit hook can stop on them.
++fn check(files: &[String], io: &mut Io<'_>) -> Result<(), CliError> {
++    let mut overlaps = 0;
++    for file in files {
++        let sheet = load(file, io)?;
++        let name = display_name(file);
++        writeln!(
++            io.stdout,
++            "{name}: {} on {}, {} in all",
++            counted(sheet.len(), "entry", "entries"),
++            counted(sheet.days(), "day", "days"),
++            sheet.total()
++        )?;
++        for overlap in sheet.overlaps() {
++            overlaps += 1;
++            writeln!(
++                io.stdout,
++                "{name}: line {} overlaps line {} on {}",
++                overlap.second.line,
++                overlap.first.line,
++                overlap.first.date.long()
++            )?;
++        }
++    }
++    match overlaps {
++        0 => Ok(()),
++        count => Err(CliError::Overlaps { count }),
++    }
++}
++
++/// The report options the command line asks for.
++fn options(args: &ReportArgs, io: &Io<'_>) -> ReportOptions {
++    let (from, to) = match args.period {
++        Some(period) => period.bounds(io.today),
++        None => (None, None),
++    };
++    ReportOptions {
++        grouping: args.grouping,
++        then_by: args.then_by,
++        rounding: args.rounding,
++        filter: Filter {
++            from,
++            to,
++            project: args.project.clone(),
++            tag: args
++                .tag
++                .as_ref()
++                .map(|tag| tag.trim_start_matches('#').to_string()),
++        },
++    }
++}
++
++/// Reads every timesheet in `files` into one.
++fn load_all(files: &[String], io: &mut Io<'_>) -> Result<Timesheet, CliError> {
++    let mut sheet = Timesheet::default();
++    for file in files {
++        sheet.extend(load(file, io)?);
++    }
++    Ok(sheet)
++}
++
++/// Reads one timesheet, from standard input when it is `-`.
++fn load(file: &str, io: &mut Io<'_>) -> Result<Timesheet, CliError> {
++    let read_error = |source| CliError::Read {
++        path: display_name(file).to_string(),
++        source,
++    };
++    let text = if file == "-" {
++        let mut text = String::new();
++        io.stdin.read_to_string(&mut text).map_err(read_error)?;
++        text
++    } else {
++        fs::read_to_string(file).map_err(read_error)?
++    };
++    Timesheet::parse(&text).map_err(|source| CliError::Parse {
++        path: display_name(file).to_string(),
++        source,
++    })
++}
++
++/// `count` and the noun for that many, such as "1 entry" or "2 entries".
++fn counted(count: usize, one: &str, many: &str) -> String {
++    format!("{count} {}", if count == 1 { one } else { many })
++}
++
++/// How a timesheet is named in messages.
++fn display_name(file: &str) -> &str {
++    if file == "-" {
++        STDIN_NAME
++    } else {
++        file
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn run(args: &[&str], stdin: &str) -> (Result<(), CliError>, String) {
++        let mut stdin = stdin.as_bytes();
++        let mut stdout = Vec::new();
++        let mut io = Io {
++            stdin: &mut stdin,
++            stdout: &mut stdout,
++            today: "2026-11-04".parse().unwrap(),
++        };
++        let result = crate::run(args, &mut io);
++        (result, String::from_utf8(stdout).unwrap())
++    }
++
++    #[test]
++    fn check_lists_overlapping_entries_and_fails() {
++        let (result, output) = run(
++            &["check", "-"],
++            "2026-11-02\n09:00-10:30 acme/website\n10:00-11:00 internal\n",
++        );
++        assert_eq!(
++            output,
++            "standard input: 2 entries on 1 day, 2h 30m in all\n\
++             standard input: line 3 overlaps line 2 on Mon 2 Nov 2026\n"
++        );
++        assert_eq!(
++            result.unwrap_err().to_string(),
++            "found 1 pair of overlapping entries"
++        );
++    }
++
++    #[test]
++    fn names_the_timesheet_with_the_mistake() {
++        let (result, _) = run(&["total", "-"], "2026-11-02\n1h Acme\n");
++        assert_eq!(
++            result.unwrap_err().to_string(),
++            "standard input: line 2: `Acme` is not a project: use lower-case letters, digits, \
++             `-` and `_`, as in `client/project`"
++        );
++    }
++
++    #[test]
++    fn says_which_file_cannot_be_read() {
++        let (result, _) = run(&["total", "no-such-file.hours"], "");
++        let message = result.unwrap_err().to_string();
++        assert!(
++            message.starts_with("cannot read no-such-file.hours: "),
++            "{message}"
++        );
++    }
++
++    #[test]
++    fn total_names_its_dates_when_given_a_period() {
++        let (_, output) = run(&["total", "--this-month", "-"], "2026-11-02\n1h internal\n");
++        assert_eq!(output, "1h 00m from Sun 1 Nov 2026 to Mon 30 Nov 2026\n");
++    }
++}
+diff --git a/crates/hourline-cli/src/error.rs b/crates/hourline-cli/src/error.rs
+new file mode 100644
+index 0000000..3c5915f
+--- /dev/null
++++ b/crates/hourline-cli/src/error.rs
+@@ -0,0 +1,78 @@
++//! What can go wrong when the command runs.
++
++use std::error::Error;
++use std::fmt;
++use std::io;
++
++use hourline_core::ParseError;
++
++/// Why the command failed. `main.rs` prints it after `hourline: ` and exits
++/// with [`CliError::exit_code`].
++#[derive(Debug)]
++pub enum CliError {
++    /// The command line was wrong.
++    Usage(String),
++    /// A timesheet couldn't be read.
++    Read {
++        /// The timesheet, as it was named on the command line.
++        path: String,
++        /// Why it couldn't be read.
++        source: io::Error,
++    },
++    /// A timesheet has a mistake in it.
++    Parse {
++        /// The timesheet, as it was named on the command line, or
++        /// "standard input".
++        path: String,
++        /// The mistake, and its line.
++        source: ParseError,
++    },
++    /// The output couldn't be written.
++    Write(io::Error),
++    /// `check` found entries that overlap.
++    Overlaps {
++        /// How many pairs of entries overlap.
++        count: usize,
++    },
++}
++
++impl CliError {
++    /// The process's exit code for this error: 2 for a mistake on the
++    /// command line, 1 for anything else.
++    pub fn exit_code(&self) -> u8 {
++        match self {
++            CliError::Usage(_) => 2,
++            _ => 1,
++        }
++    }
++}
++
++impl fmt::Display for CliError {
++    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
++        match self {
++            CliError::Usage(message) => f.write_str(message),
++            CliError::Read { path, source } => write!(f, "cannot read {path}: {source}"),
++            CliError::Parse { path, source } => write!(f, "{path}: {source}"),
++            CliError::Write(source) => write!(f, "cannot write the output: {source}"),
++            CliError::Overlaps { count: 1 } => f.write_str("found 1 pair of overlapping entries"),
++            CliError::Overlaps { count } => write!(f, "found {count} pairs of overlapping entries"),
++        }
++    }
++}
++
++impl Error for CliError {
++    fn source(&self) -> Option<&(dyn Error + 'static)> {
++        match self {
++            CliError::Read { source, .. } | CliError::Write(source) => Some(source),
++            CliError::Parse { source, .. } => Some(source),
++            CliError::Usage(_) | CliError::Overlaps { .. } => None,
++        }
++    }
++}
++
++impl From<io::Error> for CliError {
++    /// An I/O error that isn't reading a timesheet is writing the output.
++    fn from(error: io::Error) -> CliError {
++        CliError::Write(error)
++    }
++}
+diff --git a/crates/hourline-cli/src/lib.rs b/crates/hourline-cli/src/lib.rs
+new file mode 100644
+index 0000000..5b07c5c
+--- /dev/null
++++ b/crates/hourline-cli/src/lib.rs
+@@ -0,0 +1,52 @@
++//! The `hourline` command, as a library.
++//!
++//! Everything the command does is in [`run`], which takes its arguments, its
++//! input and output, and today's date from the caller. `main.rs` passes the
++//! real ones; tests pass their own, so that nothing depends on the clock or
++//! the terminal.
++//!
++//! ```
++//! use hourline_cli::{run, Io};
++//!
++//! let mut stdin = "2026-11-02\n09:00-10:30 acme/website Header\n".as_bytes();
++//! let mut stdout = Vec::new();
++//! let mut io = Io {
++//!     stdin: &mut stdin,
++//!     stdout: &mut stdout,
++//!     today: "2026-11-04".parse()?,
++//! };
++//! run(&["total", "-"], &mut io)?;
++//! assert_eq!(String::from_utf8(stdout)?, "1h 30m\n");
++//! # Ok::<(), Box<dyn std::error::Error>>(())
++//! ```
++
++use std::io::{Read, Write};
++
++use hourline_core::Date;
++
++mod args;
++mod commands;
++mod error;
++mod period;
++
++pub use args::{Command, ReportArgs, USAGE};
++pub use error::CliError;
++pub use period::Period;
++
++/// Where a run of the command reads from and writes to, and what day it
++/// thinks it is.
++pub struct Io<'a> {
++    /// Read when a timesheet is named `-`.
++    pub stdin: &'a mut dyn Read,
++    /// Where reports and messages go. Errors are returned, not written.
++    pub stdout: &'a mut dyn Write,
++    /// The date `--this-week` and friends count from.
++    pub today: Date,
++}
++
++/// Runs the command with `args`, not including the program's own name, as
++/// in `["report", "--by", "week", "november.hours"]`.
++pub fn run<S: AsRef<str>>(args: &[S], io: &mut Io<'_>) -> Result<(), CliError> {
++    let command = Command::parse(args)?;
++    commands::execute(&command, io)
++}
+diff --git a/crates/hourline-cli/src/main.rs b/crates/hourline-cli/src/main.rs
+new file mode 100644
+index 0000000..db8ee1d
+--- /dev/null
++++ b/crates/hourline-cli/src/main.rs
+@@ -0,0 +1,37 @@
++//! The `hourline` command. Everything it does is in the library's `run`;
++//! this only connects it to the real command line, terminal and clock.
++
++use std::io;
++use std::process::ExitCode;
++use std::time::{SystemTime, UNIX_EPOCH};
++
++use hourline_cli::{run, Io};
++use hourline_core::Date;
++
++fn main() -> ExitCode {
++    let args: Vec<String> = std::env::args().skip(1).collect();
++    let mut stdin = io::stdin().lock();
++    let mut stdout = io::stdout().lock();
++    let mut io = Io {
++        stdin: &mut stdin,
++        stdout: &mut stdout,
++        today: today(),
++    };
++    match run(&args, &mut io) {
++        Ok(()) => ExitCode::SUCCESS,
++        Err(error) => {
++            eprintln!("hourline: {error}");
++            ExitCode::from(error.exit_code())
++        }
++    }
++}
++
++/// Today's date, by the clock in UTC. Near midnight that can be a day out
++/// from the local date, which only matters to `--this-week` and friends.
++fn today() -> Date {
++    let seconds = SystemTime::now()
++        .duration_since(UNIX_EPOCH)
++        .map_or(0, |since| since.as_secs());
++    let days = i64::try_from(seconds / 86_400).unwrap_or_default();
++    Date::from_days_since_epoch(days).expect("the clock is between the years 1 and 9999")
++}
+diff --git a/crates/hourline-cli/src/period.rs b/crates/hourline-cli/src/period.rs
+new file mode 100644
+index 0000000..3b2fd37
+--- /dev/null
++++ b/crates/hourline-cli/src/period.rs
+@@ -0,0 +1,89 @@
++//! The periods a report can be limited to, counted from today.
++
++use hourline_core::{Date, DateRange};
++
++/// The dates a report is limited to, as the command line gives them.
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub enum Period {
++    /// `--this-week`: Monday to Sunday of the week today is in.
++    ThisWeek,
++    /// `--last-week`: the week before this one.
++    LastWeek,
++    /// `--this-month`: the calendar month today is in.
++    ThisMonth,
++    /// `--last-month`: the calendar month before this one.
++    LastMonth,
++    /// `--from` and `--to`, either of which may be left out.
++    Between {
++        /// The first date to include.
++        from: Option<Date>,
++        /// The last date to include.
++        to: Option<Date>,
++    },
++}
++
++impl Period {
++    /// The first and last dates of the period, counting from `today`. Either
++    /// end is `None` when the period leaves it open.
++    pub fn bounds(self, today: Date) -> (Option<Date>, Option<Date>) {
++        let range = match self {
++            Period::ThisWeek => week_of(today),
++            Period::LastWeek => week_of(today.add_days(-7)),
++            Period::ThisMonth => DateRange::month_of(today),
++            Period::LastMonth => DateRange::month_of(today.month_start().add_days(-1)),
++            Period::Between { from, to } => return (from, to),
++        };
++        (Some(range.start()), Some(range.end()))
++    }
++}
++
++/// The week `date` is in, Monday to Sunday.
++fn week_of(date: Date) -> DateRange {
++    // Reports run Monday to Sunday.
++    let monday = date.week_start().add_days(1);
++    DateRange::new(monday, monday.add_days(6)).expect("a week ends after it starts")
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn date(text: &str) -> Date {
++        text.parse().unwrap()
++    }
++
++    fn bounds(period: Period, today: &str) -> (String, String) {
++        let (from, to) = period.bounds(date(today));
++        (from.unwrap().to_string(), to.unwrap().to_string())
++    }
++
++    #[test]
++    fn a_week_is_seven_days() {
++        let (from, to) = Period::ThisWeek.bounds(date("2026-11-04"));
++        assert_eq!(from.unwrap().days_until(to.unwrap()), 6);
++    }
++
++    #[test]
++    fn months_are_calendar_months() {
++        assert_eq!(
++            bounds(Period::ThisMonth, "2026-11-04"),
++            ("2026-11-01".to_string(), "2026-11-30".to_string())
++        );
++        assert_eq!(
++            bounds(Period::LastMonth, "2027-01-15"),
++            ("2026-12-01".to_string(), "2026-12-31".to_string())
++        );
++    }
++
++    #[test]
++    fn from_and_to_are_given_as_they_are() {
++        let period = Period::Between {
++            from: Some(date("2026-11-02")),
++            to: None,
++        };
++        assert_eq!(
++            period.bounds(date("2030-01-01")),
++            (Some(date("2026-11-02")), None)
++        );
++    }
++}
+diff --git a/crates/hourline-core/Cargo.toml b/crates/hourline-core/Cargo.toml
+new file mode 100644
+index 0000000..dafdbaf
+--- /dev/null
++++ b/crates/hourline-core/Cargo.toml
+@@ -0,0 +1,10 @@
++[package]
++name = "hourline-core"
++version.workspace = true
++edition.workspace = true
++rust-version.workspace = true
++license.workspace = true
++repository.workspace = true
++description = "Read plain-text timesheets: dates, times, durations, projects and entries"
++
++[dependencies]
+diff --git a/crates/hourline-core/src/date.rs b/crates/hourline-core/src/date.rs
+new file mode 100644
+index 0000000..7c038c6
+--- /dev/null
++++ b/crates/hourline-core/src/date.rs
+@@ -0,0 +1,437 @@
++//! Calendar dates, with no time of day and no time zone.
++
++use std::fmt;
++use std::ops::RangeInclusive;
++use std::str::FromStr;
++
++use crate::error::ErrorKind;
++use crate::parse::digits;
++
++/// A day of the week.
++///
++/// Weeks run from Monday to Sunday, as in ISO 8601, so the days order that
++/// way too: `Weekday::Monday < Weekday::Sunday`.
++#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
++pub enum Weekday {
++    /// The first day of the week.
++    Monday,
++    /// The second day of the week.
++    Tuesday,
++    /// The third day of the week.
++    Wednesday,
++    /// The fourth day of the week.
++    Thursday,
++    /// The fifth day of the week.
++    Friday,
++    /// The sixth day of the week.
++    Saturday,
++    /// The seventh and last day of the week.
++    Sunday,
++}
++
++impl Weekday {
++    /// Every day of the week, Monday first.
++    pub const ALL: [Weekday; 7] = [
++        Weekday::Monday,
++        Weekday::Tuesday,
++        Weekday::Wednesday,
++        Weekday::Thursday,
++        Weekday::Friday,
++        Weekday::Saturday,
++        Weekday::Sunday,
++    ];
++
++    /// How many days this is after Monday: 0 for Monday, 6 for Sunday.
++    pub fn days_from_monday(self) -> u8 {
++        self as u8
++    }
++
++    /// The day's name in full, such as "Monday".
++    pub fn name(self) -> &'static str {
++        match self {
++            Weekday::Monday => "Monday",
++            Weekday::Tuesday => "Tuesday",
++            Weekday::Wednesday => "Wednesday",
++            Weekday::Thursday => "Thursday",
++            Weekday::Friday => "Friday",
++            Weekday::Saturday => "Saturday",
++            Weekday::Sunday => "Sunday",
++        }
++    }
++
++    /// The first three letters of the day's name, such as "Mon".
++    pub fn short_name(self) -> &'static str {
++        &self.name()[..3]
++    }
++}
++
++impl fmt::Display for Weekday {
++    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
++        f.write_str(self.name())
++    }
++}
++
++impl FromStr for Weekday {
++    type Err = ErrorKind;
++
++    /// Reads a day's full name or its first three letters, in any case:
++    /// `Mon`, `monday` and `MONDAY` are all Monday.
++    fn from_str(text: &str) -> Result<Weekday, ErrorKind> {
++        Weekday::ALL
++            .into_iter()
++            .find(|day| {
++                text.eq_ignore_ascii_case(day.name()) || text.eq_ignore_ascii_case(day.short_name())
++            })
++            .ok_or_else(|| ErrorKind::InvalidWeekday(text.to_string()))
++    }
++}
++
++/// A calendar date, such as 2 November 2026.
++///
++/// Dates are written `YYYY-MM-DD` and order by time, earliest first. Years
++/// run from 1 to 9999, in the Gregorian calendar.
++///
++/// ```
++/// use hourline_core::{Date, Weekday};
++///
++/// let date: Date = "2026-11-02".parse()?;
++/// assert_eq!(date.weekday(), Weekday::Monday);
++/// assert_eq!(date.add_days(7).to_string(), "2026-11-09");
++/// assert_eq!(date.long().to_string(), "Mon 2 Nov 2026");
++/// # Ok::<(), hourline_core::ErrorKind>(())
++/// ```
++#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
++pub struct Date {
++    year: i32,
++    month: u8,
++    day: u8,
++}
++
++/// The years a [`Date`] can be in. Four digits are plenty for a timesheet.
++const YEARS: RangeInclusive<i32> = 1..=9999;
++
++const MONTH_NAMES: [&str; 12] = [
++    "January",
++    "February",
++    "March",
++    "April",
++    "May",
++    "June",
++    "July",
++    "August",
++    "September",
++    "October",
++    "November",
++    "December",
++];
++
++/// Days from 0000-03-01 to 1970-01-01, the day [`Date::days_since_epoch`]
++/// counts from.
++const EPOCH_OFFSET: i64 = 719_468;
++
++/// Days in 400 years of the Gregorian calendar, after which it repeats.
++const DAYS_PER_ERA: i64 = 146_097;
++
++impl Date {
++    /// The date with this year, month (1 to 12) and day of the month, or
++    /// `None` if there is no such day, such as 30 February.
++    pub fn new(year: i32, month: u8, day: u8) -> Option<Date> {
++        let valid = YEARS.contains(&year)
++            && (1..=12).contains(&month)
++            && (1..=days_in_month(year, month)).contains(&day);
++        valid.then_some(Date { year, month, day })
++    }
++
++    /// The year, such as 2026.
++    pub fn year(self) -> i32 {
++        self.year
++    }
++
++    /// The month, from 1 for January to 12 for December.
++    pub fn month(self) -> u8 {
++        self.month
++    }
++
++    /// The day of the month, from 1.
++    pub fn day(self) -> u8 {
++        self.day
++    }
++
++    /// The month's name in full, such as "November".
++    pub fn month_name(self) -> &'static str {
++        MONTH_NAMES[usize::from(self.month - 1)]
++    }
++
++    /// How many days this date is after 1 January 1970, which is day 0.
++    /// Earlier dates are negative.
++    pub fn days_since_epoch(self) -> i64 {
++        // Count years from March, so that a leap day falls at the end of one.
++        let month = i64::from(self.month);
++        let year = i64::from(self.year) - i64::from(month <= 2);
++        let era = year.div_euclid(400);
++        let year_of_era = year - era * 400;
++        let month_from_march = (month + 9) % 12;
++        let day_of_year = (153 * month_from_march + 2) / 5 + i64::from(self.day) - 1;
++        let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
++        era * DAYS_PER_ERA + day_of_era - EPOCH_OFFSET
++    }
++
++    /// The date that many days after 1 January 1970, or `None` if it falls
++    /// outside the years a `Date` can hold.
++    pub fn from_days_since_epoch(days: i64) -> Option<Date> {
++        let days = days.checked_add(EPOCH_OFFSET)?;
++        let era = days.div_euclid(DAYS_PER_ERA);
++        let day_of_era = days - era * DAYS_PER_ERA;
++        let year_of_era =
++            (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
++        let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
++        let month_from_march = (5 * day_of_year + 2) / 153;
++        let day = day_of_year - (153 * month_from_march + 2) / 5 + 1;
++        let month = if month_from_march < 10 {
++            month_from_march + 3
++        } else {
++            month_from_march - 9
++        };
++        let year = year_of_era + era * 400 + i64::from(month <= 2);
++        Date::new(
++            i32::try_from(year).ok()?,
++            u8::try_from(month).ok()?,
++            u8::try_from(day).ok()?,
++        )
++    }
++
++    /// The date `days` days later, or earlier for a negative number, or
++    /// `None` if that falls outside the years a `Date` can hold.
++    pub fn checked_add_days(self, days: i64) -> Option<Date> {
++        Date::from_days_since_epoch(self.days_since_epoch().checked_add(days)?)
++    }
++
++    /// The date `days` days later, or earlier for a negative number.
++    ///
++    /// # Panics
++    ///
++    /// If the result is outside the years 1 to 9999. Use
++    /// [`Date::checked_add_days`] where that could happen.
++    pub fn add_days(self, days: i64) -> Date {
++        self.checked_add_days(days)
++            .expect("a date between the years 1 and 9999")
++    }
++
++    /// How many days `later` is after this date; negative if it is before.
++    pub fn days_until(self, later: Date) -> i64 {
++        later.days_since_epoch() - self.days_since_epoch()
++    }
++
++    /// The day of the week this date falls on.
++    pub fn weekday(self) -> Weekday {
++        // Day zero, 1970-01-01, was a Thursday: three days after a Monday.
++        let from_monday = (self.days_since_epoch() + 3).rem_euclid(7);
++        Weekday::ALL[from_monday as usize]
++    }
++
++    /// The Monday that starts this date's week.
++    ///
++    /// Weeks run from Monday to Sunday, as in ISO 8601, so a Monday is its
++    /// own week start and a Sunday's is the Monday six days before it.
++    pub fn week_start(self) -> Date {
++        // Day zero, 1970-01-01, was a Thursday.
++        let into_week = (self.days_since_epoch() + 4).rem_euclid(7);
++        self.add_days(-into_week)
++    }
++
++    /// The first day of this date's month.
++    pub fn month_start(self) -> Date {
++        Date { day: 1, ..self }
++    }
++
++    /// The last day of this date's month.
++    pub fn month_end(self) -> Date {
++        Date {
++            day: days_in_month(self.year, self.month),
++            ..self
++        }
++    }
++
++    /// The date written out for people, such as "Mon 2 Nov 2026".
++    pub fn long(self) -> LongDate {
++        LongDate(self)
++    }
++}
++
++/// Whether `year` has a 29 February.
++fn is_leap_year(year: i32) -> bool {
++    year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
++}
++
++/// How many days `month` (1 to 12) has in `year`.
++fn days_in_month(year: i32, month: u8) -> u8 {
++    match month {
++        2 if is_leap_year(year) => 29,
++        2 => 28,
++        4 | 6 | 9 | 11 => 30,
++        _ => 31,
++    }
++}
++
++impl fmt::Display for Date {
++    /// Writes the date as `YYYY-MM-DD`, the form a timesheet uses.
++    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
++        write!(f, "{:04}-{:02}-{:02}", self.year, self.month, self.day)
++    }
++}
++
++impl FromStr for Date {
++    type Err = ErrorKind;
++
++    /// Reads a date written `YYYY-MM-DD`, such as `2026-11-02`.
++    fn from_str(text: &str) -> Result<Date, ErrorKind> {
++        let invalid = || ErrorKind::InvalidDate(text.to_string());
++        let bytes = text.as_bytes();
++        if !text.is_ascii() || bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
++            return Err(invalid());
++        }
++        let year = digits(&text[..4]).ok_or_else(invalid)?;
++        let month = digits(&text[5..7]).ok_or_else(invalid)?;
++        let day = digits(&text[8..]).ok_or_else(invalid)?;
++        // Four and two digits always fit.
++        Date::new(year as i32, month as u8, day as u8)
++            .ok_or_else(|| ErrorKind::NoSuchDate(text.to_string()))
++    }
++}
++
++/// A [`Date`] written out for people: "Mon 2 Nov 2026". Made by
++/// [`Date::long`].
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub struct LongDate(Date);
++
++impl fmt::Display for LongDate {
++    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
++        let date = self.0;
++        write!(
++            f,
++            "{} {} {} {}",
++            date.weekday().short_name(),
++            date.day,
++            &date.month_name()[..3],
++            date.year
++        )
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn date(text: &str) -> Date {
++        text.parse().unwrap()
++    }
++
++    #[test]
++    fn reads_and_writes_the_timesheet_form() {
++        assert_eq!(date("2026-11-02"), Date::new(2026, 11, 2).unwrap());
++        assert_eq!(date("0001-01-01").to_string(), "0001-01-01");
++        assert_eq!(date("2026-11-02").to_string(), "2026-11-02");
++    }
++
++    #[test]
++    fn refuses_text_that_is_not_a_date() {
++        for text in [
++            "",
++            "2026-1-02",
++            "2026/11/02",
++            "26-11-02",
++            "2026-11-+2",
++            "２026-11-02",
++        ] {
++            assert_eq!(
++                text.parse::<Date>(),
++                Err(ErrorKind::InvalidDate(text.to_string()))
++            );
++        }
++    }
++
++    #[test]
++    fn refuses_days_that_are_not_in_the_calendar() {
++        for text in [
++            "2026-02-29",
++            "2026-04-31",
++            "2026-13-01",
++            "2026-00-10",
++            "0000-01-01",
++        ] {
++            assert_eq!(
++                text.parse::<Date>(),
++                Err(ErrorKind::NoSuchDate(text.to_string()))
++            );
++        }
++        assert!(Date::new(2028, 2, 29).is_some());
++        assert!(Date::new(2100, 2, 29).is_none());
++        assert!(Date::new(2000, 2, 29).is_some());
++    }
++
++    #[test]
++    fn counts_days_from_the_epoch_both_ways() {
++        assert_eq!(date("1970-01-01").days_since_epoch(), 0);
++        assert_eq!(date("1969-12-31").days_since_epoch(), -1);
++        assert_eq!(date("2026-11-02").days_since_epoch(), 20_759);
++        for days in -719_000..2_932_000 {
++            if days % 997 == 0 {
++                let date = Date::from_days_since_epoch(days).unwrap();
++                assert_eq!(date.days_since_epoch(), days, "{date}");
++            }
++        }
++    }
++
++    #[test]
++    fn adds_days_across_months_and_years() {
++        assert_eq!(date("2026-12-31").add_days(1), date("2027-01-01"));
++        assert_eq!(date("2028-03-01").add_days(-1), date("2028-02-29"));
++        assert_eq!(date("2026-11-02").days_until(date("2026-12-25")), 53);
++        assert_eq!(date("9999-12-31").checked_add_days(1), None);
++    }
++
++    #[test]
++    fn knows_the_day_of_the_week() {
++        assert_eq!(date("1970-01-01").weekday(), Weekday::Thursday);
++        assert_eq!(date("2026-11-02").weekday(), Weekday::Monday);
++        assert_eq!(date("2026-11-08").weekday(), Weekday::Sunday);
++        assert_eq!(date("2000-02-29").weekday(), Weekday::Tuesday);
++    }
++
++    #[test]
++    fn week_start_is_never_after_the_date() {
++        let first = date("2026-10-01");
++        for offset in 0..60 {
++            let day = first.add_days(offset);
++            let start = day.week_start();
++            assert!(start <= day && start.days_until(day) < 7, "{day}");
++        }
++    }
++
++    #[test]
++    fn dates_in_one_week_share_a_start() {
++        let start = date("2026-11-04").week_start();
++        for offset in 0..7 {
++            assert_eq!(start.add_days(offset).week_start(), start);
++        }
++    }
++
++    #[test]
++    fn finds_the_ends_of_a_month() {
++        assert_eq!(date("2028-02-10").month_end(), date("2028-02-29"));
++        assert_eq!(date("2026-11-30").month_start(), date("2026-11-01"));
++    }
++
++    #[test]
++    fn writes_dates_out_for_people() {
++        assert_eq!(date("2026-11-02").long().to_string(), "Mon 2 Nov 2026");
++        assert_eq!(date("2026-05-31").long().to_string(), "Sun 31 May 2026");
++    }
++
++    #[test]
++    fn reads_weekday_names_in_either_length() {
++        assert_eq!("mon".parse(), Ok(Weekday::Monday));
++        assert_eq!("SUNDAY".parse(), Ok(Weekday::Sunday));
++        assert!("Mo".parse::<Weekday>().is_err());
++    }
++}
+diff --git a/crates/hourline-core/src/duration.rs b/crates/hourline-core/src/duration.rs
+new file mode 100644
+index 0000000..1fbfa16
+--- /dev/null
++++ b/crates/hourline-core/src/duration.rs
+@@ -0,0 +1,285 @@
++//! Amounts of time, to the minute.
++
++use std::fmt;
++use std::iter::Sum;
++use std::ops::{Add, AddAssign};
++use std::str::FromStr;
++
++use crate::error::ErrorKind;
++use crate::parse::digits;
++
++/// An amount of time, to the minute.
++///
++/// Timesheets write durations as `1h30m`, `2h`, `45m`, `1:30` or `1.5h`,
++/// which all read the same way, and a `Duration` is displayed as `1h 30m`,
++/// with the minutes in two digits whenever there are hours.
++///
++/// ```
++/// use hourline_core::Duration;
++///
++/// let long: Duration = "1h30m".parse()?;
++/// assert_eq!(long, "1.5h".parse()?);
++/// assert_eq!(long, "90m".parse()?);
++/// assert_eq!(long.to_string(), "1h 30m");
++/// assert_eq!(Duration::from_minutes(125).to_string(), "2h 05m");
++/// assert_eq!(long.decimal().to_string(), "1.50");
++/// # Ok::<(), hourline_core::ErrorKind>(())
++/// ```
++#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
++pub struct Duration {
++    minutes: u32,
++}
++
++impl Duration {
++    /// No time at all.
++    pub const ZERO: Duration = Duration { minutes: 0 };
++
++    /// A duration of `minutes` minutes.
++    pub const fn from_minutes(minutes: u32) -> Duration {
++        Duration { minutes }
++    }
++
++    /// A duration of `hours` whole hours.
++    pub const fn from_hours(hours: u32) -> Duration {
++        Duration {
++            minutes: hours * 60,
++        }
++    }
++
++    /// The whole duration in minutes.
++    pub fn minutes(self) -> u32 {
++        self.minutes
++    }
++
++    /// The duration as whole hours and the minutes left over, such as
++    /// `(1, 30)` for 90 minutes.
++    pub fn hours_and_minutes(self) -> (u32, u32) {
++        (self.minutes / 60, self.minutes % 60)
++    }
++
++    /// Whether this is no time at all.
++    pub fn is_zero(self) -> bool {
++        self.minutes == 0
++    }
++
++    /// The duration rounded up to a whole number of `step`s. A zero step
++    /// leaves it as it is.
++    ///
++    /// ```
++    /// use hourline_core::Duration;
++    ///
++    /// let quarter = Duration::from_minutes(15);
++    /// assert_eq!(Duration::from_minutes(16).round_up(quarter), Duration::from_minutes(30));
++    /// assert_eq!(Duration::from_minutes(30).round_up(quarter), Duration::from_minutes(30));
++    /// ```
++    pub fn round_up(self, step: Duration) -> Duration {
++        if step.is_zero() {
++            return self;
++        }
++        Duration::from_minutes(self.minutes.div_ceil(step.minutes) * step.minutes)
++    }
++
++    /// The duration rounded to the nearest whole number of `step`s, with
++    /// halves rounding up. A zero step leaves it as it is.
++    ///
++    /// ```
++    /// use hourline_core::Duration;
++    ///
++    /// let quarter = Duration::from_minutes(15);
++    /// assert_eq!(Duration::from_minutes(22).round_nearest(quarter), Duration::from_minutes(15));
++    /// assert_eq!(Duration::from_minutes(23).round_nearest(quarter), Duration::from_minutes(30));
++    /// ```
++    pub fn round_nearest(self, step: Duration) -> Duration {
++        if step.is_zero() {
++            return self;
++        }
++        let steps = (self.minutes * 2 + step.minutes) / (step.minutes * 2);
++        Duration::from_minutes(steps * step.minutes)
++    }
++
++    /// The duration as decimal hours to two places, for invoices and
++    /// spreadsheets: 1h 20m is `1.33`.
++    pub fn decimal(self) -> DecimalHours {
++        DecimalHours(self)
++    }
++}
++
++impl Add for Duration {
++    type Output = Duration;
++
++    fn add(self, other: Duration) -> Duration {
++        Duration::from_minutes(self.minutes + other.minutes)
++    }
++}
++
++impl AddAssign for Duration {
++    fn add_assign(&mut self, other: Duration) {
++        self.minutes += other.minutes;
++    }
++}
++
++impl Sum for Duration {
++    fn sum<I: Iterator<Item = Duration>>(durations: I) -> Duration {
++        durations.fold(Duration::ZERO, Add::add)
++    }
++}
++
++impl<'a> Sum<&'a Duration> for Duration {
++    fn sum<I: Iterator<Item = &'a Duration>>(durations: I) -> Duration {
++        durations.copied().sum()
++    }
++}
++
++impl fmt::Display for Duration {
++    /// Writes `45m` under an hour, and `1h 05m` from an hour up.
++    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
++        let text = match self.hours_and_minutes() {
++            (0, minutes) => format!("{minutes}m"),
++            (hours, minutes) => format!("{hours}h {minutes:02}m"),
++        };
++        // Through `pad`, so that widths and alignment work in tables.
++        f.pad(&text)
++    }
++}
++
++impl FromStr for Duration {
++    type Err = ErrorKind;
++
++    /// Reads `1h30m`, `1h`, `90m`, `1:30` or `1.5h`.
++    fn from_str(text: &str) -> Result<Duration, ErrorKind> {
++        let invalid = || ErrorKind::InvalidDuration(text.to_string());
++        let minutes = if let Some((hours, minutes)) = text.split_once(':') {
++            clock_form(hours, minutes)
++        } else if let Some(hours) = text.strip_suffix('h').filter(|hours| hours.contains('.')) {
++            decimal_form(hours)
++        } else {
++            unit_form(text)
++        };
++        minutes.map(Duration::from_minutes).ok_or_else(invalid)
++    }
++}
++
++/// Minutes in `H:MM`, given the text either side of the colon.
++fn clock_form(hours: &str, minutes: &str) -> Option<u32> {
++    if minutes.len() != 2 {
++        return None;
++    }
++    let minutes = digits(minutes).filter(|&minutes| minutes < 60)?;
++    digits(hours)?.checked_mul(60)?.checked_add(minutes)
++}
++
++/// Minutes in decimal hours such as `1.5` or `0.25`, rounded to the nearest
++/// minute. At most two decimal places.
++fn decimal_form(hours: &str) -> Option<u32> {
++    let (whole, fraction) = hours.split_once('.')?;
++    if fraction.is_empty() || fraction.len() > 2 {
++        return None;
++    }
++    let whole = if whole.is_empty() { 0 } else { digits(whole)? };
++    let scale = 10_u32.pow(fraction.len() as u32);
++    let fraction = digits(fraction)?;
++    let fraction_minutes = (fraction * 60 * 2 + scale) / (scale * 2);
++    whole.checked_mul(60)?.checked_add(fraction_minutes)
++}
++
++/// Minutes in `1h30m`, `1h` or `90m`. With hours given, the minutes must be
++/// under 60.
++fn unit_form(text: &str) -> Option<u32> {
++    let (hours, rest) = match text.split_once('h') {
++        Some((hours, rest)) => (Some(digits(hours)?), rest),
++        None => (None, text),
++    };
++    let minutes = match rest.strip_suffix('m') {
++        Some(minutes) => Some(digits(minutes)?),
++        None if rest.is_empty() => None,
++        None => return None,
++    };
++    match (hours, minutes) {
++        (None, None) => None,
++        (Some(hours), None) => hours.checked_mul(60),
++        (None, Some(minutes)) => Some(minutes),
++        (Some(hours), Some(minutes)) if minutes < 60 => hours.checked_mul(60)?.checked_add(minutes),
++        (Some(_), Some(_)) => None,
++    }
++}
++
++/// A [`Duration`] written as decimal hours to two places, such as `1.33`.
++/// Made by [`Duration::decimal`].
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub struct DecimalHours(Duration);
++
++impl fmt::Display for DecimalHours {
++    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
++        let hundredths = (u64::from(self.0.minutes) * 100 + 30) / 60;
++        let text = format!("{}.{:02}", hundredths / 100, hundredths % 100);
++        f.pad(&text)
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn minutes(text: &str) -> u32 {
++        text.parse::<Duration>().unwrap().minutes()
++    }
++
++    #[test]
++    fn reads_every_form_the_readme_lists() {
++        assert_eq!(minutes("1h30m"), 90);
++        assert_eq!(minutes("2h"), 120);
++        assert_eq!(minutes("45m"), 45);
++        assert_eq!(minutes("90m"), 90);
++        assert_eq!(minutes("1:30"), 90);
++        assert_eq!(minutes("1.5h"), 90);
++        assert_eq!(minutes("0.25h"), 15);
++        assert_eq!(minutes(".75h"), 45);
++        assert_eq!(minutes("1.33h"), 80);
++    }
++
++    #[test]
++    fn refuses_what_is_not_a_duration() {
++        for text in [
++            "", "h", "m", "1h90m", "1.h", "1.125h", "1:5", "1:60", "90", "1m30h", "-5m",
++        ] {
++            assert_eq!(
++                text.parse::<Duration>(),
++                Err(ErrorKind::InvalidDuration(text.to_string())),
++                "{text}"
++            );
++        }
++    }
++
++    #[test]
++    fn writes_minutes_alone_under_an_hour() {
++        assert_eq!(Duration::ZERO.to_string(), "0m");
++        assert_eq!(Duration::from_minutes(59).to_string(), "59m");
++        assert_eq!(Duration::from_minutes(60).to_string(), "1h 00m");
++        assert_eq!(format!("{:>8}", Duration::from_minutes(61)), "  1h 01m");
++    }
++
++    #[test]
++    fn writes_decimal_hours_to_two_places() {
++        assert_eq!(Duration::from_minutes(80).decimal().to_string(), "1.33");
++        assert_eq!(Duration::from_minutes(59).decimal().to_string(), "0.98");
++        assert_eq!(Duration::ZERO.decimal().to_string(), "0.00");
++    }
++
++    #[test]
++    fn rounds_with_a_step() {
++        let six = Duration::from_minutes(6);
++        assert_eq!(Duration::from_minutes(7).round_up(six).minutes(), 12);
++        assert_eq!(Duration::from_minutes(9).round_nearest(six).minutes(), 12);
++        assert_eq!(Duration::from_minutes(8).round_nearest(six).minutes(), 6);
++        assert_eq!(
++            Duration::from_minutes(7).round_up(Duration::ZERO).minutes(),
++            7
++        );
++    }
++
++    #[test]
++    fn adds_up() {
++        let total: Duration = [30, 45, 15].map(Duration::from_minutes).iter().sum();
++        assert_eq!(total, Duration::from_hours(1) + Duration::from_minutes(30));
++    }
++}
+diff --git a/crates/hourline-core/src/entry.rs b/crates/hourline-core/src/entry.rs
+new file mode 100644
+index 0000000..3cccdd5
+--- /dev/null
++++ b/crates/hourline-core/src/entry.rs
+@@ -0,0 +1,161 @@
++//! One line of work in a timesheet.
++
++use std::fmt;
++use std::str::FromStr;
++
++use crate::date::Date;
++use crate::duration::Duration;
++use crate::error::ErrorKind;
++use crate::parse::is_name;
++use crate::project::Project;
++use crate::time::TimeOfDay;
++
++/// How an entry's time was written down: as a span of the clock, or as an
++/// amount.
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub enum Logged {
++    /// From one time of day to a later one, such as `09:00-10:30`.
++    Span {
++        /// When the work started.
++        start: TimeOfDay,
++        /// When it stopped. Always later than `start`.
++        end: TimeOfDay,
++    },
++    /// An amount of time with no clock times, such as `1h30m`. Never zero.
++    Amount(Duration),
++}
++
++impl Logged {
++    /// How much time this is.
++    pub fn duration(self) -> Duration {
++        match self {
++            Logged::Span { start, end } => start.until(end).unwrap_or_default(),
++            Logged::Amount(duration) => duration,
++        }
++    }
++}
++
++/// A word that labels an entry, written `#review` in a timesheet.
++///
++/// The `#` isn't part of the name. Names use lower-case letters, digits,
++/// `-` and `_`.
++#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
++pub struct Tag(String);
++
++impl Tag {
++    /// The tag called `name`, which is written without its `#`.
++    pub fn new(name: &str) -> Result<Tag, ErrorKind> {
++        if is_name(name) {
++            Ok(Tag(name.to_string()))
++        } else {
++            Err(ErrorKind::InvalidTag(format!("#{name}")))
++        }
++    }
++
++    /// The tag's name, without its `#`.
++    pub fn name(&self) -> &str {
++        &self.0
++    }
++}
++
++impl fmt::Display for Tag {
++    /// Writes the tag as a timesheet does, with its `#`.
++    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
++        f.pad(&format!("#{}", self.0))
++    }
++}
++
++impl FromStr for Tag {
++    type Err = ErrorKind;
++
++    /// Reads a tag written with its `#`, such as `#review`.
++    fn from_str(text: &str) -> Result<Tag, ErrorKind> {
++        if text.starts_with('#') {
++            Tag::new(&text[1..])
++        } else {
++            Err(ErrorKind::InvalidTag(text.to_string()))
++        }
++    }
++}
++
++/// One entry in a timesheet: some time spent on a project on a date.
++///
++/// ```
++/// use hourline_core::{Duration, Timesheet};
++///
++/// let sheet = Timesheet::parse("2026-11-02\n09:00-10:30 acme/website Header layout #design\n")?;
++/// let entry = &sheet.entries()[0];
++/// assert_eq!(entry.duration(), Duration::from_minutes(90));
++/// assert_eq!(entry.description, "Header layout");
++/// assert!(entry.has_tag("design"));
++/// assert_eq!(entry.line, 2);
++/// # Ok::<(), hourline_core::ParseError>(())
++/// ```
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub struct Entry {
++    /// The day the work was done: the date line above the entry.
++    pub date: Date,
++    /// The time spent, as it was written.
++    pub logged: Logged,
++    /// What it was spent on.
++    pub project: Project,
++    /// What was done, with the tags taken out. May be empty.
++    pub description: String,
++    /// The entry's tags, in the order they were written.
++    pub tags: Vec<Tag>,
++    /// The line of the timesheet the entry is on, counting from 1.
++    pub line: usize,
++}
++
++impl Entry {
++    /// How much time the entry records.
++    pub fn duration(&self) -> Duration {
++        self.logged.duration()
++    }
++
++    /// The clock times the entry ran between, if it was written that way.
++    pub fn span(&self) -> Option<(TimeOfDay, TimeOfDay)> {
++        match self.logged {
++            Logged::Span { start, end } => Some((start, end)),
++            Logged::Amount(_) => None,
++        }
++    }
++
++    /// Whether the entry has the tag called `name` (written without its `#`).
++    pub fn has_tag(&self, name: &str) -> bool {
++        self.tags.iter().any(|tag| tag.name() == name)
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn reads_tags_with_their_hash() {
++        assert_eq!("#review".parse::<Tag>().unwrap().name(), "review");
++        assert_eq!("#review".parse::<Tag>().unwrap().to_string(), "#review");
++        assert_eq!(
++            "review".parse::<Tag>(),
++            Err(ErrorKind::InvalidTag("review".to_string()))
++        );
++        assert_eq!(
++            "#Review".parse::<Tag>(),
++            Err(ErrorKind::InvalidTag("#Review".to_string()))
++        );
++        assert!("#".parse::<Tag>().is_err());
++    }
++
++    #[test]
++    fn a_span_lasts_from_start_to_end() {
++        let logged = Logged::Span {
++            start: TimeOfDay::new(9, 0).unwrap(),
++            end: TimeOfDay::new(10, 15).unwrap(),
++        };
++        assert_eq!(logged.duration(), Duration::from_minutes(75));
++        assert_eq!(
++            Logged::Amount(Duration::from_hours(2)).duration(),
++            Duration::from_hours(2)
++        );
++    }
++}
+diff --git a/crates/hourline-core/src/error.rs b/crates/hourline-core/src/error.rs
+new file mode 100644
+index 0000000..f553501
+--- /dev/null
++++ b/crates/hourline-core/src/error.rs
+@@ -0,0 +1,146 @@
++//! What can be wrong with a timesheet.
++
++use std::error::Error;
++use std::fmt;
++
++use crate::date::{Date, Weekday};
++use crate::time::TimeOfDay;
++
++/// What is wrong with a piece of a timesheet. [`ParseError`] adds the line
++/// it is on.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub enum ErrorKind {
++    /// Text where a date should be that isn't written `YYYY-MM-DD`.
++    InvalidDate(String),
++    /// A date written correctly that isn't in the calendar, such as
++    /// `2026-02-30`.
++    NoSuchDate(String),
++    /// Text after a date that isn't the name of a day.
++    InvalidWeekday(String),
++    /// A date line whose day name doesn't match its date.
++    WrongWeekday {
++        /// The date.
++        date: Date,
++        /// The day the line says it is.
++        written: Weekday,
++    },
++    /// More on a date line than a date and its day name.
++    TrailingText(String),
++    /// Text where a time of day should be that isn't one.
++    InvalidTime(String),
++    /// The start of an entry that is neither a time range nor a duration.
++    InvalidDuration(String),
++    /// An entry with a duration of nothing at all.
++    ZeroDuration,
++    /// A time range that ends at or before its start.
++    EndNotAfterStart {
++        /// When the range starts.
++        start: TimeOfDay,
++        /// When it ends.
++        end: TimeOfDay,
++    },
++    /// An entry with a time and nothing after it.
++    MissingProject,
++    /// A project or client name with characters a name can't have.
++    InvalidProject(String),
++    /// A tag with characters a tag can't have.
++    InvalidTag(String),
++    /// An entry before the first date line.
++    EntryBeforeDate,
++    /// Text that should be a date range and isn't.
++    InvalidRange(String),
++}
++
++impl fmt::Display for ErrorKind {
++    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
++        match self {
++            ErrorKind::InvalidDate(text) => {
++                write!(f, "`{text}` is not a date: dates are written YYYY-MM-DD")
++            }
++            ErrorKind::NoSuchDate(text) => write!(f, "there is no such day as {text}"),
++            ErrorKind::InvalidWeekday(text) => write!(f, "`{text}` is not a day of the week"),
++            ErrorKind::WrongWeekday { date, written } => {
++                write!(f, "{date} is a {}, not a {written}", date.weekday())
++            }
++            ErrorKind::TrailingText(text) => {
++                write!(f, "`{text}` is not expected after a date and its day")
++            }
++            ErrorKind::InvalidTime(text) => write!(
++                f,
++                "`{text}` is not a time of day: times are written HH:MM, from 00:00 to 23:59"
++            ),
++            ErrorKind::InvalidDuration(text) => write!(
++                f,
++                "`{text}` is neither a time range such as 09:00-10:30 nor a duration such as 1h30m"
++            ),
++            ErrorKind::ZeroDuration => f.write_str("the entry has no time in it"),
++            ErrorKind::EndNotAfterStart { start, end } => write!(
++                f,
++                "the entry ends at {end}, which is not after it starts at {start} \
++                 (work past midnight is written as two entries)"
++            ),
++            ErrorKind::MissingProject => f.write_str("the entry has no project after its time"),
++            ErrorKind::InvalidProject(text) => write!(
++                f,
++                "`{text}` is not a project: use lower-case letters, digits, `-` and `_`, \
++                 as in `client/project`"
++            ),
++            ErrorKind::InvalidTag(text) => write!(
++                f,
++                "`{text}` is not a tag: write `#` and then lower-case letters, digits, `-` and `_`"
++            ),
++            ErrorKind::EntryBeforeDate => f.write_str("this entry has no date line above it"),
++            ErrorKind::InvalidRange(text) => write!(
++                f,
++                "`{text}` is not a date range: write FROM..TO, as in 2026-11-02..2026-11-08"
++            ),
++        }
++    }
++}
++
++impl Error for ErrorKind {}
++
++/// A mistake in a timesheet, and the line it is on.
++///
++/// ```
++/// use hourline_core::{ErrorKind, Timesheet};
++///
++/// let error = Timesheet::parse("2026-11-02\n1h\n").unwrap_err();
++/// assert_eq!(error.line(), 2);
++/// assert_eq!(error.kind(), &ErrorKind::MissingProject);
++/// assert_eq!(error.to_string(), "line 2: the entry has no project after its time");
++/// ```
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub struct ParseError {
++    line: usize,
++    kind: ErrorKind,
++}
++
++impl ParseError {
++    /// The mistake `kind`, on line `line` (counting from 1).
++    pub fn new(line: usize, kind: ErrorKind) -> ParseError {
++        ParseError { line, kind }
++    }
++
++    /// The line the mistake is on, counting from 1.
++    pub fn line(&self) -> usize {
++        self.line
++    }
++
++    /// What the mistake is.
++    pub fn kind(&self) -> &ErrorKind {
++        &self.kind
++    }
++}
++
++impl fmt::Display for ParseError {
++    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
++        write!(f, "line {}: {}", self.line, self.kind)
++    }
++}
++
++impl Error for ParseError {
++    fn source(&self) -> Option<&(dyn Error + 'static)> {
++        Some(&self.kind)
++    }
++}
+diff --git a/crates/hourline-core/src/filter.rs b/crates/hourline-core/src/filter.rs
+new file mode 100644
+index 0000000..9e552e4
+--- /dev/null
++++ b/crates/hourline-core/src/filter.rs
+@@ -0,0 +1,123 @@
++//! Choosing which entries to look at.
++
++use crate::date::Date;
++use crate::entry::Entry;
++use crate::range::DateRange;
++
++/// Which entries to keep. Every condition that is set must hold, and an
++/// empty filter keeps everything.
++///
++/// ```
++/// use hourline_core::{Filter, Timesheet};
++///
++/// let sheet = Timesheet::parse(
++///     "2026-11-02\n1h acme/website #review\n2026-11-03\n2h acme/app\n30m internal #review\n",
++/// )?;
++/// let filter = Filter::new().project("acme").tag("review");
++/// assert_eq!(sheet.filter(&filter).len(), 1);
++/// # Ok::<(), hourline_core::ParseError>(())
++/// ```
++#[derive(Debug, Clone, Default, PartialEq, Eq)]
++pub struct Filter {
++    /// Leave out entries before this date.
++    pub from: Option<Date>,
++    /// Leave out entries after this date.
++    pub to: Option<Date>,
++    /// Keep only this project, or every project of this client, as
++    /// [`Project::matches`](crate::Project::matches) reads it.
++    pub project: Option<String>,
++    /// Keep only entries with this tag, written without its `#`.
++    pub tag: Option<String>,
++}
++
++impl Filter {
++    /// A filter that keeps everything.
++    pub fn new() -> Filter {
++        Filter::default()
++    }
++
++    /// Keeps only the entries in `range`.
++    pub fn within(mut self, range: DateRange) -> Filter {
++        self.from = Some(range.start());
++        self.to = Some(range.end());
++        self
++    }
++
++    /// Keeps only the entries for `pattern`: a project, or every project of
++    /// a client.
++    pub fn project(mut self, pattern: &str) -> Filter {
++        self.project = Some(pattern.to_string());
++        self
++    }
++
++    /// Keeps only the entries tagged `name` (written without its `#`).
++    pub fn tag(mut self, name: &str) -> Filter {
++        self.tag = Some(name.trim_start_matches('#').to_string());
++        self
++    }
++
++    /// The dates the filter allows, if it limits both ends.
++    pub fn range(&self) -> Option<DateRange> {
++        DateRange::new(self.from?, self.to?)
++    }
++
++    /// Whether the filter keeps `entry`.
++    pub fn matches(&self, entry: &Entry) -> bool {
++        self.from.map_or(true, |from| entry.date >= from)
++            && self.to.map_or(true, |to| entry.date <= to)
++            && self
++                .project
++                .as_deref()
++                .map_or(true, |pattern| entry.project.matches(pattern))
++            && self.tag.as_deref().map_or(true, |tag| entry.has_tag(tag))
++    }
++
++    /// Whether the filter keeps everything.
++    pub fn is_empty(&self) -> bool {
++        *self == Filter::default()
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use crate::Timesheet;
++
++    const SHEET: &str = "2026-11-01\n1h acme/website\n2026-11-02\n2h acme/app #review\n\
++                         2026-11-03\n30m internal #review\n";
++
++    fn kept(filter: &Filter) -> Vec<usize> {
++        let sheet = Timesheet::parse(SHEET).unwrap();
++        sheet
++            .entries()
++            .iter()
++            .filter(|entry| filter.matches(entry))
++            .map(|entry| entry.line)
++            .collect()
++    }
++
++    #[test]
++    fn an_empty_filter_keeps_everything() {
++        assert!(Filter::new().is_empty());
++        assert_eq!(kept(&Filter::new()), [2, 4, 6]);
++    }
++
++    #[test]
++    fn keeps_dates_inside_both_ends() {
++        let range = "2026-11-02..2026-11-03".parse().unwrap();
++        assert_eq!(kept(&Filter::new().within(range)), [4, 6]);
++        let from_only = Filter {
++            from: Some("2026-11-03".parse().unwrap()),
++            ..Filter::default()
++        };
++        assert_eq!(kept(&from_only), [6]);
++        assert_eq!(from_only.range(), None);
++    }
++
++    #[test]
++    fn keeps_a_client_or_a_tag() {
++        assert_eq!(kept(&Filter::new().project("acme")), [2, 4]);
++        assert_eq!(kept(&Filter::new().tag("#review")), [4, 6]);
++        assert_eq!(kept(&Filter::new().project("acme").tag("review")), [4]);
++    }
++}
+diff --git a/crates/hourline-core/src/lib.rs b/crates/hourline-core/src/lib.rs
+new file mode 100644
+index 0000000..e7cf579
+--- /dev/null
++++ b/crates/hourline-core/src/lib.rs
+@@ -0,0 +1,47 @@
++//! Plain-text timesheets: the file format, and the types it is made of.
++//!
++//! A timesheet is a text file with a date on a line of its own, followed by
++//! that day's entries:
++//!
++//! ```text
++//! 2026-11-02 Mon
++//! 09:00-10:30  acme/website  Header layout  #design
++//! 1h15m        internal      Planning
++//! ```
++//!
++//! [`Timesheet::parse`] reads one, and every entry comes back as an
++//! [`Entry`] with its [`Date`], its [`Duration`], its [`Project`] and its
++//! [`Tag`]s. The format is described in full in the project's README.
++//!
++//! ```
++//! use hourline_core::{Duration, Timesheet};
++//!
++//! let sheet = Timesheet::parse("2026-11-02\n09:00-10:30 acme/website Header layout\n")?;
++//! assert_eq!(sheet.total(), Duration::from_minutes(90));
++//! # Ok::<(), hourline_core::ParseError>(())
++//! ```
++//!
++//! Nothing here knows about reports or the command line: grouping and
++//! rendering are in `hourline-report`, and the `hourline` command is in
++//! `hourline-cli`.
++
++mod date;
++mod duration;
++mod entry;
++mod error;
++mod filter;
++mod parse;
++mod project;
++mod range;
++mod sheet;
++mod time;
++
++pub use date::{Date, LongDate, Weekday};
++pub use duration::{DecimalHours, Duration};
++pub use entry::{Entry, Logged, Tag};
++pub use error::{ErrorKind, ParseError};
++pub use filter::Filter;
++pub use project::Project;
++pub use range::DateRange;
++pub use sheet::{Overlap, Timesheet};
++pub use time::TimeOfDay;
+diff --git a/crates/hourline-core/src/parse.rs b/crates/hourline-core/src/parse.rs
+new file mode 100644
+index 0000000..7aba3cd
+--- /dev/null
++++ b/crates/hourline-core/src/parse.rs
+@@ -0,0 +1,193 @@
++//! Reading a timesheet, line by line.
++//!
++//! A timesheet has three kinds of line:
++//!
++//! - a date line, `2026-11-02` with an optional day name after it, which
++//!   starts a day;
++//! - an entry, `09:00-10:30 acme/website Header layout #design`, which
++//!   belongs to the date line above it;
++//! - blank lines and comments, which start with `#` and are skipped.
++
++use crate::date::{Date, Weekday};
++use crate::duration::Duration;
++use crate::entry::{Entry, Logged, Tag};
++use crate::error::{ErrorKind, ParseError};
++use crate::time::TimeOfDay;
++
++/// Reads every entry in `text`, in the order they are written.
++pub(crate) fn parse_entries(text: &str) -> Result<Vec<Entry>, ParseError> {
++    // Some editors on Windows start a file with a byte-order mark.
++    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
++    let mut date = None;
++    let mut entries = Vec::new();
++    for (index, line) in text.lines().enumerate() {
++        let number = index + 1;
++        let content = line.trim();
++        if content.is_empty() || content.starts_with('#') {
++            continue;
++        }
++        let at_line = |kind| ParseError::new(number, kind);
++        if starts_with_date(content) {
++            date = Some(date_line(content).map_err(at_line)?);
++        } else {
++            let Some(date) = date else {
++                return Err(at_line(ErrorKind::EntryBeforeDate));
++            };
++            entries.push(entry_line(date, content, number).map_err(at_line)?);
++        }
++    }
++    Ok(entries)
++}
++
++/// Whether a line opens with something shaped like a date (`2026-`), as
++/// date lines do and entries never can.
++fn starts_with_date(line: &str) -> bool {
++    let bytes = line.as_bytes();
++    bytes.len() >= 5 && bytes[..4].iter().all(u8::is_ascii_digit) && bytes[4] == b'-'
++}
++
++/// Reads a date line: the date, and the day name if it has one.
++fn date_line(line: &str) -> Result<Date, ErrorKind> {
++    let mut words = line.split_whitespace();
++    let date: Date = words.next().unwrap_or_default().parse()?;
++    if let Some(word) = words.next() {
++        let written: Weekday = word.parse()?;
++        if written != date.weekday() {
++            return Err(ErrorKind::WrongWeekday { date, written });
++        }
++    }
++    match words.next() {
++        Some(word) => Err(ErrorKind::TrailingText(word.to_string())),
++        None => Ok(date),
++    }
++}
++
++/// Reads an entry: its time, its project, then a description with tags
++/// anywhere in it.
++fn entry_line(date: Date, line: &str, number: usize) -> Result<Entry, ErrorKind> {
++    let mut words = line.split_whitespace();
++    let logged = logged(words.next().unwrap_or_default())?;
++    let project = words.next().ok_or(ErrorKind::MissingProject)?.parse()?;
++    let mut description = Vec::new();
++    let mut tags = Vec::new();
++    for word in words {
++        if word.starts_with('#') {
++            tags.push(word.parse::<Tag>()?);
++        } else {
++            description.push(word);
++        }
++    }
++    Ok(Entry {
++        date,
++        logged,
++        project,
++        description: description.join(" "),
++        tags,
++        line: number,
++    })
++}
++
++/// Reads the time at the start of an entry: `09:00-10:30` or a duration.
++fn logged(text: &str) -> Result<Logged, ErrorKind> {
++    if let Some((start, end)) = text.split_once('-') {
++        let start: TimeOfDay = start.parse()?;
++        let end: TimeOfDay = end.parse()?;
++        if start.until(end).is_none() {
++            return Err(ErrorKind::EndNotAfterStart { start, end });
++        }
++        return Ok(Logged::Span { start, end });
++    }
++    let amount: Duration = text.parse()?;
++    if amount.is_zero() {
++        Err(ErrorKind::ZeroDuration)
++    } else {
++        Ok(Logged::Amount(amount))
++    }
++}
++
++/// Reads a run of ASCII digits as a number, refusing the signs, spaces and
++/// empty text that `str::parse` would let through or choke on.
++pub(crate) fn digits(text: &str) -> Option<u32> {
++    if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
++        return None;
++    }
++    text.parse().ok()
++}
++
++/// Whether `text` can be a client, project or tag name: lower-case ASCII
++/// letters, digits, `-` and `_`, and at least one of them.
++pub(crate) fn is_name(text: &str) -> bool {
++    !text.is_empty()
++        && text
++            .bytes()
++            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"-_".contains(&byte))
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn error(text: &str) -> ParseError {
++        parse_entries(text).unwrap_err()
++    }
++
++    #[test]
++    fn reads_entries_under_their_date() {
++        let entries = parse_entries(
++            "# November\n\n2026-11-02 Mon\n  09:00-10:30  acme/website  Header layout  #design\n\
++             1h15m internal Planning\n2026-11-03\n45m acme/website #review Fixes\n",
++        )
++        .unwrap();
++        assert_eq!(entries.len(), 3);
++        assert_eq!(entries[0].date.to_string(), "2026-11-02");
++        assert_eq!(entries[0].description, "Header layout");
++        assert_eq!(entries[1].duration(), Duration::from_minutes(75));
++        assert_eq!(entries[2].date.to_string(), "2026-11-03");
++        assert_eq!(entries[2].description, "Fixes");
++        assert!(entries[2].has_tag("review"));
++        assert_eq!(entries[2].line, 7);
++    }
++
++    #[test]
++    fn reads_windows_line_endings() {
++        let entries = parse_entries("2026-11-02\r\n1h acme/website Header\r\n").unwrap();
++        assert_eq!(entries[0].description, "Header");
++    }
++
++    #[test]
++    fn skips_a_byte_order_mark() {
++        let entries = parse_entries("\u{feff}2026-11-02\n1h acme/website Header\n").unwrap();
++        assert_eq!(entries[0].date.to_string(), "2026-11-02");
++    }
++
++    #[test]
++    fn says_which_line_is_wrong() {
++        assert_eq!(error("1h internal\n").line(), 1);
++        assert_eq!(error("1h internal\n").kind(), &ErrorKind::EntryBeforeDate);
++        assert_eq!(
++            error("2026-11-02\n\n10:00-09:00 internal\n").to_string(),
++            "line 3: the entry ends at 09:00, which is not after it starts at 10:00 \
++             (work past midnight is written as two entries)"
++        );
++        assert_eq!(
++            error("2026-11-02 Tue\n").to_string(),
++            "line 1: 2026-11-02 is a Monday, not a Tuesday"
++        );
++        assert_eq!(
++            error("2026-11-02\n0m internal\n").kind(),
++            &ErrorKind::ZeroDuration
++        );
++        assert_eq!(
++            error("2026-11-02 Mon extra\n").kind(),
++            &ErrorKind::TrailingText("extra".to_string())
++        );
++    }
++
++    #[test]
++    fn reads_only_whole_digit_runs() {
++        assert_eq!(digits("0042"), Some(42));
++        assert_eq!(digits("+1"), None);
++        assert_eq!(digits(""), None);
++        assert_eq!(digits("99999999999"), None);
++    }
++}
+diff --git a/crates/hourline-core/src/project.rs b/crates/hourline-core/src/project.rs
+new file mode 100644
+index 0000000..348982f
+--- /dev/null
++++ b/crates/hourline-core/src/project.rs
+@@ -0,0 +1,182 @@
++//! What the time was spent on.
++
++use std::cmp::Ordering;
++use std::fmt;
++use std::str::FromStr;
++
++use crate::error::ErrorKind;
++use crate::parse::is_name;
++
++/// What an entry's time was spent on: a project, which may belong to a
++/// client.
++///
++/// A timesheet writes it `client/project`, or just `project` for work that
++/// has no client, such as `internal`. Names use lower-case letters, digits,
++/// `-` and `_`.
++///
++/// ```
++/// use hourline_core::Project;
++///
++/// let project: Project = "acme/website".parse()?;
++/// assert_eq!(project.client(), Some("acme"));
++/// assert_eq!(project.name(), "website");
++/// assert!(project.matches("acme"));
++/// assert!(!project.matches("acme/app"));
++/// # Ok::<(), hourline_core::ErrorKind>(())
++/// ```
++#[derive(Debug, Clone, PartialEq, Eq, Hash)]
++pub struct Project {
++    client: Option<String>,
++    name: String,
++}
++
++impl Project {
++    /// The project `name`, belonging to `client` if there is one.
++    pub fn new(client: Option<&str>, name: &str) -> Result<Project, ErrorKind> {
++        let invalid = || {
++            let written = match client {
++                Some(client) => format!("{client}/{name}"),
++                None => name.to_string(),
++            };
++            ErrorKind::InvalidProject(written)
++        };
++        if !client.map_or(true, is_name) || !is_name(name) {
++            return Err(invalid());
++        }
++        Ok(Project {
++            client: client.map(str::to_string),
++            name: name.to_string(),
++        })
++    }
++
++    /// The client the project belongs to, if it has one.
++    pub fn client(&self) -> Option<&str> {
++        self.client.as_deref()
++    }
++
++    /// The project's own name, without its client.
++    pub fn name(&self) -> &str {
++        &self.name
++    }
++
++    /// The client, or the project's own name when it has no client. This is
++    /// what a report grouped by client groups on, so that `internal` work is
++    /// a group of its own rather than lumped together with other work that
++    /// has no client.
++    pub fn client_or_name(&self) -> &str {
++        self.client().unwrap_or(&self.name)
++    }
++
++    /// Whether `pattern` names this project, or the client it belongs to:
++    /// `acme` matches every project of the client `acme` (and a project
++    /// called `acme` with no client), and `acme/website` matches only that
++    /// one.
++    pub fn matches(&self, pattern: &str) -> bool {
++        match pattern.split_once('/') {
++            Some((client, name)) => self.client() == Some(client) && self.name == name,
++            None => self.client_or_name() == pattern,
++        }
++    }
++}
++
++impl Ord for Project {
++    /// Projects order alphabetically by client, or by their own name when
++    /// they have none, so `internal` sorts among the clients rather than
++    /// before all of them. A client's own projects order by name.
++    fn cmp(&self, other: &Project) -> Ordering {
++        let key = |project: &Project| {
++            (
++                project.client_or_name().to_string(),
++                project.client.is_some(),
++            )
++        };
++        key(self)
++            .cmp(&key(other))
++            .then_with(|| self.name.cmp(&other.name))
++    }
++}
++
++impl PartialOrd for Project {
++    fn partial_cmp(&self, other: &Project) -> Option<Ordering> {
++        Some(self.cmp(other))
++    }
++}
++
++impl fmt::Display for Project {
++    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
++        let text = match &self.client {
++            Some(client) => format!("{client}/{}", self.name),
++            None => self.name.clone(),
++        };
++        f.pad(&text)
++    }
++}
++
++impl FromStr for Project {
++    type Err = ErrorKind;
++
++    /// Reads `client/project` or `project`.
++    fn from_str(text: &str) -> Result<Project, ErrorKind> {
++        match text.split_once('/') {
++            Some((client, name)) => Project::new(Some(client), name),
++            None => Project::new(None, text),
++        }
++        .map_err(|_| ErrorKind::InvalidProject(text.to_string()))
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn reads_both_forms() {
++        let with_client: Project = "acme/website".parse().unwrap();
++        assert_eq!(with_client.to_string(), "acme/website");
++        let alone: Project = "internal".parse().unwrap();
++        assert_eq!((alone.client(), alone.name()), (None, "internal"));
++        assert_eq!(alone.client_or_name(), "internal");
++    }
++
++    #[test]
++    fn refuses_names_with_other_characters() {
++        for text in [
++            "Acme/website",
++            "acme/",
++            "/website",
++            "acme/web/site",
++            "acme website",
++            "",
++        ] {
++            assert_eq!(
++                text.parse::<Project>(),
++                Err(ErrorKind::InvalidProject(text.to_string())),
++                "{text}"
++            );
++        }
++    }
++
++    #[test]
++    fn orders_by_client_or_name() {
++        let mut projects: Vec<Project> =
++            ["internal", "zeta/app", "acme/website", "acme", "acme/app"]
++                .iter()
++                .map(|text| text.parse().unwrap())
++                .collect();
++        projects.sort();
++        let order: Vec<String> = projects.iter().map(Project::to_string).collect();
++        assert_eq!(
++            order,
++            ["acme", "acme/app", "acme/website", "internal", "zeta/app"]
++        );
++    }
++
++    #[test]
++    fn matches_a_client_or_one_project() {
++        let project: Project = "bramble/api".parse().unwrap();
++        assert!(project.matches("bramble"));
++        assert!(project.matches("bramble/api"));
++        assert!(!project.matches("api"));
++        assert!(!project.matches("bramble/app"));
++    }
++}
+diff --git a/crates/hourline-core/src/range.rs b/crates/hourline-core/src/range.rs
+new file mode 100644
+index 0000000..74b9c90
+--- /dev/null
++++ b/crates/hourline-core/src/range.rs
+@@ -0,0 +1,154 @@
++//! Runs of consecutive dates.
++
++use std::fmt;
++use std::str::FromStr;
++
++use crate::date::Date;
++use crate::error::ErrorKind;
++
++/// The dates from `start` to `end`, both included.
++///
++/// Written `2026-11-02..2026-11-08`.
++///
++/// ```
++/// use hourline_core::{Date, DateRange};
++///
++/// let range: DateRange = "2026-11-02..2026-11-08".parse()?;
++/// assert_eq!(range.days(), 7);
++/// assert!(range.contains("2026-11-08".parse()?));
++/// assert!(!range.contains("2026-11-09".parse()?));
++/// # Ok::<(), hourline_core::ErrorKind>(())
++/// ```
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
++pub struct DateRange {
++    start: Date,
++    end: Date,
++}
++
++impl DateRange {
++    /// The dates from `start` to `end`, or `None` if `end` is before
++    /// `start`.
++    pub fn new(start: Date, end: Date) -> Option<DateRange> {
++        (start <= end).then_some(DateRange { start, end })
++    }
++
++    /// A range of one day.
++    pub fn day(date: Date) -> DateRange {
++        DateRange {
++            start: date,
++            end: date,
++        }
++    }
++
++    /// Every day in the month `date` is in.
++    pub fn month_of(date: Date) -> DateRange {
++        DateRange {
++            start: date.month_start(),
++            end: date.month_end(),
++        }
++    }
++
++    /// The first day in the range.
++    pub fn start(self) -> Date {
++        self.start
++    }
++
++    /// The last day in the range.
++    pub fn end(self) -> Date {
++        self.end
++    }
++
++    /// Whether `date` is in the range.
++    pub fn contains(self, date: Date) -> bool {
++        self.start <= date && date <= self.end
++    }
++
++    /// How many days the range has. Never less than one.
++    pub fn days(self) -> i64 {
++        self.start.days_until(self.end) + 1
++    }
++
++    /// Every date in the range, in order.
++    pub fn dates(self) -> impl Iterator<Item = Date> {
++        (0..self.days()).map(move |offset| self.start.add_days(offset))
++    }
++
++    /// The dates in both this range and `other`, if there are any.
++    pub fn intersect(self, other: DateRange) -> Option<DateRange> {
++        DateRange::new(self.start.max(other.start), self.end.min(other.end))
++    }
++}
++
++impl fmt::Display for DateRange {
++    /// Writes the range as `2026-11-02..2026-11-08`.
++    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
++        write!(f, "{}..{}", self.start, self.end)
++    }
++}
++
++impl FromStr for DateRange {
++    type Err = ErrorKind;
++
++    /// Reads `FROM..TO`, such as `2026-11-02..2026-11-08`.
++    fn from_str(text: &str) -> Result<DateRange, ErrorKind> {
++        let invalid = || ErrorKind::InvalidRange(text.to_string());
++        let (start, end) = text.split_once("..").ok_or_else(invalid)?;
++        DateRange::new(start.parse()?, end.parse()?).ok_or_else(invalid)
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn date(text: &str) -> Date {
++        text.parse().unwrap()
++    }
++
++    #[test]
++    fn reads_and_writes_from_to() {
++        let range: DateRange = "2026-10-26..2026-11-01".parse().unwrap();
++        assert_eq!(range.to_string(), "2026-10-26..2026-11-01");
++        assert_eq!(
++            "2026-11-08..2026-11-02".parse::<DateRange>(),
++            Err(ErrorKind::InvalidRange(
++                "2026-11-08..2026-11-02".to_string()
++            ))
++        );
++        assert_eq!(
++            "2026-11-02".parse::<DateRange>(),
++            Err(ErrorKind::InvalidRange("2026-11-02".to_string()))
++        );
++    }
++
++    #[test]
++    fn lists_its_dates_in_order() {
++        let dates: Vec<String> = DateRange::new(date("2026-12-30"), date("2027-01-02"))
++            .unwrap()
++            .dates()
++            .map(|date| date.to_string())
++            .collect();
++        assert_eq!(
++            dates,
++            ["2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02"]
++        );
++    }
++
++    #[test]
++    fn covers_a_whole_month() {
++        let february = DateRange::month_of(date("2028-02-14"));
++        assert_eq!(february.days(), 29);
++        assert_eq!(february.start(), date("2028-02-01"));
++    }
++
++    #[test]
++    fn intersects_with_another_range() {
++        let first: DateRange = "2026-11-01..2026-11-10".parse().unwrap();
++        let second: DateRange = "2026-11-08..2026-11-20".parse().unwrap();
++        assert_eq!(
++            first.intersect(second),
++            Some("2026-11-08..2026-11-10".parse().unwrap())
++        );
++        assert_eq!(first.intersect(DateRange::day(date("2026-12-01"))), None);
++    }
++}
+diff --git a/crates/hourline-core/src/sheet.rs b/crates/hourline-core/src/sheet.rs
+new file mode 100644
+index 0000000..d4185e1
+--- /dev/null
++++ b/crates/hourline-core/src/sheet.rs
+@@ -0,0 +1,204 @@
++//! A whole timesheet.
++
++use std::collections::BTreeSet;
++use std::str::FromStr;
++
++use crate::date::Date;
++use crate::duration::Duration;
++use crate::entry::Entry;
++use crate::error::ParseError;
++use crate::filter::Filter;
++use crate::parse::parse_entries;
++use crate::project::Project;
++use crate::range::DateRange;
++
++/// A timesheet: every entry in it, in the order they were written.
++///
++/// ```
++/// use hourline_core::{Duration, Timesheet};
++///
++/// let sheet: Timesheet = "\
++/// 2026-11-02 Mon
++/// 09:00-10:30  acme/website  Header layout
++/// 1h15m        internal      Planning
++/// 2026-11-03 Tue
++/// 2h           acme/website  Checkout
++/// ".parse()?;
++/// assert_eq!(sheet.len(), 3);
++/// assert_eq!(sheet.days(), 2);
++/// assert_eq!(sheet.total(), Duration::from_minutes(285));
++/// # Ok::<(), hourline_core::ParseError>(())
++/// ```
++#[derive(Debug, Clone, Default, PartialEq, Eq)]
++pub struct Timesheet {
++    entries: Vec<Entry>,
++}
++
++/// Two entries on the same day whose clock times overlap, which usually
++/// means one of them was written down wrong.
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub struct Overlap<'a> {
++    /// The entry that starts first (or comes first in the file, when both
++    /// start together).
++    pub first: &'a Entry,
++    /// The entry that starts before `first` has finished.
++    pub second: &'a Entry,
++}
++
++impl Timesheet {
++    /// Reads a timesheet. The first mistake in it is an error, with the line
++    /// it is on.
++    pub fn parse(text: &str) -> Result<Timesheet, ParseError> {
++        parse_entries(text).map(Timesheet::from_entries)
++    }
++
++    /// A timesheet holding `entries`.
++    pub fn from_entries(entries: Vec<Entry>) -> Timesheet {
++        Timesheet { entries }
++    }
++
++    /// Every entry, in the order they were written.
++    pub fn entries(&self) -> &[Entry] {
++        &self.entries
++    }
++
++    /// How many entries there are.
++    pub fn len(&self) -> usize {
++        self.entries.len()
++    }
++
++    /// Whether there are no entries at all.
++    pub fn is_empty(&self) -> bool {
++        self.entries.is_empty()
++    }
++
++    /// All the time in the timesheet.
++    pub fn total(&self) -> Duration {
++        self.entries.iter().map(Entry::duration).sum()
++    }
++
++    /// How many different days have at least one entry.
++    pub fn days(&self) -> usize {
++        self.entries
++            .iter()
++            .map(|entry| entry.date)
++            .collect::<BTreeSet<Date>>()
++            .len()
++    }
++
++    /// From the earliest entry's date to the latest's, or `None` when there
++    /// are no entries.
++    pub fn dates(&self) -> Option<DateRange> {
++        let first = self.entries.iter().map(|entry| entry.date).min()?;
++        let last = self.entries.iter().map(|entry| entry.date).max()?;
++        DateRange::new(first, last)
++    }
++
++    /// Every project with time against it, in order, each once.
++    pub fn projects(&self) -> Vec<&Project> {
++        let projects: BTreeSet<&Project> =
++            self.entries.iter().map(|entry| &entry.project).collect();
++        projects.into_iter().collect()
++    }
++
++    /// A timesheet of the entries `filter` keeps.
++    pub fn filter(&self, filter: &Filter) -> Timesheet {
++        let entries = self
++            .entries
++            .iter()
++            .filter(|entry| filter.matches(entry))
++            .cloned()
++            .collect();
++        Timesheet::from_entries(entries)
++    }
++
++    /// Adds the entries of `other` after this one's, as if the two files
++    /// had been one.
++    pub fn extend(&mut self, other: Timesheet) {
++        self.entries.extend(other.entries);
++    }
++
++    /// Every pair of entries written as clock times that overlap on the same
++    /// day, in date and time order. Entries written as amounts can't overlap
++    /// anything.
++    pub fn overlaps(&self) -> Vec<Overlap<'_>> {
++        let mut spans: Vec<&Entry> = self
++            .entries
++            .iter()
++            .filter(|entry| entry.span().is_some())
++            .collect();
++        spans.sort_by_key(|entry| (entry.date, entry.span()));
++
++        let mut overlaps = Vec::new();
++        for (index, first) in spans.iter().enumerate() {
++            let Some((_, end)) = first.span() else {
++                continue;
++            };
++            for second in &spans[index + 1..] {
++                match second.span() {
++                    Some((start, _)) if second.date == first.date && start < end => {
++                        overlaps.push(Overlap { first, second });
++                    }
++                    _ => break,
++                }
++            }
++        }
++        overlaps
++    }
++}
++
++impl FromStr for Timesheet {
++    type Err = ParseError;
++
++    fn from_str(text: &str) -> Result<Timesheet, ParseError> {
++        Timesheet::parse(text)
++    }
++}
++
++impl<'a> IntoIterator for &'a Timesheet {
++    type Item = &'a Entry;
++    type IntoIter = std::slice::Iter<'a, Entry>;
++
++    fn into_iter(self) -> Self::IntoIter {
++        self.entries.iter()
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn totals_and_counts() {
++        let sheet = Timesheet::parse("2026-11-03\n1h a\n2026-11-02\n30m b\n15m a\n").unwrap();
++        assert_eq!(sheet.total(), Duration::from_minutes(105));
++        assert_eq!(sheet.days(), 2);
++        assert_eq!(sheet.dates().unwrap().to_string(), "2026-11-02..2026-11-03");
++        let projects: Vec<String> = sheet.projects().iter().map(|p| p.to_string()).collect();
++        assert_eq!(projects, ["a", "b"]);
++        assert_eq!(Timesheet::default().dates(), None);
++    }
++
++    #[test]
++    fn finds_entries_that_overlap() {
++        let sheet = Timesheet::parse(
++            "2026-11-02\n09:00-10:30 a\n10:00-11:00 b\n10:45-12:00 c\n2h d\n\
++             2026-11-03\n09:00-10:00 a\n10:00-11:00 b\n",
++        )
++        .unwrap();
++        let pairs: Vec<(usize, usize)> = sheet
++            .overlaps()
++            .iter()
++            .map(|overlap| (overlap.first.line, overlap.second.line))
++            .collect();
++        assert_eq!(pairs, [(2, 3), (3, 4)]);
++    }
++
++    #[test]
++    fn joins_two_sheets() {
++        let mut sheet = Timesheet::parse("2026-11-02\n1h a\n").unwrap();
++        sheet.extend(Timesheet::parse("2026-11-03\n1h b\n").unwrap());
++        assert_eq!(sheet.len(), 2);
++        assert_eq!(sheet.days(), 2);
++    }
++}
+diff --git a/crates/hourline-core/src/time.rs b/crates/hourline-core/src/time.rs
+new file mode 100644
+index 0000000..9034049
+--- /dev/null
++++ b/crates/hourline-core/src/time.rs
+@@ -0,0 +1,119 @@
++//! Times of day, to the minute.
++
++use std::fmt;
++use std::str::FromStr;
++
++use crate::duration::Duration;
++use crate::error::ErrorKind;
++use crate::parse::digits;
++
++/// A time of day to the minute, from 00:00 to 23:59.
++///
++/// An entry that runs past midnight is written as two entries, one on each
++/// day, so there is no 24:00.
++///
++/// ```
++/// use hourline_core::{Duration, TimeOfDay};
++///
++/// let start: TimeOfDay = "9:15".parse()?;
++/// let end: TimeOfDay = "10:45".parse()?;
++/// assert_eq!(start.to_string(), "09:15");
++/// assert_eq!(start.until(end), Some(Duration::from_minutes(90)));
++/// assert_eq!(end.until(start), None);
++/// # Ok::<(), hourline_core::ErrorKind>(())
++/// ```
++#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
++pub struct TimeOfDay {
++    minutes: u16,
++}
++
++impl TimeOfDay {
++    /// Midnight at the start of the day.
++    pub const MIDNIGHT: TimeOfDay = TimeOfDay { minutes: 0 };
++
++    /// The time `hour`:`minute`, or `None` unless the hour is 0 to 23 and the
++    /// minute 0 to 59.
++    pub fn new(hour: u8, minute: u8) -> Option<TimeOfDay> {
++        (hour < 24 && minute < 60).then(|| TimeOfDay {
++            minutes: u16::from(hour) * 60 + u16::from(minute),
++        })
++    }
++
++    /// The hour, 0 to 23.
++    pub fn hour(self) -> u8 {
++        (self.minutes / 60) as u8
++    }
++
++    /// The minute past the hour, 0 to 59.
++    pub fn minute(self) -> u8 {
++        (self.minutes % 60) as u8
++    }
++
++    /// How many minutes this is after midnight.
++    pub fn minutes_since_midnight(self) -> u16 {
++        self.minutes
++    }
++
++    /// The time from this one to `end`, or `None` unless `end` is later.
++    pub fn until(self, end: TimeOfDay) -> Option<Duration> {
++        (end > self).then(|| Duration::from_minutes(u32::from(end.minutes - self.minutes)))
++    }
++}
++
++impl fmt::Display for TimeOfDay {
++    /// Writes the time as `HH:MM`, such as `09:05`.
++    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
++        write!(f, "{:02}:{:02}", self.hour(), self.minute())
++    }
++}
++
++impl FromStr for TimeOfDay {
++    type Err = ErrorKind;
++
++    /// Reads `H:MM` or `HH:MM` on the 24-hour clock, such as `9:05` or
++    /// `17:30`.
++    fn from_str(text: &str) -> Result<TimeOfDay, ErrorKind> {
++        let invalid = || ErrorKind::InvalidTime(text.to_string());
++        let (hour, minute) = text.split_once(':').ok_or_else(invalid)?;
++        if !(1..=2).contains(&hour.len()) || minute.len() != 2 {
++            return Err(invalid());
++        }
++        let hour = digits(hour).ok_or_else(invalid)?;
++        let minute = digits(minute).ok_or_else(invalid)?;
++        TimeOfDay::new(hour as u8, minute as u8).ok_or_else(invalid)
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn reads_the_24_hour_clock() {
++        assert_eq!("09:05".parse(), Ok(TimeOfDay::new(9, 5).unwrap()));
++        assert_eq!("9:05".parse(), Ok(TimeOfDay::new(9, 5).unwrap()));
++        assert_eq!("23:59".parse::<TimeOfDay>().unwrap().to_string(), "23:59");
++        assert_eq!("0:00".parse(), Ok(TimeOfDay::MIDNIGHT));
++    }
++
++    #[test]
++    fn refuses_times_that_are_not_on_the_clock() {
++        for text in [
++            "24:00", "12:60", "9:5", "009:00", "9.30", "", ":30", "-1:00",
++        ] {
++            assert_eq!(
++                text.parse::<TimeOfDay>(),
++                Err(ErrorKind::InvalidTime(text.to_string())),
++                "{text}"
++            );
++        }
++    }
++
++    #[test]
++    fn measures_forwards_only() {
++        let nine = TimeOfDay::new(9, 0).unwrap();
++        let ten = TimeOfDay::new(10, 0).unwrap();
++        assert_eq!(nine.until(ten), Some(Duration::from_minutes(60)));
++        assert_eq!(nine.until(nine), None);
++    }
++}
+diff --git a/crates/hourline-report/Cargo.toml b/crates/hourline-report/Cargo.toml
+new file mode 100644
+index 0000000..da39c63
+--- /dev/null
++++ b/crates/hourline-report/Cargo.toml
+@@ -0,0 +1,17 @@
++[package]
++name = "hourline-report"
++version.workspace = true
++edition.workspace = true
++rust-version.workspace = true
++license.workspace = true
++repository.workspace = true
++description = "Group and total hourline timesheets, and render the results as text, Markdown or CSV"
++
++[features]
++default = ["csv"]
++# The CSV renderer. Off, `Format::Csv` doesn't exist and "csv" is refused
++# with a message saying how to get it.
++csv = []
++
++[dependencies]
++hourline-core = { path = "../hourline-core", version = "0.4.0" }
+diff --git a/crates/hourline-report/src/grouping.rs b/crates/hourline-report/src/grouping.rs
+new file mode 100644
+index 0000000..2b55334
+--- /dev/null
++++ b/crates/hourline-report/src/grouping.rs
+@@ -0,0 +1,220 @@
++//! The ways entries can be grouped, and the groups they fall into.
++
++use std::error::Error;
++use std::fmt;
++use std::str::FromStr;
++
++use hourline_core::{Date, Entry, Project};
++
++/// How a report groups entries.
++#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
++pub enum Grouping {
++    /// One group per date.
++    Day,
++    /// One group per week, Monday to Sunday.
++    Week,
++    /// One group per calendar month.
++    Month,
++    /// One group per client, with a project that has no client as a group
++    /// of its own.
++    Client,
++    /// One group per project. The default.
++    #[default]
++    Project,
++    /// One group per tag, and one for entries with no tags. An entry with
++    /// two tags counts in both groups.
++    Tag,
++}
++
++impl Grouping {
++    /// Every grouping, in the order the help text lists them.
++    pub const ALL: [Grouping; 6] = [
++        Grouping::Day,
++        Grouping::Week,
++        Grouping::Month,
++        Grouping::Client,
++        Grouping::Project,
++        Grouping::Tag,
++    ];
++
++    /// The grouping's name, as `--by` takes it: "day", "week" and so on.
++    pub fn name(self) -> &'static str {
++        match self {
++            Grouping::Day => "day",
++            Grouping::Week => "week",
++            Grouping::Month => "month",
++            Grouping::Client => "client",
++            Grouping::Project => "project",
++            Grouping::Tag => "tag",
++        }
++    }
++
++    /// The groups `entry` belongs to under this grouping. That is always
++    /// one group, except by tag, where it is one per tag.
++    pub fn keys(self, entry: &Entry) -> Vec<GroupKey> {
++        match self {
++            Grouping::Day => vec![GroupKey::Day(entry.date)],
++            Grouping::Week => vec![GroupKey::Week(entry.date.week_start())],
++            Grouping::Month => vec![GroupKey::Month(entry.date.month_start())],
++            Grouping::Client => vec![GroupKey::Client(entry.project.client_or_name().to_string())],
++            Grouping::Project => vec![GroupKey::Project(entry.project.clone())],
++            Grouping::Tag if entry.tags.is_empty() => vec![GroupKey::Untagged],
++            Grouping::Tag => entry
++                .tags
++                .iter()
++                .map(|tag| GroupKey::Tag(tag.name().to_string()))
++                .collect(),
++        }
++    }
++}
++
++impl fmt::Display for Grouping {
++    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
++        f.write_str(self.name())
++    }
++}
++
++impl FromStr for Grouping {
++    type Err = GroupingError;
++
++    /// Reads a grouping's name, in any case.
++    fn from_str(text: &str) -> Result<Grouping, GroupingError> {
++        Grouping::ALL
++            .into_iter()
++            .find(|grouping| text.eq_ignore_ascii_case(grouping.name()))
++            .ok_or_else(|| GroupingError(text.to_string()))
++    }
++}
++
++/// A name that isn't one of the groupings.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub struct GroupingError(pub String);
++
++impl fmt::Display for GroupingError {
++    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
++        let names: Vec<&str> = Grouping::ALL
++            .iter()
++            .map(|grouping| grouping.name())
++            .collect();
++        write!(
++            f,
++            "`{}` is not a grouping: use one of {}",
++            self.0,
++            names.join(", ")
++        )
++    }
++}
++
++impl Error for GroupingError {}
++
++/// The group an entry falls into. Keys order the way a report lists its
++/// groups: dates earliest first, names alphabetically, and entries with no
++/// tag after every tag.
++#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
++pub enum GroupKey {
++    /// A date.
++    Day(Date),
++    /// A week, by the Monday it starts on.
++    Week(Date),
++    /// A month, by its first day.
++    Month(Date),
++    /// A client, or a project with no client.
++    Client(String),
++    /// A project.
++    Project(Project),
++    /// A tag, by its name without the `#`.
++    Tag(String),
++    /// Entries with no tags at all.
++    Untagged,
++}
++
++impl GroupKey {
++    /// The key in a form for spreadsheets and scripts rather than people:
++    /// `2026-11-02` for a day or a week, `2026-11` for a month, the name for
++    /// a client, project or tag, and nothing for untagged entries.
++    pub fn code(&self) -> String {
++        match self {
++            GroupKey::Day(date) | GroupKey::Week(date) => date.to_string(),
++            GroupKey::Month(date) => format!("{:04}-{:02}", date.year(), date.month()),
++            GroupKey::Client(name) | GroupKey::Tag(name) => name.clone(),
++            GroupKey::Project(project) => project.to_string(),
++            GroupKey::Untagged => String::new(),
++        }
++    }
++}
++
++impl fmt::Display for GroupKey {
++    /// Writes the key for people: "Mon 2 Nov 2026", "Week of Mon 2 Nov
++    /// 2026", "November 2026", "acme/website", "#review" or "(untagged)".
++    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
++        let text = match self {
++            GroupKey::Day(date) => date.long().to_string(),
++            GroupKey::Week(start) => format!("Week of {}", start.long()),
++            GroupKey::Month(date) => format!("{} {}", date.month_name(), date.year()),
++            GroupKey::Client(name) => name.clone(),
++            GroupKey::Project(project) => project.to_string(),
++            GroupKey::Tag(name) => format!("#{name}"),
++            GroupKey::Untagged => "(untagged)".to_string(),
++        };
++        f.pad(&text)
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use hourline_core::Timesheet;
++
++    fn entries(text: &str) -> Vec<Entry> {
++        Timesheet::parse(text).unwrap().entries().to_vec()
++    }
++
++    #[test]
++    fn reads_grouping_names() {
++        assert_eq!("week".parse(), Ok(Grouping::Week));
++        assert_eq!("Client".parse(), Ok(Grouping::Client));
++        assert_eq!(
++            "year".parse::<Grouping>().unwrap_err().to_string(),
++            "`year` is not a grouping: use one of day, week, month, client, project, tag"
++        );
++    }
++
++    #[test]
++    fn an_entry_with_two_tags_is_in_two_groups() {
++        let entries = entries("2026-11-02\n1h acme/website #review #design\n1h internal\n");
++        assert_eq!(
++            Grouping::Tag.keys(&entries[0]),
++            [
++                GroupKey::Tag("review".to_string()),
++                GroupKey::Tag("design".to_string())
++            ]
++        );
++        assert_eq!(Grouping::Tag.keys(&entries[1]), [GroupKey::Untagged]);
++    }
++
++    #[test]
++    fn groups_a_project_with_no_client_by_its_own_name() {
++        let entries = entries("2026-11-02\n1h acme/website\n1h internal\n");
++        assert_eq!(
++            Grouping::Client.keys(&entries[0]),
++            [GroupKey::Client("acme".to_string())]
++        );
++        assert_eq!(
++            Grouping::Client.keys(&entries[1]),
++            [GroupKey::Client("internal".to_string())]
++        );
++    }
++
++    #[test]
++    fn writes_keys_for_people_and_for_scripts() {
++        let date: Date = "2026-11-02".parse().unwrap();
++        assert_eq!(GroupKey::Day(date).to_string(), "Mon 2 Nov 2026");
++        assert_eq!(
++            GroupKey::Month(date.month_start()).to_string(),
++            "November 2026"
++        );
++        assert_eq!(GroupKey::Month(date.month_start()).code(), "2026-11");
++        assert_eq!(GroupKey::Tag("review".to_string()).to_string(), "#review");
++        assert_eq!(GroupKey::Untagged.code(), "");
++    }
++}
+diff --git a/crates/hourline-report/src/lib.rs b/crates/hourline-report/src/lib.rs
+new file mode 100644
+index 0000000..1bd871b
+--- /dev/null
++++ b/crates/hourline-report/src/lib.rs
+@@ -0,0 +1,34 @@
++//! Reports on hourline timesheets: the time in a timesheet grouped by day,
++//! week, month, client, project or tag, and rendered as text, Markdown or
++//! CSV.
++//!
++//! ```
++//! use hourline_core::Timesheet;
++//! use hourline_report::{Format, Grouping, Report, ReportOptions};
++//!
++//! let sheet = Timesheet::parse(
++//!     "2026-11-02\n09:00-10:30 acme/website Header\n1h internal Planning\n",
++//! )?;
++//! let options = ReportOptions {
++//!     grouping: Grouping::Project,
++//!     ..ReportOptions::default()
++//! };
++//! let report = Report::build(&sheet, &options);
++//! assert_eq!(report.total.to_string(), "2h 30m");
++//! assert_eq!(report.groups.len(), 2);
++//! print!("{}", Format::Text.render(&report));
++//! # Ok::<(), hourline_core::ParseError>(())
++//! ```
++//!
++//! Reading timesheets is `hourline-core`'s job; this crate only adds things
++//! up and lays them out.
++
++mod grouping;
++mod render;
++mod report;
++mod rounding;
++
++pub use grouping::{GroupKey, Grouping, GroupingError};
++pub use render::{Format, FormatError};
++pub use report::{Group, Report, ReportOptions};
++pub use rounding::Rounding;
+diff --git a/crates/hourline-report/src/render/csv.rs b/crates/hourline-report/src/render/csv.rs
+new file mode 100644
+index 0000000..abe3180
+--- /dev/null
++++ b/crates/hourline-report/src/render/csv.rs
+@@ -0,0 +1,92 @@
++//! Comma-separated values, for spreadsheets. Built with the `csv` feature.
++
++use crate::report::{Group, Report};
++
++/// Writes `report` as CSV: a header, then one row per group, or per
++/// subgroup when there is a second level of grouping. Keys are written for
++/// machines (`2026-11-02`, `acme/website`), and times in minutes and in
++/// decimal hours:
++///
++/// ```text
++/// month,client,minutes,hours
++/// 2026-11,acme,1515,25.25
++/// 2026-11,bramble,1005,16.75
++/// ```
++///
++/// There is no total row, so that a spreadsheet can add the column up
++/// without counting anything twice.
++pub(crate) fn render(report: &Report) -> String {
++    let mut header = vec![report.grouping.name()];
++    if let Some(inner) = report.then_by {
++        header.push(inner.name());
++    }
++    header.extend(["minutes", "hours"]);
++
++    let mut out = row(header.into_iter().map(str::to_string));
++    for group in &report.groups {
++        if report.then_by.is_some() {
++            for subgroup in &group.subgroups {
++                out.push_str(&row(cells(&[group, subgroup])));
++            }
++        } else {
++            out.push_str(&row(cells(&[group])));
++        }
++    }
++    out
++}
++
++/// The cells of one row: the key of each level, then the innermost group's
++/// time.
++fn cells(levels: &[&Group]) -> impl Iterator<Item = String> {
++    let innermost = levels[levels.len() - 1];
++    let mut cells: Vec<String> = levels.iter().map(|group| group.key.code()).collect();
++    cells.push(innermost.total.minutes().to_string());
++    cells.push(innermost.total.decimal().to_string());
++    cells.into_iter()
++}
++
++/// One line of CSV, with any cell that needs it quoted.
++fn row(cells: impl Iterator<Item = String>) -> String {
++    let quoted: Vec<String> = cells.map(|cell| quoted(&cell)).collect();
++    format!("{}\n", quoted.join(","))
++}
++
++/// `cell` in quotes, with its own quotes doubled, if it has a comma, a quote
++/// or a line break in it; otherwise `cell` as it is.
++fn quoted(cell: &str) -> String {
++    if cell.contains([',', '"', '\n', '\r']) {
++        format!("\"{}\"", cell.replace('"', "\"\""))
++    } else {
++        cell.to_string()
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::quoted;
++    use crate::{Format, Grouping, Report, ReportOptions};
++    use hourline_core::Timesheet;
++
++    #[test]
++    fn writes_one_row_per_innermost_group() {
++        let sheet =
++            Timesheet::parse("2026-11-02\n1h20m acme/website #review\n2026-11-03\n40m internal\n")
++                .unwrap();
++        let options = ReportOptions {
++            grouping: Grouping::Month,
++            then_by: Some(Grouping::Tag),
++            ..ReportOptions::default()
++        };
++        assert_eq!(
++            Format::Csv.render(&Report::build(&sheet, &options)),
++            "month,tag,minutes,hours\n2026-11,review,80,1.33\n2026-11,,40,0.67\n"
++        );
++    }
++
++    #[test]
++    fn quotes_only_the_cells_that_need_it() {
++        assert_eq!(quoted("acme/website"), "acme/website");
++        assert_eq!(quoted("a,b"), "\"a,b\"");
++        assert_eq!(quoted("say \"hi\""), "\"say \"\"hi\"\"\"");
++    }
++}
+diff --git a/crates/hourline-report/src/render/markdown.rs b/crates/hourline-report/src/render/markdown.rs
+new file mode 100644
+index 0000000..8384cb2
+--- /dev/null
++++ b/crates/hourline-report/src/render/markdown.rs
+@@ -0,0 +1,108 @@
++//! A Markdown table, for issues, wikis and email.
++
++use std::fmt::Write;
++
++use crate::report::Report;
++
++/// Writes `report` as a Markdown table, with a column for each level of
++/// grouping, the time, and the time in decimal hours:
++///
++/// ```text
++/// | Month | Client | Time | Hours |
++/// | --- | --- | ---: | ---: |
++/// | November 2026 | | 46h 45m | 46.75 |
++/// | | acme | 25h 15m | 25.25 |
++/// | | bramble | 16h 45m | 16.75 |
++/// | | internal | 4h 45m | 4.75 |
++/// | **Total** | | **46h 45m** | **46.75** |
++/// ```
++pub(crate) fn render(report: &Report) -> String {
++    let mut headings = vec![capitalised(report.grouping.name())];
++    if let Some(inner) = report.then_by {
++        headings.push(capitalised(inner.name()));
++    }
++    let blanks = headings.len() - 1;
++
++    let mut out = row(headings.iter().map(String::as_str).chain(["Time", "Hours"]));
++    out += &row(headings.iter().map(|_| "---").chain(["---:", "---:"]));
++    for group in &report.groups {
++        let label = escaped(&group.key.to_string());
++        let (time, hours) = (group.total.to_string(), group.total.decimal().to_string());
++        out += &row(padded(&label, 0, blanks).chain([time.as_str(), hours.as_str()]));
++        for subgroup in &group.subgroups {
++            let label = escaped(&subgroup.key.to_string());
++            let (time, hours) = (
++                subgroup.total.to_string(),
++                subgroup.total.decimal().to_string(),
++            );
++            out += &row(padded(&label, 1, 0).chain([time.as_str(), hours.as_str()]));
++        }
++    }
++    let time = format!("**{}**", report.total);
++    let hours = format!("**{}**", report.total.decimal());
++    out += &row(padded("**Total**", 0, blanks).chain([time.as_str(), hours.as_str()]));
++    out
++}
++
++/// One table row. An empty cell is written as a single space between its
++/// pipes.
++fn row<'a>(cells: impl Iterator<Item = &'a str>) -> String {
++    let mut line = String::from("|");
++    for cell in cells {
++        if cell.is_empty() {
++            line.push_str(" |");
++        } else {
++            let _ = write!(line, " {cell} |");
++        }
++    }
++    line.push('\n');
++    line
++}
++
++/// The grouping cells of a row: `before` empty cells, `label`, then `after`
++/// empty cells.
++fn padded(label: &str, before: usize, after: usize) -> impl Iterator<Item = &str> {
++    let blank = |count| std::iter::repeat("").take(count);
++    blank(before).chain([label]).chain(blank(after))
++}
++
++/// `name` with its first letter in upper case, for a column heading.
++fn capitalised(name: &str) -> String {
++    let mut letters = name.chars();
++    match letters.next() {
++        Some(first) => first.to_uppercase().chain(letters).collect(),
++        None => String::new(),
++    }
++}
++
++/// `text` with its pipes escaped, so they don't end the table cell.
++fn escaped(text: &str) -> String {
++    text.replace('|', "\\|")
++}
++
++#[cfg(test)]
++mod tests {
++    use crate::{Format, Grouping, Report, ReportOptions};
++    use hourline_core::Timesheet;
++
++    #[test]
++    fn writes_a_table_with_a_column_per_grouping() {
++        let sheet =
++            Timesheet::parse("2026-11-02\n1h20m acme/website\n2026-11-03\n40m internal\n").unwrap();
++        let options = ReportOptions {
++            grouping: Grouping::Day,
++            then_by: Some(Grouping::Project),
++            ..ReportOptions::default()
++        };
++        assert_eq!(
++            Format::Markdown.render(&Report::build(&sheet, &options)),
++            "| Day | Project | Time | Hours |\n\
++             | --- | --- | ---: | ---: |\n\
++             | Mon 2 Nov 2026 | | 1h 20m | 1.33 |\n\
++             | | acme/website | 1h 20m | 1.33 |\n\
++             | Tue 3 Nov 2026 | | 40m | 0.67 |\n\
++             | | internal | 40m | 0.67 |\n\
++             | **Total** | | **2h 00m** | **2.00** |\n"
++        );
++    }
++}
+diff --git a/crates/hourline-report/src/render/mod.rs b/crates/hourline-report/src/render/mod.rs
+new file mode 100644
+index 0000000..832fe29
+--- /dev/null
++++ b/crates/hourline-report/src/render/mod.rs
+@@ -0,0 +1,125 @@
++//! Turning a report into text.
++
++use std::error::Error;
++use std::fmt;
++use std::str::FromStr;
++
++use crate::report::Report;
++
++#[cfg(feature = "csv")]
++mod csv;
++mod markdown;
++mod text;
++
++/// The forms a report can be written in.
++///
++/// ```
++/// use hourline_report::Format;
++///
++/// assert_eq!("markdown".parse(), Ok(Format::Markdown));
++/// assert_eq!("md".parse(), Ok(Format::Markdown));
++/// assert!("pdf".parse::<Format>().is_err());
++/// ```
++#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
++pub enum Format {
++    /// A plain-text table for the terminal. The default.
++    #[default]
++    Text,
++    /// A Markdown table, for pasting into an issue, a wiki or an email.
++    Markdown,
++    /// Comma-separated values for a spreadsheet, with machine-readable keys
++    /// and times in minutes and in decimal hours. Only with the `csv`
++    /// feature, which is on by default.
++    #[cfg(feature = "csv")]
++    Csv,
++}
++
++impl Format {
++    /// Writes `report` in this format.
++    pub fn render(self, report: &Report) -> String {
++        match self {
++            Format::Text => text::render(report),
++            Format::Markdown => markdown::render(report),
++            #[cfg(feature = "csv")]
++            Format::Csv => csv::render(report),
++        }
++    }
++
++    /// The names of the formats this build has, as `--format` takes them.
++    pub fn names() -> &'static [&'static str] {
++        if cfg!(feature = "csv") {
++            &["text", "markdown", "csv"]
++        } else {
++            &["text", "markdown"]
++        }
++    }
++}
++
++impl FromStr for Format {
++    type Err = FormatError;
++
++    /// Reads `text`, `markdown` (or `md`) or `csv`, in any case.
++    fn from_str(name: &str) -> Result<Format, FormatError> {
++        match name.to_ascii_lowercase().as_str() {
++            "text" => Ok(Format::Text),
++            "markdown" | "md" => Ok(Format::Markdown),
++            #[cfg(feature = "csv")]
++            "csv" => Ok(Format::Csv),
++            #[cfg(not(feature = "csv"))]
++            "csv" => Err(FormatError::NotBuilt("csv")),
++            _ => Err(FormatError::Unknown(name.to_string())),
++        }
++    }
++}
++
++/// A format name that can't be used.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub enum FormatError {
++    /// A name that isn't a format at all.
++    Unknown(String),
++    /// A format that this build was made without.
++    NotBuilt(&'static str),
++}
++
++impl fmt::Display for FormatError {
++    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
++        match self {
++            FormatError::Unknown(name) => write!(
++                f,
++                "`{name}` is not an output format: use one of {}",
++                Format::names().join(", ")
++            ),
++            FormatError::NotBuilt(name) => write!(
++                f,
++                "this build of hourline has no {name} output: build it with the `{name}` feature"
++            ),
++        }
++    }
++}
++
++impl Error for FormatError {}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn says_which_formats_there_are() {
++        let error = "pdf".parse::<Format>().unwrap_err();
++        assert!(error
++            .to_string()
++            .starts_with("`pdf` is not an output format: use one of text, markdown"));
++    }
++
++    #[cfg(feature = "csv")]
++    #[test]
++    fn reads_csv_with_the_feature() {
++        assert_eq!("CSV".parse(), Ok(Format::Csv));
++    }
++
++    #[cfg(not(feature = "csv"))]
++    #[test]
++    fn refuses_csv_without_the_feature() {
++        assert_eq!("csv".parse::<Format>(), Err(FormatError::NotBuilt("csv")));
++    }
++}
+diff --git a/crates/hourline-report/src/render/text.rs b/crates/hourline-report/src/render/text.rs
+new file mode 100644
+index 0000000..e596a71
+--- /dev/null
++++ b/crates/hourline-report/src/render/text.rs
+@@ -0,0 +1,111 @@
++//! The plain-text table, for the terminal.
++
++use std::fmt::Write;
++
++use crate::report::Report;
++
++/// How far a subgroup is indented under its group.
++const INDENT: usize = 2;
++
++/// Writes `report` as an aligned table: the dates it covers, a line per
++/// group with its subgroups indented beneath it, and the total.
++///
++/// ```text
++/// Mon 2 Nov 2026 to Wed 11 Nov 2026
++///
++/// acme            25h 15m
++///   acme/app      15h 45m
++///   acme/website   9h 30m
++/// bramble         16h 45m
++///   bramble/api   16h 45m
++/// internal         4h 45m
++///   internal       4h 45m
++///
++/// Total           46h 45m
++/// ```
++pub(crate) fn render(report: &Report) -> String {
++    let mut out = String::new();
++    if let Some(range) = report.range {
++        // Writing to a String can't fail.
++        let _ = writeln!(out, "{} to {}\n", range.start().long(), range.end().long());
++    }
++    if report.is_empty() {
++        out.push_str("No entries.\n");
++        return out;
++    }
++
++    let mut rows = Vec::new();
++    for group in &report.groups {
++        rows.push((0, group.key.to_string(), group.total.to_string()));
++        for subgroup in &group.subgroups {
++            rows.push((INDENT, subgroup.key.to_string(), subgroup.total.to_string()));
++        }
++    }
++    let total = report.total.to_string();
++    let label_width = rows
++        .iter()
++        .map(|(indent, label, _)| indent + label.chars().count())
++        .chain(Some("Total".len()))
++        .max()
++        .unwrap_or_default();
++    let time_width = rows
++        .iter()
++        .map(|(_, _, time)| time.len())
++        .chain(Some(total.len()))
++        .max()
++        .unwrap_or_default();
++
++    for i in 0..rows.len() {
++        let (indent, label, time) = &rows[i];
++        let width = label_width - indent;
++        let _ = writeln!(out, "{:indent$}{label:<width$}  {time:>time_width$}", "");
++    }
++    let _ = writeln!(out, "\n{:<label_width$}  {total:>time_width$}", "Total");
++    if report.rounding != crate::Rounding::Exact {
++        let _ = writeln!(out, "({})", report.rounding);
++    }
++    out
++}
++
++#[cfg(test)]
++mod tests {
++    use crate::{Format, Grouping, Report, ReportOptions};
++    use hourline_core::Timesheet;
++
++    fn text(sheet: &str, options: &ReportOptions) -> String {
++        Format::Text.render(&Report::build(&Timesheet::parse(sheet).unwrap(), options))
++    }
++
++    #[test]
++    fn lines_up_labels_and_times() {
++        let options = ReportOptions {
++            grouping: Grouping::Client,
++            then_by: Some(Grouping::Project),
++            ..ReportOptions::default()
++        };
++        let output = text(
++            "2026-11-02\n09:00-17:30 acme/website\n15m acme/app\n2026-11-03\n2h internal\n",
++            &options,
++        );
++        assert_eq!(
++            output,
++            "Mon 2 Nov 2026 to Tue 3 Nov 2026\n\
++             \n\
++             acme             8h 45m\n\
++             \x20 acme/app          15m\n\
++             \x20 acme/website   8h 30m\n\
++             internal         2h 00m\n\
++             \x20 internal       2h 00m\n\
++             \n\
++             Total           10h 45m\n"
++        );
++    }
++
++    #[test]
++    fn says_when_there_is_nothing_to_show() {
++        assert_eq!(
++            text("2026-11-02\n", &ReportOptions::default()),
++            "No entries.\n"
++        );
++    }
++}
+diff --git a/crates/hourline-report/src/report.rs b/crates/hourline-report/src/report.rs
+new file mode 100644
+index 0000000..73fc7c3
+--- /dev/null
++++ b/crates/hourline-report/src/report.rs
+@@ -0,0 +1,247 @@
++//! Building a report from a timesheet.
++
++use std::collections::BTreeMap;
++
++use hourline_core::{DateRange, Duration, Entry, Filter, Timesheet};
++
++use crate::grouping::{GroupKey, Grouping};
++use crate::rounding::Rounding;
++
++/// What a report should show.
++///
++/// Every field is public, and `Default` gives a report by project of every
++/// entry, unrounded:
++///
++/// ```
++/// use hourline_report::{Grouping, ReportOptions, Rounding};
++///
++/// let options = ReportOptions {
++///     grouping: Grouping::Week,
++///     then_by: Some(Grouping::Project),
++///     ..ReportOptions::default()
++/// };
++/// assert_eq!(options.rounding, Rounding::Exact);
++/// ```
++#[derive(Debug, Clone, Default, PartialEq, Eq)]
++pub struct ReportOptions {
++    /// How to group the entries.
++    pub grouping: Grouping,
++    /// How to group the entries inside each group again, if at all.
++    pub then_by: Option<Grouping>,
++    /// How each entry's time is rounded before it is added up.
++    pub rounding: Rounding,
++    /// Which entries to include.
++    pub filter: Filter,
++}
++
++/// One group in a report, and the time in it.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub struct Group {
++    /// What the entries in the group have in common.
++    pub key: GroupKey,
++    /// The time in the group, after rounding.
++    pub total: Duration,
++    /// How many entries are in the group.
++    pub entries: usize,
++    /// The group's entries grouped again by
++    /// [`ReportOptions::then_by`], or empty when that is `None`.
++    pub subgroups: Vec<Group>,
++}
++
++/// The time in a timesheet, grouped. [`Format`](crate::Format) turns it into
++/// text.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub struct Report {
++    /// How the entries were grouped.
++    pub grouping: Grouping,
++    /// How each group was grouped again, if at all.
++    pub then_by: Option<Grouping>,
++    /// The groups, in [`GroupKey`] order.
++    pub groups: Vec<Group>,
++    /// The time in every included entry, after rounding. By tag, an entry
++    /// in two groups still counts once here.
++    pub total: Duration,
++    /// How many entries were included.
++    pub entries: usize,
++    /// The dates the report covers: the filter's, when it limits both ends,
++    /// or else from the first included entry to the last.
++    pub range: Option<DateRange>,
++    /// How entries were rounded.
++    pub rounding: Rounding,
++}
++
++impl Report {
++    /// Groups and totals the entries in `sheet` that `options` asks for.
++    pub fn build(sheet: &Timesheet, options: &ReportOptions) -> Report {
++        let included: Vec<(&Entry, Duration)> = sheet
++            .entries()
++            .iter()
++            .filter(|entry| options.filter.matches(entry))
++            .map(|entry| (entry, options.rounding.apply(entry.duration())))
++            .collect();
++        let range = options.filter.range().or_else(|| {
++            let first = included.iter().map(|(entry, _)| entry.date).min()?;
++            let last = included.iter().map(|(entry, _)| entry.date).max()?;
++            DateRange::new(first, last)
++        });
++        Report {
++            grouping: options.grouping,
++            then_by: options.then_by,
++            groups: group(&included, options.grouping, options.then_by),
++            total: included.iter().map(|(_, time)| *time).sum(),
++            entries: included.len(),
++            range,
++            rounding: options.rounding,
++        }
++    }
++
++    /// The group with `key`, if there is one.
++    pub fn group(&self, key: &GroupKey) -> Option<&Group> {
++        self.groups.iter().find(|group| &group.key == key)
++    }
++
++    /// Whether no entries were included.
++    pub fn is_empty(&self) -> bool {
++        self.entries == 0
++    }
++}
++
++/// Puts each entry, with its rounded time, into the groups `grouping` says,
++/// then groups each group again by `then_by`.
++fn group(
++    entries: &[(&Entry, Duration)],
++    grouping: Grouping,
++    then_by: Option<Grouping>,
++) -> Vec<Group> {
++    let mut buckets: BTreeMap<GroupKey, Vec<(&Entry, Duration)>> = BTreeMap::new();
++    for &(entry, time) in entries {
++        for key in grouping.keys(entry) {
++            buckets.entry(key).or_default().push((entry, time));
++        }
++    }
++    buckets
++        .into_iter()
++        .map(|(key, members)| Group {
++            key,
++            total: members.iter().map(|(_, time)| *time).sum(),
++            entries: members.len(),
++            subgroups: match then_by {
++                Some(inner) => group(&members, inner, None),
++                None => Vec::new(),
++            },
++        })
++        .collect()
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    const SHEET: &str = "\
++2026-11-02 Mon
++09:00-10:30 acme/website Header #design
++10:40-10:50 acme/website Call
++1h internal Planning
++2026-11-03 Tue
++2h acme/app Checkout #review #design
++2026-11-10 Tue
++45m acme/website Fixes
++";
++
++    fn report(options: &ReportOptions) -> Report {
++        Report::build(&Timesheet::parse(SHEET).unwrap(), options)
++    }
++
++    fn by(grouping: Grouping) -> ReportOptions {
++        ReportOptions {
++            grouping,
++            ..ReportOptions::default()
++        }
++    }
++
++    fn totals(report: &Report) -> Vec<(String, u32)> {
++        report
++            .groups
++            .iter()
++            .map(|group| (group.key.to_string(), group.total.minutes()))
++            .collect()
++    }
++
++    #[test]
++    fn groups_by_project_in_order() {
++        let report = report(&ReportOptions::default());
++        assert_eq!(
++            totals(&report),
++            [
++                ("acme/app".to_string(), 120),
++                ("acme/website".to_string(), 145),
++                ("internal".to_string(), 60)
++            ]
++        );
++        assert_eq!(report.total.minutes(), 325);
++        assert_eq!(report.entries, 5);
++    }
++
++    #[test]
++    fn groups_entries_by_week() {
++        let report = report(&by(Grouping::Week));
++        assert_eq!(report.groups.len(), 2);
++        assert_eq!(report.groups[0].total.minutes(), 280);
++        assert_eq!(report.groups[1].total.minutes(), 45);
++    }
++
++    #[test]
++    fn counts_an_entry_once_in_the_total_by_tag() {
++        let report = report(&by(Grouping::Tag));
++        assert_eq!(
++            totals(&report),
++            [
++                ("#design".to_string(), 210),
++                ("#review".to_string(), 120),
++                ("(untagged)".to_string(), 115)
++            ]
++        );
++        assert_eq!(report.total.minutes(), 325);
++    }
++
++    #[test]
++    fn groups_each_group_again() {
++        let options = ReportOptions {
++            then_by: Some(Grouping::Project),
++            ..by(Grouping::Day)
++        };
++        let report = report(&options);
++        let first = &report.groups[0];
++        assert_eq!(first.key.to_string(), "Mon 2 Nov 2026");
++        assert_eq!(first.subgroups.len(), 2);
++        assert_eq!(first.subgroups[0].total.minutes(), 100);
++    }
++
++    #[test]
++    fn rounds_each_entry_before_adding_up() {
++        let options = ReportOptions {
++            rounding: Rounding::Up(Duration::from_minutes(15)),
++            ..ReportOptions::default()
++        };
++        let report = report(&options);
++        let website = report
++            .group(&GroupKey::Project("acme/website".parse().unwrap()))
++            .unwrap();
++        assert_eq!(website.total.minutes(), 90 + 15 + 45);
++    }
++
++    #[test]
++    fn covers_the_filters_dates_or_the_entries() {
++        assert_eq!(
++            report(&ReportOptions::default()).range.unwrap().to_string(),
++            "2026-11-02..2026-11-10"
++        );
++        let options = ReportOptions {
++            filter: Filter::new().within("2026-11-01..2026-11-07".parse().unwrap()),
++            ..ReportOptions::default()
++        };
++        let report = report(&options);
++        assert_eq!(report.range.unwrap().to_string(), "2026-11-01..2026-11-07");
++        assert_eq!(report.entries, 4);
++    }
++}
+diff --git a/crates/hourline-report/src/rounding.rs b/crates/hourline-report/src/rounding.rs
+new file mode 100644
+index 0000000..baa1b40
+--- /dev/null
++++ b/crates/hourline-report/src/rounding.rs
+@@ -0,0 +1,52 @@
++//! Rounding each entry's time before it is added up.
++
++use std::fmt;
++
++use hourline_core::Duration;
++
++/// How each entry's time is rounded before a report adds it up.
++///
++/// Rounding is per entry, as most invoicing works: two 10-minute calls
++/// rounded up to the quarter hour are 30 minutes, not 15.
++///
++/// ```
++/// use hourline_core::Duration;
++/// use hourline_report::Rounding;
++///
++/// let quarter = Duration::from_minutes(15);
++/// assert_eq!(Rounding::Up(quarter).apply(Duration::from_minutes(10)), quarter);
++/// assert_eq!(Rounding::Nearest(quarter).apply(Duration::from_minutes(7)), Duration::ZERO);
++/// assert_eq!(Rounding::Exact.apply(Duration::from_minutes(7)), Duration::from_minutes(7));
++/// ```
++#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
++pub enum Rounding {
++    /// Times are added up as they were written. The default.
++    #[default]
++    Exact,
++    /// Each entry is rounded to the nearest multiple of the step, halves up.
++    Nearest(Duration),
++    /// Each entry is rounded up to a multiple of the step.
++    Up(Duration),
++}
++
++impl Rounding {
++    /// `duration`, rounded.
++    pub fn apply(self, duration: Duration) -> Duration {
++        match self {
++            Rounding::Exact => duration,
++            Rounding::Nearest(step) => duration.round_nearest(step),
++            Rounding::Up(step) => duration.round_up(step),
++        }
++    }
++}
++
++impl fmt::Display for Rounding {
++    /// Says what the rounding does, for the foot of a report.
++    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
++        match self {
++            Rounding::Exact => f.write_str("not rounded"),
++            Rounding::Nearest(step) => write!(f, "each entry rounded to the nearest {step}"),
++            Rounding::Up(step) => write!(f, "each entry rounded up to {step}"),
++        }
++    }
++}
+diff --git a/samples/november.hours b/samples/november.hours
+new file mode 100644
+index 0000000..ce7b094
+--- /dev/null
++++ b/samples/november.hours
+@@ -0,0 +1,39 @@
++# A fortnight of work, to try the commands on:
++#   cargo run -p hourline-cli -- report --by week --then-by project samples/november.hours
++
++2026-11-02 Mon
++09:00-10:30  acme/website   Header layout          #design
++10:45-12:15  acme/website   Header layout          #design
++13:00-14:00  internal       Planning
++14:15-17:00  bramble/api    Pagination             #bug
++
++2026-11-03 Tue
++09:00-12:30  bramble/api    Pagination             #bug
++13:30-15:00  acme/website   Review with the client #review
++45m          internal       Expenses
++
++2026-11-04 Wed
++09:30-12:00  acme/app       Checkout flow
++13:00-17:30  acme/app       Checkout flow
++
++2026-11-05 Thu
++09:00-11:00  acme/app       Checkout flow
++11:15-12:00  acme/app       Review                 #review
++1h30m        internal       Interviews
++
++2026-11-06 Fri
++09:00-13:00  bramble/api    Rate limits
++30m          internal       Week notes
++
++2026-11-09 Mon
++09:00-12:00  acme/website   Footer                 #design
++13:00-16:30  bramble/api    Rate limits
++
++2026-11-10 Tue
++09:00-10:00  internal       Planning
++10:15-12:45  acme/app       Payment errors         #bug
++13:45-17:15  acme/app       Payment errors         #bug
++
++2026-11-11 Wed
++09:00-12:00  bramble/api    Webhooks
++2h           acme/website   Copy changes
+diff --git a/src/lib.rs b/src/lib.rs
+new file mode 100644
+index 0000000..318d629
+--- /dev/null
++++ b/src/lib.rs
+@@ -0,0 +1,7 @@
++//! The root of the hourline workspace.
++//!
++//! This package is never published. It exists so that the workspace has a
++//! package at its root to hold the end-to-end tests in `tests/`, which drive
++//! the three crates together: `hourline-core` reads timesheets,
++//! `hourline-report` totals and renders them, and `hourline-cli` is the
++//! `hourline` command. The code itself is under `crates/`.
+diff --git a/tests/cli.rs b/tests/cli.rs
+new file mode 100644
+index 0000000..2e0b56e
+--- /dev/null
++++ b/tests/cli.rs
+@@ -0,0 +1,92 @@
++//! End-to-end tests: the `hourline` command run on the sample timesheet,
++//! through all three crates.
++
++use std::fs;
++use std::path::Path;
++
++use hourline_cli::{run, CliError, Io};
++
++/// The sample timesheet in `samples/`.
++fn sample() -> String {
++    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("samples/november.hours");
++    fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
++}
++
++/// Runs the command with `args` on `stdin`, as if today were Thursday
++/// 12 November 2026.
++fn hourline(args: &[&str], stdin: &str) -> (Result<(), CliError>, String) {
++    let mut stdin = stdin.as_bytes();
++    let mut stdout = Vec::new();
++    let mut io = Io {
++        stdin: &mut stdin,
++        stdout: &mut stdout,
++        today: "2026-11-12".parse().expect("a date"),
++    };
++    let result = run(args, &mut io);
++    (result, String::from_utf8(stdout).expect("UTF-8 output"))
++}
++
++#[test]
++fn reports_the_sample_by_project() {
++    let (result, output) = hourline(&["report", "-"], &sample());
++    result.expect("the report runs");
++    assert_eq!(
++        output,
++        "Mon 2 Nov 2026 to Wed 11 Nov 2026\n\
++         \n\
++         acme/app      15h 45m\n\
++         acme/website   9h 30m\n\
++         bramble/api   16h 45m\n\
++         internal       4h 45m\n\
++         \n\
++         Total         46h 45m\n"
++    );
++}
++
++#[test]
++fn totals_a_client_in_decimal_hours_for_an_invoice() {
++    let (result, output) = hourline(
++        &[
++            "report",
++            "--by",
++            "client",
++            "--format",
++            "markdown",
++            "--project",
++            "acme",
++            "-",
++        ],
++        &sample(),
++    );
++    result.expect("the report runs");
++    assert!(
++        output.contains("| acme | 25h 15m | 25.25 |"),
++        "got:\n{output}"
++    );
++}
++
++#[test]
++fn the_sample_has_no_mistakes() {
++    let (result, output) = hourline(&["check", "-"], &sample());
++    result.expect("the sample checks clean");
++    assert_eq!(
++        output,
++        "standard input: 21 entries on 8 days, 46h 45m in all\n"
++    );
++}
++
++#[test]
++fn a_mistake_is_reported_with_its_line() {
++    let (result, output) = hourline(
++        &["report", "-"],
++        "2026-11-02 Mon\n09:00-10:30 Acme/website\n",
++    );
++    assert_eq!(output, "");
++    assert_eq!(
++        result
++            .expect_err("the second line has no valid project")
++            .to_string(),
++        "standard input: line 2: `Acme/website` is not a project: use lower-case letters, \
++         digits, `-` and `_`, as in `client/project`"
++    );
++}
