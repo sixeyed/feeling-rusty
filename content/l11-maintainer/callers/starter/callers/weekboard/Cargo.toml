@@ -1,0 +1,12 @@
+[package]
+name = "weekboard"
+version = "0.3.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "A week at a glance from an hourline timesheet, for a dashboard"
+repository = "https://git.example.org/gquayle/weekboard"
+
+[dependencies]
+# In weekboard's own repository this is `hourline-core = "0.4"`, from the
+# registry. The copy here builds against the workspace's hourline-core.
+hourline-core = { path = "../../crates/hourline-core", version = "0.4" }

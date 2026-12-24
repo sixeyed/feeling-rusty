@@ -1,0 +1,38 @@
+id = "l11-callers"
+title = "Issue #160: don't break the callers"
+level = 11
+kind = "issue"
+summary = "Add the option an issue asks for to a published library without breaking two crates that use it, give its next option somewhere to go, retire a badly named function the polite way, and say which of four proposed changes would need a major release."
+estimate_minutes = 60
+topics = ["api-compatible-changes", "semver-checks"]
+prerequisites = ["l11-out-of-date"]
+order = 60
+
+[[stage]]
+id = "core"
+title = "Leave out a tag, and break nobody"
+
+[[stage]]
+id = "stretch1"
+title = "Room for the next option"
+
+[[stage]]
+id = "stretch2"
+title = "A better name, and the old one kept"
+checks = [
+  { kind = "test" },
+  { kind = "clippy" },
+]
+
+[[stage]]
+id = "stretch3"
+title = "Major or minor"
+checks = [
+  { kind = "test" },
+  { kind = "answer", file = "TRAIT.txt", expect = "major" },
+  { kind = "answer", file = "VARIANT.txt", expect = "major" },
+  { kind = "answer", file = "PARAMETER.txt", expect = "minor" },
+  { kind = "answer", file = "FEATURE.txt", expect = "minor" },
+  { kind = "clippy" },
+  { kind = "fmt" },
+]

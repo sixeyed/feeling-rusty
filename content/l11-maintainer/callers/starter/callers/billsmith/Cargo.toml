@@ -1,0 +1,12 @@
+[package]
+name = "billsmith"
+version = "0.7.2"
+edition = "2021"
+license = "MIT"
+description = "Invoice lines from hourline timesheets"
+repository = "https://git.example.org/ovarga/billsmith"
+
+[dependencies]
+# In billsmith's own repository this is `hourline-core = "0.4"`, from the
+# registry. The copy here builds against the workspace's hourline-core.
+hourline-core = { path = "../../crates/hourline-core", version = "0.4" }
