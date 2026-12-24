@@ -238,6 +238,23 @@ From Level 10 a challenge can have `unsafe` code, FFI and macros. The rules abov
 - FFI calls only C library functions already linked on macOS and Linux, such as `strlen`, `malloc` and `free`, declared by hand: no `libc` crate, no C compiler, no `cc`, no `build.rs`. In the 2024 edition the block is `unsafe extern "C"` and an export is `#[unsafe(no_mangle)]`.
 - A procedural macro lives in a member crate with `proc-macro = true`, depending on `syn`, `quote` and `proc-macro2` by major version. What must not compile is a `compile_fail` doc test under a `doctest` check; it passes on any compile error, so the stage's tests pin the rest.
 
+### An issue challenge
+
+Level 11's challenges are kind `issue`: the learner picks up someone else's repository and a report, not an exercise. The rules above still apply, and these come on top:
+
+- `estimate_minutes = 60` and `edition = "2021"`, with a core of 15–20 minutes and three stretches.
+- The starter is a whole repository: a `README.md` that says what the project does and how its source is laid out, a `CONTRIBUTING.md` that says what a pull request needs, and the `ISSUE.md`, `ISSUES.md` or `REVIEW.md` the challenge turns on, written as the project's maintainers and reporters would write them. The brief says what is wanted, never where the problem is.
+- No crate from crates.io. A dependency the story needs is a fictional crate shipped in the challenge as a path dependency. Check every project and crate name against crates.io first (`https://crates.io/api/v1/crates/<name>` answers 404), so none is a real crate.
+- Every stage's required checks work with cargo, rustc, clippy, rustfmt and git. A check that needs any other tool never decides a pass on its own.
+- Nothing is dangerous to build or to push: a suspicious build script only prints, a leaked key is in an invented format that matches no provider's secret-scanning patterns, and nothing uses the network or reads outside the workspace.
+- Each starter stands alone. No challenge needs another's answer, and a problem planted in one challenge is absent or already fixed in the others.
+- A cargo workspace has a package at its root as well as `[workspace]`: a stage's tests are the root package's `tests/<stage id>.rs`, and the members are its dependencies. `doctest` and `unit` checks see only the root package, and `clippy` lints the members' libraries but not their tests. A member follows `[workspace.lints]` only with `[lints] workspace = true`.
+- Dot-folders such as `.github/` arrive in the workspace and the file list. A starter's `.gitignore` replaces the one the app writes, and the file list leaves it out.
+- A test that runs `git` runs it in `CARGO_MANIFEST_DIR` with the user's configuration ignored (`GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1`), and asserts only what holds on git 2.39 and later, on macOS and Linux.
+- An `answer` check's expected value is short and has one spelling: a number, an issue or commit number from a subject line, a crate or function name, or one word from a list the brief gives. Never a commit hash.
+- The brief names each command the learner uses for the first time, with an example on something that isn't the exercise, and each error or tool output they will meet, as the installed tool prints it.
+- No stage can be passed with its lesson skipped: each is pinned by a test, a lint, an `answer`, a `regression` or a `source` check, and where the checks can't see the lesson, the brief says so.
+
 ### Conventions that come up often
 
 - **Stretches of `fix-compile` and `fix-bug` challenges.** Later stages' broken code can't be live from the start, or it would break core. Ship each stretch's code as `src/stretch1.rs` (and so on) *without* declaring the module, and have that stage's brief say "add `pub mod stretch1;` to `lib.rs`". Until the learner adds the line the stage's tests fail with an unresolved import; once they add it, earlier stages stop compiling until the new module is fixed. Say so in the brief. `cargo fmt` doesn't reach undeclared modules, so format them by hand with `rustfmt`.
