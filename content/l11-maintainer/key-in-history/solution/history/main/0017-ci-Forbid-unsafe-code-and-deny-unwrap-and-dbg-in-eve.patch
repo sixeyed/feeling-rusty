@@ -1,0 +1,147 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ines Calloway <icalloway@example.org>
+Date: Tue, 22 Dec 2026 14:20:00 +0000
+Subject: [PATCH 17/18] ci: Forbid unsafe code and deny unwrap and dbg! in
+ every crate (#180)
+
+---
+ Cargo.toml                          | 12 ++++++++++++
+ clippy.toml                         |  4 ++++
+ crates/hourline-cli/Cargo.toml      |  3 +++
+ crates/hourline-cli/src/commands.rs |  1 -
+ crates/hourline-cli/src/invoice.rs  | 21 +++++++++++----------
+ crates/hourline-core/Cargo.toml     |  3 +++
+ crates/hourline-report/Cargo.toml   |  3 +++
+ 7 files changed, 36 insertions(+), 11 deletions(-)
+ create mode 100644 clippy.toml
+
+diff --git a/Cargo.toml b/Cargo.toml
+index ca590a1..9ca6a87 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -15,6 +15,9 @@ path = "src/lib.rs"
+ default = ["csv"]
+ csv = ["hourline-report/csv", "hourline-cli/csv"]
+ 
++[lints]
++workspace = true
++
+ [dependencies]
+ hourline-core = { path = "crates/hourline-core", version = "0.4.0" }
+ hourline-report = { path = "crates/hourline-report", version = "0.4.0", default-features = false }
+@@ -29,3 +32,12 @@ edition = "2021"
+ rust-version = "1.74"
+ license = "MIT OR Apache-2.0"
+ repository = "https://git.example.org/hourline/hourline"
++
++# Every crate takes these with `[lints] workspace = true`. clippy.toml lets
++# tests unwrap and use dbg!.
++[workspace.lints.rust]
++unsafe_code = "forbid"
++
++[workspace.lints.clippy]
++unwrap_used = "deny"
++dbg_macro = "deny"
+diff --git a/clippy.toml b/clippy.toml
+new file mode 100644
+index 0000000..60a915a
+--- /dev/null
++++ b/clippy.toml
+@@ -0,0 +1,4 @@
++# The workspace denies unwrap and dbg! (Cargo.toml's [workspace.lints]);
++# tests may use both.
++allow-unwrap-in-tests = true
++allow-dbg-in-tests = true
+diff --git a/crates/hourline-cli/Cargo.toml b/crates/hourline-cli/Cargo.toml
+index aee07a9..a91157c 100644
+--- a/crates/hourline-cli/Cargo.toml
++++ b/crates/hourline-cli/Cargo.toml
+@@ -7,6 +7,9 @@ license.workspace = true
+ repository.workspace = true
+ description = "The hourline command: reports on plain-text timesheets"
+ 
++
++[lints]
++workspace = true
+ [[bin]]
+ name = "hourline"
+ path = "src/main.rs"
+diff --git a/crates/hourline-cli/src/commands.rs b/crates/hourline-cli/src/commands.rs
+index 2a51f13..53a7092 100644
+--- a/crates/hourline-cli/src/commands.rs
++++ b/crates/hourline-cli/src/commands.rs
+@@ -73,7 +73,6 @@ fn invoice(args: &ReportArgs, io: &mut Io<'_>) -> Result<(), CliError> {
+     };
+     let report = Report::build(&sheet, &options);
+     if report.is_empty() {
+-        dbg!(&options);
+         return Err(CliError::Usage(format!(
+             "there is no time for {client} to invoice"
+         )));
+diff --git a/crates/hourline-cli/src/invoice.rs b/crates/hourline-cli/src/invoice.rs
+index 496a13c..25de2f8 100644
+--- a/crates/hourline-cli/src/invoice.rs
++++ b/crates/hourline-cli/src/invoice.rs
+@@ -4,7 +4,7 @@
+ //! Tallowbook reads the file on its Imports page and makes a draft invoice
+ //! from it, one line per project, in the account the file's key belongs to.
+ 
+-use std::fmt::{self, Write};
++use std::fmt;
+ 
+ use hourline_report::Report;
+ 
+@@ -60,17 +60,18 @@ pub const KEY_VARIABLE: &str = "TALLOWBOOK_KEY";
+ /// project: the key, the client, the dates, a line for each project with its
+ /// time in decimal hours, and the total.
+ pub fn import_file(report: &Report, client: &str, key: &ApiKey) -> String {
+-    let mut file = String::new();
+-    writeln!(file, "{HEADER}").unwrap();
+-    writeln!(file, "key {}", key.as_str()).unwrap();
+-    writeln!(file, "client {client}").unwrap();
++    let mut lines = vec![
++        HEADER.to_string(),
++        format!("key {}", key.as_str()),
++        format!("client {client}"),
++    ];
+     if let Some(range) = report.range {
+-        writeln!(file, "from {}", range.start()).unwrap();
+-        writeln!(file, "to {}", range.end()).unwrap();
++        lines.push(format!("from {}", range.start()));
++        lines.push(format!("to {}", range.end()));
+     }
+     for group in &report.groups {
+-        writeln!(file, "line {} {}", group.key, group.total.decimal()).unwrap();
++        lines.push(format!("line {} {}", group.key, group.total.decimal()));
+     }
+-    writeln!(file, "total {}", report.total.decimal()).unwrap();
+-    file
++    lines.push(format!("total {}", report.total.decimal()));
++    lines.iter().map(|line| format!("{line}\n")).collect()
+ }
+diff --git a/crates/hourline-core/Cargo.toml b/crates/hourline-core/Cargo.toml
+index dafdbaf..9fd39a6 100644
+--- a/crates/hourline-core/Cargo.toml
++++ b/crates/hourline-core/Cargo.toml
+@@ -7,4 +7,7 @@ license.workspace = true
+ repository.workspace = true
+ description = "Read plain-text timesheets: dates, times, durations, projects and entries"
+ 
++
++[lints]
++workspace = true
+ [dependencies]
+diff --git a/crates/hourline-report/Cargo.toml b/crates/hourline-report/Cargo.toml
+index da39c63..88b3f77 100644
+--- a/crates/hourline-report/Cargo.toml
++++ b/crates/hourline-report/Cargo.toml
+@@ -7,6 +7,9 @@ license.workspace = true
+ repository.workspace = true
+ description = "Group and total hourline timesheets, and render the results as text, Markdown or CSV"
+ 
++
++[lints]
++workspace = true
+ [features]
+ default = ["csv"]
+ # The CSV renderer. Off, `Format::Csv` doesn't exist and "csv" is refused

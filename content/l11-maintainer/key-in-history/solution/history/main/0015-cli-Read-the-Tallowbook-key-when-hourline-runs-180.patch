@@ -1,0 +1,245 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ines Calloway <icalloway@example.org>
+Date: Tue, 22 Dec 2026 10:05:00 +0000
+Subject: [PATCH 15/18] cli: Read the Tallowbook key when hourline runs (#180)
+
+---
+ CHANGELOG.md                        |  6 +++++-
+ README.md                           |  6 +++---
+ crates/hourline-cli/src/commands.rs | 10 +++-------
+ crates/hourline-cli/src/error.rs    | 10 ++++++++--
+ crates/hourline-cli/src/invoice.rs  | 16 +++++++++++-----
+ crates/hourline-cli/src/lib.rs      |  6 +++++-
+ crates/hourline-cli/src/main.rs     |  4 +++-
+ tests/cli.rs                        |  1 +
+ 8 files changed, 39 insertions(+), 20 deletions(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index ff0006e..ba169d4 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -9,13 +9,17 @@ version number.
+ 
+ ### Added
+ 
+-- `hourline invoice --project <client>` prints a client's time, by project and in decimal hours, as an import file for Tallowbook, so an invoice no longer means copying the figures across by hand. The Tallowbook key comes from `TALLOWBOOK_KEY` when hourline is built (#97).
++- `hourline invoice --project <client>` prints a client's time, by project and in decimal hours, as an import file for Tallowbook, so an invoice no longer means copying the figures across by hand. The Tallowbook key comes from `TALLOWBOOK_KEY` when hourline runs, and a missing key is an error that says so (#97, #180).
+ 
+ ### Fixed
+ 
+ - Weekly reports run from Monday to Sunday, as the README says. They used to start on Sunday, so a Sunday's time was counted in the following week and every heading named a Sunday (#121).
+ - `--this-week` and `--last-week` on a Sunday are the week that Sunday ends. They used to be the week after (#121).
+ 
++### Security
++
++- The Tallowbook key committed in #172 has been revoked, and taken out of every commit. If you cloned the repository before 22 December 2026, clone it again (#180).
++
+ ## [0.4.0] - 2026-10-05
+ 
+ ### Added
+diff --git a/README.md b/README.md
+index eaa60a0..8974ec8 100644
+--- a/README.md
++++ b/README.md
+@@ -77,7 +77,7 @@ Use `-` as the timesheet to read standard input.
+ ```
+ $ hourline invoice --project acme samples/november.hours
+ tallowbook-import 1
+-key <the key hourline was built with>
++key <your key>
+ client acme
+ from 2026-11-02
+ to 2026-11-11
+@@ -86,10 +86,10 @@ line acme/website 9.50
+ total 25.25
+ ```
+ 
+-It takes the same `--from`, `--to`, `--last-month` and `--round` options as `report`. The key comes from `TALLOWBOOK_KEY` when hourline is built, so build it with yours:
++It takes the same `--from`, `--to`, `--last-month` and `--round` options as `report`. The key comes from `TALLOWBOOK_KEY` when hourline runs, so set it in your shell first. Never put a key in a file in the repository:
+ 
+ ```
+-TALLOWBOOK_KEY=<your key> cargo install --path crates/hourline-cli
++export TALLOWBOOK_KEY=<your key>
+ ```
+ 
+ ## Installing
+diff --git a/crates/hourline-cli/src/commands.rs b/crates/hourline-cli/src/commands.rs
+index 2074abc..2a51f13 100644
+--- a/crates/hourline-cli/src/commands.rs
++++ b/crates/hourline-cli/src/commands.rs
+@@ -7,7 +7,7 @@ use hourline_report::{Grouping, Report, ReportOptions};
+ 
+ use crate::args::{Command, ReportArgs, USAGE};
+ use crate::error::CliError;
+-use crate::invoice;
++use crate::invoice::{self, ApiKey};
+ use crate::Io;
+ 
+ /// The name a timesheet read from standard input goes by in messages.
+@@ -64,6 +64,7 @@ fn invoice(args: &ReportArgs, io: &mut Io<'_>) -> Result<(), CliError> {
+             "`invoice` needs `--project <client>`, to say whose invoice it is".to_string(),
+         ));
+     };
++    let key = ApiKey::from_env(io.env).ok_or(CliError::MissingKey)?;
+     let sheet = load_all(&args.files, io)?;
+     let options = ReportOptions {
+         grouping: Grouping::Project,
+@@ -77,12 +78,6 @@ fn invoice(args: &ReportArgs, io: &mut Io<'_>) -> Result<(), CliError> {
+             "there is no time for {client} to invoice"
+         )));
+     }
+-    let key = invoice::built_in_key().ok_or_else(|| {
+-        CliError::Usage(
+-            "this hourline was built without a Tallowbook key: build it with TALLOWBOOK_KEY set"
+-                .to_string(),
+-        )
+-    })?;
+     let file = invoice::import_file(&report, client, &key);
+     io.stdout.write_all(file.as_bytes())?;
+     Ok(())
+@@ -195,6 +190,7 @@ mod tests {
+             stdin: &mut stdin,
+             stdout: &mut stdout,
+             today: "2026-11-04".parse().unwrap(),
++            env: &|_| None,
+         };
+         let result = crate::run(args, &mut io);
+         (result, String::from_utf8(stdout).unwrap())
+diff --git a/crates/hourline-cli/src/error.rs b/crates/hourline-cli/src/error.rs
+index 3c5915f..c461059 100644
+--- a/crates/hourline-cli/src/error.rs
++++ b/crates/hourline-cli/src/error.rs
+@@ -29,6 +29,8 @@ pub enum CliError {
+     },
+     /// The output couldn't be written.
+     Write(io::Error),
++    /// `invoice` needs a Tallowbook key, and `TALLOWBOOK_KEY` has none.
++    MissingKey,
+     /// `check` found entries that overlap.
+     Overlaps {
+         /// How many pairs of entries overlap.
+@@ -41,7 +43,7 @@ impl CliError {
+     /// command line, 1 for anything else.
+     pub fn exit_code(&self) -> u8 {
+         match self {
+-            CliError::Usage(_) => 2,
++            CliError::Usage(_) | CliError::MissingKey => 2,
+             _ => 1,
+         }
+     }
+@@ -54,6 +56,10 @@ impl fmt::Display for CliError {
+             CliError::Read { path, source } => write!(f, "cannot read {path}: {source}"),
+             CliError::Parse { path, source } => write!(f, "{path}: {source}"),
+             CliError::Write(source) => write!(f, "cannot write the output: {source}"),
++            CliError::MissingKey => f.write_str(
++                "`invoice` needs your Tallowbook key in TALLOWBOOK_KEY: set it in the shell \
++                 that runs hourline, as in `export TALLOWBOOK_KEY=<your key>`",
++            ),
+             CliError::Overlaps { count: 1 } => f.write_str("found 1 pair of overlapping entries"),
+             CliError::Overlaps { count } => write!(f, "found {count} pairs of overlapping entries"),
+         }
+@@ -65,7 +71,7 @@ impl Error for CliError {
+         match self {
+             CliError::Read { source, .. } | CliError::Write(source) => Some(source),
+             CliError::Parse { source, .. } => Some(source),
+-            CliError::Usage(_) | CliError::Overlaps { .. } => None,
++            CliError::Usage(_) | CliError::MissingKey | CliError::Overlaps { .. } => None,
+         }
+     }
+ }
+diff --git a/crates/hourline-cli/src/invoice.rs b/crates/hourline-cli/src/invoice.rs
+index b0f5279..e85d785 100644
+--- a/crates/hourline-cli/src/invoice.rs
++++ b/crates/hourline-cli/src/invoice.rs
+@@ -21,17 +21,23 @@ impl ApiKey {
+         ApiKey(key.into())
+     }
+ 
++    /// The key in [`KEY_VARIABLE`], looked up with `env` when hourline runs,
++    /// or `None` if it isn't set or is empty. Reading it at run time keeps it
++    /// out of the source and out of the binary, which anyone can read.
++    pub fn from_env(env: &dyn Fn(&str) -> Option<String>) -> Option<ApiKey> {
++        env(KEY_VARIABLE)
++            .filter(|key| !key.trim().is_empty())
++            .map(ApiKey::new)
++    }
++
+     /// The key's text, as the import file needs it.
+     pub fn as_str(&self) -> &str {
+         &self.0
+     }
+ }
+ 
+-/// The key this copy of hourline was built with: `TALLOWBOOK_KEY`, as it was
+-/// set when hourline was compiled, so that the key isn't in the source.
+-pub fn built_in_key() -> Option<ApiKey> {
+-    option_env!("TALLOWBOOK_KEY").map(ApiKey::new)
+-}
++/// The environment variable that holds the key.
++pub const KEY_VARIABLE: &str = "TALLOWBOOK_KEY";
+ 
+ /// The import file for `client`'s time in `report`, which is grouped by
+ /// project: the key, the client, the dates, a line for each project with its
+diff --git a/crates/hourline-cli/src/lib.rs b/crates/hourline-cli/src/lib.rs
+index 8e38c82..0051890 100644
+--- a/crates/hourline-cli/src/lib.rs
++++ b/crates/hourline-cli/src/lib.rs
+@@ -1,7 +1,7 @@
+ //! The `hourline` command, as a library.
+ //!
+ //! Everything the command does is in [`run`], which takes its arguments, its
+-//! input and output, and today's date from the caller. `main.rs` passes the
++//! input and output, today's date and the environment from the caller. `main.rs` passes the
+ //! real ones; tests pass their own, so that nothing depends on the clock or
+ //! the terminal.
+ //!
+@@ -14,6 +14,7 @@
+ //!     stdin: &mut stdin,
+ //!     stdout: &mut stdout,
+ //!     today: "2026-11-04".parse()?,
++//!     env: &|_| None,
+ //! };
+ //! run(&["total", "-"], &mut io)?;
+ //! assert_eq!(String::from_utf8(stdout)?, "1h 30m\n");
+@@ -43,6 +44,9 @@ pub struct Io<'a> {
+     pub stdout: &'a mut dyn Write,
+     /// The date `--this-week` and friends count from.
+     pub today: Date,
++    /// Looks up an environment variable, as `std::env::var` would, giving
++    /// `None` for one that isn't set. `main.rs` passes the real environment.
++    pub env: &'a dyn Fn(&str) -> Option<String>,
+ }
+ 
+ /// Runs the command with `args`, not including the program's own name, as
+diff --git a/crates/hourline-cli/src/main.rs b/crates/hourline-cli/src/main.rs
+index db8ee1d..765e374 100644
+--- a/crates/hourline-cli/src/main.rs
++++ b/crates/hourline-cli/src/main.rs
+@@ -1,5 +1,6 @@
+ //! The `hourline` command. Everything it does is in the library's `run`;
+-//! this only connects it to the real command line, terminal and clock.
++//! this only connects it to the real command line, terminal, clock and
++//! environment.
+ 
+ use std::io;
+ use std::process::ExitCode;
+@@ -16,6 +17,7 @@ fn main() -> ExitCode {
+         stdin: &mut stdin,
+         stdout: &mut stdout,
+         today: today(),
++        env: &|name| std::env::var(name).ok(),
+     };
+     match run(&args, &mut io) {
+         Ok(()) => ExitCode::SUCCESS,
+diff --git a/tests/cli.rs b/tests/cli.rs
+index 37c2196..b6d57cb 100644
+--- a/tests/cli.rs
++++ b/tests/cli.rs
+@@ -24,6 +24,7 @@ fn hourline(args: &[&str], stdin: &str) -> (Result<(), CliError>, String) {
+         stdin: &mut stdin,
+         stdout: &mut stdout,
+         today: "2026-11-12".parse().expect("a date"),
++        env: &|_| None,
+     };
+     let result = run(args, &mut io);
+     (result, String::from_utf8(stdout).expect("UTF-8 output"))

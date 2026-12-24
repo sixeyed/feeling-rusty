@@ -1,0 +1,4 @@
+# The workspace denies unwrap and dbg! (Cargo.toml's [workspace.lints]);
+# tests may use both.
+allow-unwrap-in-tests = true
+allow-dbg-in-tests = true

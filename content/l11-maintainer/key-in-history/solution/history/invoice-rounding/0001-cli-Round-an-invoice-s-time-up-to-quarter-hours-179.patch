@@ -1,0 +1,42 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Hal Carrow <hcarrow@example.org>
+Date: Fri, 30 Oct 2026 11:25:00 +0000
+Subject: [PATCH] cli: Round an invoice's time up to quarter hours (#179)
+
+---
+ crates/hourline-cli/src/commands.rs | 11 ++++++++---
+ 1 file changed, 8 insertions(+), 3 deletions(-)
+
+diff --git a/crates/hourline-cli/src/commands.rs b/crates/hourline-cli/src/commands.rs
+index b869c42..b3f107f 100644
+--- a/crates/hourline-cli/src/commands.rs
++++ b/crates/hourline-cli/src/commands.rs
+@@ -2,8 +2,8 @@
+ 
+ use std::fs;
+ 
+-use hourline_core::{Filter, Timesheet};
+-use hourline_report::{Grouping, Report, ReportOptions};
++use hourline_core::{Duration, Filter, Timesheet};
++use hourline_report::{Grouping, Report, ReportOptions, Rounding};
+ 
+ use crate::args::{Command, ReportArgs, USAGE};
+ use crate::error::CliError;
+@@ -65,11 +65,16 @@ fn invoice(args: &ReportArgs, io: &mut Io<'_>) -> Result<(), CliError> {
+         ));
+     };
+     let sheet = load_all(&args.files, io)?;
+-    let options = ReportOptions {
++    let mut options = ReportOptions {
+         grouping: Grouping::Project,
+         then_by: None,
+         ..options(args, io)
+     };
++    // Tallowbook bills in quarter hours, so an invoice is rounded up to
++    // them unless the command line says otherwise.
++    if options.rounding == Rounding::Exact {
++        options.rounding = Rounding::Up(Duration::from_minutes(15));
++    }
+     let report = Report::build(&sheet, &options);
+     if report.is_empty() {
+         dbg!(&options);

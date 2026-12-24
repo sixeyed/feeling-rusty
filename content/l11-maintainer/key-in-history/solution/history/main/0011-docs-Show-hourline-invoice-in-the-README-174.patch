@@ -1,0 +1,45 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Lena Strand <lstrand@example.org>
+Date: Mon, 2 Nov 2026 16:45:00 +0000
+Subject: [PATCH 11/18] docs: Show hourline invoice in the README (#174)
+
+---
+ README.md | 18 ++++++++++++++++++
+ 1 file changed, 18 insertions(+)
+
+diff --git a/README.md b/README.md
+index f633c22..6a0aef0 100644
+--- a/README.md
++++ b/README.md
+@@ -51,6 +51,8 @@ Mistakes are reported with the file and line: `november.hours: line 14: 2026-11-
+ hourline report [options] <timesheet>...   the time, grouped
+ hourline total  [options] <timesheet>...   just the total
+ hourline check  <timesheet>...             look for mistakes and overlapping entries
++hourline invoice --project <client> [options] <timesheet>...
++                                           a client's time, for Tallowbook
+ hourline help                              every option
+ ```
+ 
+@@ -70,6 +72,22 @@ internal,285,4.75
+ 
+ Use `-` as the timesheet to read standard input.
+ 
++`invoice` turns one client's time into an import file for Tallowbook, the invoicing service, with a line for each project in decimal hours. Upload it on Tallowbook's Imports page to get a draft invoice:
++
++```
++$ hourline invoice --project acme samples/november.hours
++tallowbook-import 1
++key ***REMOVED***
++client acme
++from 2026-11-02
++to 2026-11-11
++line acme/app 15.75
++line acme/website 9.50
++total 25.25
++```
++
++It takes the same `--from`, `--to`, `--last-month` and `--round` options as `report`.
++
+ ## Installing
+ 
+ ```

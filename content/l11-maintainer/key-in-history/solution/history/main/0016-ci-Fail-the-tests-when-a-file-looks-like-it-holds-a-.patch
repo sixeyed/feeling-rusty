@@ -1,0 +1,205 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ines Calloway <icalloway@example.org>
+Date: Tue, 22 Dec 2026 11:40:00 +0000
+Subject: [PATCH 16/18] ci: Fail the tests when a file looks like it holds a
+ key (#180)
+
+---
+ .gitignore                         |   4 ++
+ crates/hourline-cli/src/invoice.rs |  21 +++++-
+ tests/cli.rs                       |   4 +-
+ tests/no_keys.rs                   | 109 +++++++++++++++++++++++++++++
+ 4 files changed, 134 insertions(+), 4 deletions(-)
+ create mode 100644 tests/no_keys.rs
+
+diff --git a/.gitignore b/.gitignore
+index ea8c4bf..dcbab59 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -1 +1,5 @@
+ /target
++
++# Keys and other secrets live in the environment, and some people keep
++# them in a .env file: never commit one.
++.env
+diff --git a/crates/hourline-cli/src/invoice.rs b/crates/hourline-cli/src/invoice.rs
+index e85d785..496a13c 100644
+--- a/crates/hourline-cli/src/invoice.rs
++++ b/crates/hourline-cli/src/invoice.rs
+@@ -4,7 +4,7 @@
+ //! Tallowbook reads the file on its Imports page and makes a draft invoice
+ //! from it, one line per project, in the account the file's key belongs to.
+ 
+-use std::fmt::Write;
++use std::fmt::{self, Write};
+ 
+ use hourline_report::Report;
+ 
+@@ -12,7 +12,18 @@ use hourline_report::Report;
+ const HEADER: &str = "tallowbook-import 1";
+ 
+ /// A key for a Tallowbook account. Every import file carries one.
+-#[derive(Debug, Clone, PartialEq, Eq)]
++///
++/// Its `Debug` output hides the key, so that a `{:?}` in a log line or an
++/// error message can't leak it:
++///
++/// ```
++/// use hourline_cli::invoice::ApiKey;
++///
++/// let key = ApiKey::new("not-a-real-key");
++/// assert_eq!(format!("{key:?}"), "ApiKey(<redacted>)");
++/// assert_eq!(key.as_str(), "not-a-real-key");
++/// ```
++#[derive(Clone, PartialEq, Eq)]
+ pub struct ApiKey(String);
+ 
+ impl ApiKey {
+@@ -36,6 +47,12 @@ impl ApiKey {
+     }
+ }
+ 
++impl fmt::Debug for ApiKey {
++    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
++        f.write_str("ApiKey(<redacted>)")
++    }
++}
++
+ /// The environment variable that holds the key.
+ pub const KEY_VARIABLE: &str = "TALLOWBOOK_KEY";
+ 
+diff --git a/tests/cli.rs b/tests/cli.rs
+index b6d57cb..107146a 100644
+--- a/tests/cli.rs
++++ b/tests/cli.rs
+@@ -79,13 +79,13 @@ fn invoices_a_client_s_projects() {
+         ..ReportOptions::default()
+     };
+     let report = Report::build(&sheet, &options);
+-    let key = ApiKey::new("TLWB-TEST-0000-0000-0000-0000");
++    let key = ApiKey::new("test-key");
+     let file = import_file(&report, "acme", &key);
+     assert_eq!(
+         file.lines().collect::<Vec<_>>(),
+         [
+             "tallowbook-import 1",
+-            "key TLWB-TEST-0000-0000-0000-0000",
++            "key test-key",
+             "client acme",
+             "from 2026-11-02",
+             "to 2026-11-11",
+diff --git a/tests/no_keys.rs b/tests/no_keys.rs
+new file mode 100644
+index 0000000..9ea336b
+--- /dev/null
++++ b/tests/no_keys.rs
+@@ -0,0 +1,109 @@
++//! A scan for Tallowbook keys: the test fails if anything under a `src/` or
++//! `tests/` folder of the workspace looks like one, so a key pasted into the
++//! code or a test is caught by `cargo test --workspace`, in CI and before
++//! review, rather than by Tallowbook's scanners once it's public.
++//!
++//! A key is `TLWB-` and five groups of four capital letters and digits. Test
++//! data that needs a key uses one that isn't shaped like that, such as
++//! `test-key`, so the scan never has to tell a real key from a pretend one.
++
++use std::fs;
++use std::path::{Path, PathBuf};
++
++/// The start of every Tallowbook key.
++const PREFIX: &str = "TLWB-";
++
++/// Whether `text`, which starts just after a `TLWB-`, carries on as a key:
++/// five groups of four capital letters or digits, joined by `-`.
++fn rest_is_key_shaped(text: &[u8]) -> bool {
++    let shape = b"xxxx-xxxx-xxxx-xxxx-xxxx";
++    text.len() >= shape.len()
++        && shape.iter().zip(text).all(|(want, got)| match want {
++            b'x' => got.is_ascii_uppercase() || got.is_ascii_digit(),
++            _ => got == want,
++        })
++        && !text
++            .get(shape.len())
++            .is_some_and(|next| next.is_ascii_alphanumeric())
++}
++
++/// The line numbers in `text` with something key-shaped on them.
++fn key_shaped_lines(text: &str) -> Vec<usize> {
++    text.lines()
++        .enumerate()
++        .filter(|(_, line)| {
++            line.match_indices(PREFIX)
++                .any(|(at, _)| rest_is_key_shaped(&line.as_bytes()[at + PREFIX.len()..]))
++        })
++        .map(|(number, _)| number + 1)
++        .collect()
++}
++
++/// Every file under `dir`, however deep.
++fn files_under(dir: &Path, found: &mut Vec<PathBuf>) {
++    let Ok(entries) = fs::read_dir(dir) else {
++        return;
++    };
++    for entry in entries.flatten() {
++        let path = entry.path();
++        if path.is_dir() {
++            files_under(&path, found);
++        } else {
++            found.push(path);
++        }
++    }
++}
++
++/// The `src/` and `tests/` folders of the root package and of each crate.
++fn folders_to_scan(root: &Path) -> Vec<PathBuf> {
++    let mut packages = vec![root.to_path_buf()];
++    if let Ok(crates) = fs::read_dir(root.join("crates")) {
++        packages.extend(crates.flatten().map(|entry| entry.path()));
++    }
++    packages
++        .iter()
++        .flat_map(|package| [package.join("src"), package.join("tests")])
++        .collect()
++}
++
++#[test]
++fn the_shape_is_a_key_and_nothing_else() {
++    // Built here, so that this file has no key-shaped text of its own.
++    let key = [PREFIX, "AB12-CD34-EF56-GH78-JK90"].concat();
++    assert_eq!(key_shaped_lines(&format!("let key = \"{key}\";")), [1]);
++    assert_eq!(key_shaped_lines(&format!("one\n{key}\n")), [2]);
++    for not_a_key in [
++        "test-key",
++        "TLWB-AB12-CD34",
++        "TLWB-ab12-cd34-ef56-gh78-jk90",
++    ] {
++        assert!(key_shaped_lines(not_a_key).is_empty(), "{not_a_key}");
++    }
++    assert!(key_shaped_lines(&format!("{key}X")).is_empty());
++}
++
++#[test]
++fn no_file_in_src_or_tests_holds_a_key() {
++    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
++    let mut found = Vec::new();
++    for folder in folders_to_scan(root) {
++        let mut files = Vec::new();
++        files_under(&folder, &mut files);
++        for file in files {
++            let Ok(text) = fs::read_to_string(&file) else {
++                continue;
++            };
++            for line in key_shaped_lines(&text) {
++                let shown = file.strip_prefix(root).unwrap_or(&file);
++                found.push(format!("{}:{line}", shown.display()));
++            }
++        }
++    }
++    assert!(
++        found.is_empty(),
++        "these lines have something shaped like a Tallowbook key on them. Take it out, \
++         revoke it if it's real, and read keys from TALLOWBOOK_KEY; test data uses a key \
++         that isn't key-shaped, such as `test-key`:\n{}",
++        found.join("\n")
++    );
++}

@@ -1,0 +1,67 @@
+id = "l11-key-in-history"
+title = "Issue #180: a key in the history"
+level = 11
+kind = "issue"
+summary = "A credential for the project's invoicing service was committed in October and \"removed\" in November, and the public repository still has it. Find where it came in, deal with it in the right order, rewrite every branch and tag without it while keeping everyone's commits, then make sure the next one is caught before review, with lints as policy too."
+estimate_minutes = 60
+topics = ["secret-scanning", "static-analysis-in-ci"]
+prerequisites = ["l11-red-build"]
+order = 80
+
+[[history]]
+branch = "main"
+patches = "history/main"
+tags = { "v0.4.0" = 1, "v0.5.0-beta.1" = 11 }
+checkout = true
+
+[[history]]
+branch = "invoice-rounding"
+from = { branch = "main", patch = 9 }
+patches = "history/invoice-rounding"
+
+[[solution_history]]
+branch = "main"
+patches = "solution/history/main"
+tags = { "v0.4.0" = 1, "v0.5.0-beta.1" = 11 }
+checkout = true
+
+[[solution_history]]
+branch = "invoice-rounding"
+from = { branch = "main", patch = 9 }
+patches = "solution/history/invoice-rounding"
+
+[[stage]]
+id = "core"
+title = "Find it"
+checks = [
+  { kind = "answer", file = "FILE.txt", expect = "crates/hourline-cli/src/config.rs" },
+  { kind = "answer", file = "COMMIT.txt", expect = "172" },
+  { kind = "answer", file = "REMOVED.txt", expect = "no" },
+]
+
+[[stage]]
+id = "stretch1"
+title = "Deal with it, in order"
+checks = [
+  { kind = "answer", file = "FIRST.txt", expect = "revoke" },
+  { kind = "test" },
+  { kind = "source", file = "crates/hourline-cli/src/invoice.rs", forbids = ["option_env!", "env!"], message = "Read the key when hourline runs, not when it's built" },
+  { kind = "source", file = "crates/hourline-cli/src/main.rs", needs = ["env::var"], message = "Give the command the real environment in main.rs" },
+  { kind = "test", target = "stretch1_history" },
+]
+
+[[stage]]
+id = "stretch2"
+title = "Catch the next one"
+checks = [
+  { kind = "test" },
+  { kind = "regression", test = "no_keys" },
+]
+
+[[stage]]
+id = "stretch3"
+title = "Lints as policy"
+checks = [
+  { kind = "test" },
+  { kind = "clippy" },
+]

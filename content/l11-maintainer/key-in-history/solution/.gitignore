@@ -1,0 +1,5 @@
+/target
+
+# Keys and other secrets live in the environment, and some people keep
+# them in a .env file: never commit one.
+.env
