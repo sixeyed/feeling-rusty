@@ -18,7 +18,7 @@ Your branch builds and its tests pass, but run what CI runs, from CONTRIBUTING.m
 
 ---
 
-The place is the first line you wrote in `total`, in `crates/hourline-cli/src/commands.rs`: `report.total.decimal()` there becomes `report.total.decimal_hours()`. It belongs in `cli: Give hourline total in decimal hours too (#152)`, the commit whose conflict you resolved, since that's the one that brought the call in; every commit after it builds on it, so one fix there mends them all.
+The place is the first line you wrote in `total`, in `crates/hourline-cli/src/commands.rs`: it calls the name #157 deprecated, and the warning says what to call instead. The fix belongs in `cli: Give hourline total in decimal hours too (#152)`, the commit whose conflict you resolved, since that's the one that brought the call in; every commit after it builds on it, so one fix there mends them all.
 
 <!-- stage: stretch2 -->
 Look at the shape of the branch: `git log --oneline --graph main..HEAD`, then `git status`, then `git log --format="%h %an: %s" main..HEAD`. What would a maintainer see that they didn't ask for?

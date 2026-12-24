@@ -19,7 +19,7 @@ All eleven levels are complete: 80 challenges covering every topic planned for t
 
 ## Run it
 
-You need [Rust](https://rustup.rs) 1.100 or newer (`rustup update` if you installed it a while ago). For the tutor you also need [Claude Code](https://claude.com/claude-code), signed in; everything else works without it.
+You need [Rust](https://rustup.rs) 1.100 or newer (`rustup update` if you installed it a while ago). For the tutor you also need [Claude Code](https://claude.com/claude-code), signed in; everything else works without it. Three Level 11 challenges (Issue #131, PR #152 and Issue #180) need [git](https://git-scm.com), 2.39 or later, because their workspaces come with the project's history. [cargo-deny](https://embarkstudios.github.io/cargo-deny/) is optional: without it, the capstone's `deny` check is skipped and the page shows the command that installs it.
 
 ```
 cargo install --locked --git https://github.com/sixeyed/feeling-rusty feeling-rusty
@@ -30,7 +30,7 @@ That installs the `rusty` command, which starts the app on http://127.0.0.1:7878
 
 ### Or run it in a container
 
-No Rust install needed; the image has the toolchain, clippy, rustfmt and Claude Code in it, for amd64 and arm64. It also carries a pinned nightly with Miri, which some Level 10 stages run:
+No Rust install needed; the image has the toolchain, clippy, rustfmt and Claude Code in it, for amd64 and arm64. It also carries a pinned nightly with Miri, which some Level 10 stages run, cargo-deny for the Level 11 capstone, and git with a fallback identity ("Rusty learner"), so you can commit in a workspace before you set your own `user.name` and `user.email`:
 
 ```
 docker run -d -p 7878:7878 -v feeling-rusty:/data -e RUSTY_ALLOWED_HOSTS=localhost ghcr.io/sixeyed/feeling-rusty:0.1

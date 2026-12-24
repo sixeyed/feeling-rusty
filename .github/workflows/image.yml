@@ -21,6 +21,8 @@ on:
       - Cargo.toml
       - Cargo.lock
       - miri-toolchain
+      - cargo-deny-release
+      - scripts/install-cargo-deny.sh
       - crates/**
       - web/dist/**
       - content/**

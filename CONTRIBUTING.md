@@ -10,7 +10,7 @@ Run:
 scripts/check.sh
 ```
 
-It runs the same commands as CI (`.github/workflows/ci.yml`), one job after another, and stops at the first failure. You need rustup, Node with npm, Helm, and cargo-deny (`cargo install cargo-deny --locked`). The script also installs the nightly named in `miri-toolchain`, with Miri (about 600 MB): some of the engine's tests run Miri and fail without it, and `verify` uses it for the challenges' `miri` checks (without it they're skipped, and verify says how many).
+It runs the same commands as CI (`.github/workflows/ci.yml`), one job after another, and stops at the first failure. You need rustup, git, Node with npm, Helm, and cargo-deny (`cargo install --locked cargo-deny@0.22.3`, the version in `cargo-deny-release`). The engine's tests and `verify` run git, to build the challenges' workspaces and replay their histories. The script also installs the nightly named in `miri-toolchain`, with Miri (about 600 MB): some of the engine's tests run Miri and fail without it, and `verify` uses it for the challenges' `miri` checks (without it they're skipped, and verify says how many).
 
 What each check is for:
 
@@ -50,7 +50,7 @@ If a lint is noise for the whole codebase, allow it in the `[workspace.lints.cli
 
 ## Dependencies
 
-`deny.toml` sets the policy that `cargo deny check` enforces: no crates with known vulnerabilities, no direct dependencies that are unmaintained, only the licences on its allow list, no wildcard versions, and crates from crates.io only. A new licence or an advisory fails the check until someone looks at it. If an advisory can't be fixed with `cargo update -p <crate>`, add it to `ignore` with a reason. CI also runs weekly, so new advisories show up without a push. Dependabot opens weekly update pull requests for the crates, the web UI's packages and the actions, with minor and patch updates grouped. It holds back the major versions of Svelte, Vite, the Svelte Vite plugin and TypeScript; `.github/dependabot.yml` says why. The Rust version in the Dockerfile (`RUST_VERSION`) and `rust-toolchain.toml` is bumped by hand, the two together, and so are `CLAUDE_CODE_VERSION` in the Dockerfile and the nightly in `miri-toolchain`, whose comment says how to pick a date.
+`deny.toml` sets the policy that `cargo deny check` enforces: no crates with known vulnerabilities, no direct dependencies that are unmaintained, only the licences on its allow list, no wildcard versions, and crates from crates.io only. A new licence or an advisory fails the check until someone looks at it. If an advisory can't be fixed with `cargo update -p <crate>`, add it to `ignore` with a reason. CI also runs weekly, so new advisories show up without a push. Dependabot opens weekly update pull requests for the crates, the web UI's packages and the actions, with minor and patch updates grouped. It holds back the major versions of Svelte, Vite, the Svelte Vite plugin and TypeScript; `.github/dependabot.yml` says why. The Rust version in the Dockerfile (`RUST_VERSION`) and `rust-toolchain.toml` is bumped by hand, the two together, and so are `CLAUDE_CODE_VERSION` in the Dockerfile, the nightly in `miri-toolchain`, whose comment says how to pick a date, and the cargo-deny release in `cargo-deny-release`: bump the version and both SHA-256s, then run `verify`, as its comment says.
 
 ## Releasing
 

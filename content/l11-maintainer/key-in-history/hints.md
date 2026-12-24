@@ -18,7 +18,7 @@ For the code, `Io` grows the `env` field the brief gives, and `ApiKey` can get a
 
 ---
 
-In `commands.rs`'s `invoice`, the key lookup through `io.env` replaces `built_in_key`, and a missing or blank value becomes an error variant of its own in `error.rs` that names the variable. For the history: commit the code first, then use the brief's filter-branch example with the key's full text in place of the password (there are two files to fix, and the example finds both); check with `git log --all -S` before the three final steps, and again after them.
+In `commands.rs`'s `invoice`, the key lookup through `io.env` replaces `built_in_key`, and a missing or blank value becomes an error variant of its own in `error.rs` that names the variable. For the history, the place is the brief's filter-branch example: give it the key's full text in place of the password, and it finds both files that hold it. The approach is to prove each step rather than trust its output: `git log --all -S` with the key says whether any commit on any branch or tag still has it.
 
 <!-- stage: stretch2 -->
 Each of the three changes closes a different way a key gets out: a file someone commits by accident, a value someone prints while debugging, and a key pasted into the code. Which of them does the project have no protection against at all right now?
