@@ -1,0 +1,59 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Hal Carrow <hcarrow@example.org>
+Date: Mon, 26 Oct 2026 16:20:00 +0100
+Subject: [PATCH 11/41] report: Accept plural groupings such as --by weeks
+ (#130)
+
+---
+ CHANGELOG.md                           |  1 +
+ crates/hourline-report/src/grouping.rs | 17 +++++++++++++++--
+ 2 files changed, 16 insertions(+), 2 deletions(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 6720886..948de06 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -10,6 +10,7 @@ version number.
+ ### Added
+ 
+ - `Date::is_weekend`, for programs that use `hourline-core` (#128).
++- `--by` and `--then-by` take plural names as well, as in `--by weeks` (#130).
+ 
+ ### Fixed
+ 
+diff --git a/crates/hourline-report/src/grouping.rs b/crates/hourline-report/src/grouping.rs
+index 2b55334..fa98fd8 100644
+--- a/crates/hourline-report/src/grouping.rs
++++ b/crates/hourline-report/src/grouping.rs
+@@ -77,11 +77,16 @@ impl fmt::Display for Grouping {
+ impl FromStr for Grouping {
+     type Err = GroupingError;
+ 
+-    /// Reads a grouping's name, in any case.
++    /// Reads a grouping's name, in any case, with or without an `s` on the
++    /// end: `week`, `Weeks`.
+     fn from_str(text: &str) -> Result<Grouping, GroupingError> {
++        let singular = text
++            .strip_suffix('s')
++            .or_else(|| text.strip_suffix('S'))
++            .unwrap_or(text);
+         Grouping::ALL
+             .into_iter()
+-            .find(|grouping| text.eq_ignore_ascii_case(grouping.name()))
++            .find(|grouping| singular.eq_ignore_ascii_case(grouping.name()))
+             .ok_or_else(|| GroupingError(text.to_string()))
+     }
+ }
+@@ -217,4 +222,12 @@ mod tests {
+         assert_eq!(GroupKey::Tag("review".to_string()).to_string(), "#review");
+         assert_eq!(GroupKey::Untagged.code(), "");
+     }
++
++    #[test]
++    fn reads_plural_names_too() {
++        assert_eq!("weeks".parse(), Ok(Grouping::Week));
++        assert_eq!("Days".parse(), Ok(Grouping::Day));
++        assert_eq!("TAGS".parse(), Ok(Grouping::Tag));
++        assert!("s".parse::<Grouping>().is_err());
++    }
+ }

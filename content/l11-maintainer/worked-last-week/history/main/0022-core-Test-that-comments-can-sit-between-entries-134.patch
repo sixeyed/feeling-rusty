@@ -1,0 +1,29 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Piers Marlowe <pmarlowe@example.org>
+Date: Fri, 20 Nov 2026 22:03:00 +0000
+Subject: [PATCH 22/41] core: Test that comments can sit between entries (#134)
+
+---
+ crates/hourline-core/src/parse.rs | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+
+diff --git a/crates/hourline-core/src/parse.rs b/crates/hourline-core/src/parse.rs
+index 5f30066..82e193b 100644
+--- a/crates/hourline-core/src/parse.rs
++++ b/crates/hourline-core/src/parse.rs
+@@ -164,6 +164,15 @@ mod tests {
+         assert_eq!(entries[0].description, "Header");
+     }
+ 
++    #[test]
++    fn skips_comments_between_entries() {
++        let entries =
++            parse_entries("2026-11-02\n1h internal\n# lunch\n  # indented too\n2h acme/app\n")
++                .unwrap();
++        assert_eq!(entries.len(), 2);
++        assert_eq!(entries[1].line, 5);
++    }
++
+     #[test]
+     fn skips_a_byte_order_mark() {
+         let entries = parse_entries("\u{feff}2026-11-02\n1h acme/website Header\n").unwrap();

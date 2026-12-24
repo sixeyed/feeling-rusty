@@ -1,0 +1,24 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Lena Strand <lstrand@example.org>
+Date: Mon, 7 Dec 2026 14:27:00 +0100
+Subject: [PATCH 33/41] core: Test a date line that names its day twice (#146)
+
+---
+ crates/hourline-core/src/parse.rs | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/crates/hourline-core/src/parse.rs b/crates/hourline-core/src/parse.rs
+index 8ac8cbb..e305608 100644
+--- a/crates/hourline-core/src/parse.rs
++++ b/crates/hourline-core/src/parse.rs
+@@ -200,6 +200,10 @@ mod tests {
+             error("2026-11-02 Mon extra\n").kind(),
+             &ErrorKind::TrailingText("extra".to_string())
+         );
++        assert_eq!(
++            error("2026-11-02 Mon Mon\n").kind(),
++            &ErrorKind::TrailingText("Mon".to_string())
++        );
+     }
+ 
+     #[test]

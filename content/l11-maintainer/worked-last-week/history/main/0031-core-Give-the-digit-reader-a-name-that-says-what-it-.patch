@@ -1,0 +1,115 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Olga Varga <ovarga@example.org>
+Date: Thu, 3 Dec 2026 15:02:00 +0100
+Subject: [PATCH 31/41] core: Give the digit reader a name that says what it
+ does (#144)
+
+---
+ crates/hourline-core/src/date.rs     |  8 ++++----
+ crates/hourline-core/src/duration.rs | 14 +++++++-------
+ crates/hourline-core/src/parse.rs    | 10 +++++-----
+ 3 files changed, 16 insertions(+), 16 deletions(-)
+
+diff --git a/crates/hourline-core/src/date.rs b/crates/hourline-core/src/date.rs
+index 6d5bce8..bf0923d 100644
+--- a/crates/hourline-core/src/date.rs
++++ b/crates/hourline-core/src/date.rs
+@@ -5,7 +5,7 @@ use std::ops::RangeInclusive;
+ use std::str::FromStr;
+ 
+ use crate::error::ErrorKind;
+-use crate::parse::digits;
++use crate::parse::read_digits;
+ 
+ /// A day of the week.
+ ///
+@@ -298,9 +298,9 @@ impl FromStr for Date {
+         if !text.is_ascii() || bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
+             return Err(invalid());
+         }
+-        let year = digits(&text[..4]).ok_or_else(invalid)?;
+-        let month = digits(&text[5..7]).ok_or_else(invalid)?;
+-        let day = digits(&text[8..]).ok_or_else(invalid)?;
++        let year = read_digits(&text[..4]).ok_or_else(invalid)?;
++        let month = read_digits(&text[5..7]).ok_or_else(invalid)?;
++        let day = read_digits(&text[8..]).ok_or_else(invalid)?;
+         // Four and two digits always fit.
+         Date::new(year as i32, month as u8, day as u8)
+             .ok_or_else(|| ErrorKind::NoSuchDate(text.to_string()))
+diff --git a/crates/hourline-core/src/duration.rs b/crates/hourline-core/src/duration.rs
+index bde88bc..5af6472 100644
+--- a/crates/hourline-core/src/duration.rs
++++ b/crates/hourline-core/src/duration.rs
+@@ -6,7 +6,7 @@ use std::ops::{Add, AddAssign};
+ use std::str::FromStr;
+ 
+ use crate::error::ErrorKind;
+-use crate::parse::digits;
++use crate::parse::read_digits;
+ 
+ /// An amount of time, to the minute.
+ ///
+@@ -172,8 +172,8 @@ fn clock_form(hours: &str, minutes: &str) -> Option<u32> {
+     if minutes.len() != 2 {
+         return None;
+     }
+-    let minutes = digits(minutes).filter(|&minutes| minutes < 60)?;
+-    digits(hours)?.checked_mul(60)?.checked_add(minutes)
++    let minutes = read_digits(minutes).filter(|&minutes| minutes < 60)?;
++    read_digits(hours)?.checked_mul(60)?.checked_add(minutes)
+ }
+ 
+ /// Minutes in decimal hours such as `1.5` or `0.25`, rounded to the nearest
+@@ -183,9 +183,9 @@ fn decimal_form(hours: &str) -> Option<u32> {
+     if fraction.is_empty() || fraction.len() > 2 {
+         return None;
+     }
+-    let whole = if whole.is_empty() { 0 } else { digits(whole)? };
++    let whole = if whole.is_empty() { 0 } else { read_digits(whole)? };
+     let scale = 10_u32.pow(fraction.len() as u32);
+-    let fraction = digits(fraction)?;
++    let fraction = read_digits(fraction)?;
+     let fraction_minutes = (fraction * 60 * 2 + scale) / (scale * 2);
+     whole.checked_mul(60)?.checked_add(fraction_minutes)
+ }
+@@ -194,11 +194,11 @@ fn decimal_form(hours: &str) -> Option<u32> {
+ /// under 60.
+ fn unit_form(text: &str) -> Option<u32> {
+     let (hours, rest) = match text.split_once('h') {
+-        Some((hours, rest)) => (Some(digits(hours)?), rest),
++        Some((hours, rest)) => (Some(read_digits(hours)?), rest),
+         None => (None, text),
+     };
+     let minutes = match rest.strip_suffix('m') {
+-        Some(minutes) => Some(digits(minutes)?),
++        Some(minutes) => Some(read_digits(minutes)?),
+         None if rest.is_empty() => None,
+         None => return None,
+     };
+diff --git a/crates/hourline-core/src/parse.rs b/crates/hourline-core/src/parse.rs
+index 82e193b..8ac8cbb 100644
+--- a/crates/hourline-core/src/parse.rs
++++ b/crates/hourline-core/src/parse.rs
+@@ -107,7 +107,7 @@ fn logged(text: &str) -> Result<Logged, ErrorKind> {
+ 
+ /// Reads a run of ASCII digits as a number, refusing the signs, spaces and
+ /// empty text that `str::parse` would let through or choke on.
+-pub(crate) fn digits(text: &str) -> Option<u32> {
++pub(crate) fn read_digits(text: &str) -> Option<u32> {
+     if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
+         return None;
+     }
+@@ -204,9 +204,9 @@ mod tests {
+ 
+     #[test]
+     fn reads_only_whole_digit_runs() {
+-        assert_eq!(digits("0042"), Some(42));
+-        assert_eq!(digits("+1"), None);
+-        assert_eq!(digits(""), None);
+-        assert_eq!(digits("99999999999"), None);
++        assert_eq!(read_digits("0042"), Some(42));
++        assert_eq!(read_digits("+1"), None);
++        assert_eq!(read_digits(""), None);
++        assert_eq!(read_digits("99999999999"), None);
+     }
+ }

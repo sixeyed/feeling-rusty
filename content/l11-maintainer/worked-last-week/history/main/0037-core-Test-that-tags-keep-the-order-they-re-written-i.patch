@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Freya Fenwick <ffenwick@example.org>
+Date: Thu, 10 Dec 2026 20:44:00 +0000
+Subject: [PATCH 37/41] core: Test that tags keep the order they're written in
+ (#150)
+
+---
+ crates/hourline-core/src/parse.rs | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/crates/hourline-core/src/parse.rs b/crates/hourline-core/src/parse.rs
+index e305608..3afbcd5 100644
+--- a/crates/hourline-core/src/parse.rs
++++ b/crates/hourline-core/src/parse.rs
+@@ -213,4 +213,12 @@ mod tests {
+         assert_eq!(read_digits(""), None);
+         assert_eq!(read_digits("99999999999"), None);
+     }
++
++    #[test]
++    fn keeps_tags_in_the_order_they_are_written() {
++        let entries = parse_entries("2026-11-02\n1h internal #b Planning #a\n").unwrap();
++        let tags: Vec<&str> = entries[0].tags.iter().map(|tag| tag.name()).collect();
++        assert_eq!(tags, ["b", "a"]);
++        assert_eq!(entries[0].description, "Planning");
++    }
+ }

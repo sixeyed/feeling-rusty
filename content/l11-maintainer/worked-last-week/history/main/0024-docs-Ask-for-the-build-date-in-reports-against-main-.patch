@@ -1,0 +1,20 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Lena Strand <lstrand@example.org>
+Date: Tue, 24 Nov 2026 16:12:00 +0100
+Subject: [PATCH 24/41] docs: Ask for the build date in reports against main
+ (#136)
+
+---
+ CONTRIBUTING.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/CONTRIBUTING.md b/CONTRIBUTING.md
+index 94f7b1b..b5c5045 100644
+--- a/CONTRIBUTING.md
++++ b/CONTRIBUTING.md
+@@ -40,4 +40,4 @@ Thanks for helping. hourline is small, and these rules are how it stays easy to
+ 
+ ## Reporting bugs
+ 
+-The version, the command you ran, a cut-down timesheet that shows the problem, what you expected and what you got. If you can't share your timesheet, describe its shape: how many entries, which features of the format it uses.
++The version, the command you ran, a cut-down timesheet that shows the problem, what you expected and what you got. If you can't share your timesheet, describe its shape: how many entries, which features of the format it uses. If you built hourline from `main` rather than installing a release, say so, and on which day: `hourline version` can't tell us.

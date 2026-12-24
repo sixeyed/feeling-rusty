@@ -1,0 +1,26 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Hal Carrow <hcarrow@example.org>
+Date: Wed, 2 Dec 2026 10:51:00 +0100
+Subject: [PATCH 29/41] core: Test that entries which only touch don't overlap
+ (#142)
+
+---
+ crates/hourline-core/src/sheet.rs | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/crates/hourline-core/src/sheet.rs b/crates/hourline-core/src/sheet.rs
+index 1ed4032..d652ef7 100644
+--- a/crates/hourline-core/src/sheet.rs
++++ b/crates/hourline-core/src/sheet.rs
+@@ -215,4 +215,11 @@ mod tests {
+         let tags: Vec<&str> = sheet.tags().iter().map(|tag| tag.name()).collect();
+         assert_eq!(tags, ["bug", "review"]);
+     }
++
++    #[test]
++    fn entries_that_only_touch_do_not_overlap() {
++        let sheet =
++            Timesheet::parse("2026-11-02\n09:00-10:00 a\n10:00-11:00 b\n11:00-11:30 c\n").unwrap();
++        assert!(sheet.overlaps().is_empty());
++    }
+ }

@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Piers Marlowe <pmarlowe@example.org>
+Date: Mon, 12 Oct 2026 20:15:00 +0100
+Subject: [PATCH 06/41] core: Test a date line that names its day in full
+ (#127)
+
+---
+ crates/hourline-core/src/parse.rs | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/crates/hourline-core/src/parse.rs b/crates/hourline-core/src/parse.rs
+index 7aba3cd..5f30066 100644
+--- a/crates/hourline-core/src/parse.rs
++++ b/crates/hourline-core/src/parse.rs
+@@ -148,6 +148,16 @@ mod tests {
+         assert_eq!(entries[2].line, 7);
+     }
+ 
++    #[test]
++    fn reads_a_day_named_in_full() {
++        let entries = parse_entries("2026-11-04 Wednesday\n1h internal\n").unwrap();
++        assert_eq!(entries[0].date.to_string(), "2026-11-04");
++        assert_eq!(
++            error("2026-11-04 Thursday\n").to_string(),
++            "line 1: 2026-11-04 is a Wednesday, not a Thursday"
++        );
++    }
++
+     #[test]
+     fn reads_windows_line_endings() {
+         let entries = parse_entries("2026-11-02\r\n1h acme/website Header\r\n").unwrap();
