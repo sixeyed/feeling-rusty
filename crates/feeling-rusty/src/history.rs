@@ -222,14 +222,22 @@ impl History {
     }
 }
 
+/// The names of the `GIT_*` variables in the app's environment. Every process the engine starts
+/// goes without them: one that `rusty` inherited from a git hook (`GIT_DIR`, `GIT_INDEX_FILE`,
+/// ...) would point git, and a challenge's tests that run it, at another repository.
+pub fn git_variables() -> Vec<std::ffi::OsString> {
+    std::env::vars_os()
+        .map(|(key, _)| key)
+        .filter(|key| key.to_str().is_some_and(|k| k.starts_with("GIT_")))
+        .collect()
+}
+
 /// A git command that ignores the user's and the system's configuration, any `GIT_*` variable
 /// in the app's environment, hooks and signing, so it does the same on every machine.
 pub fn git(dir: &Path) -> Command {
     let mut cmd = Command::new("git");
-    for (key, _) in std::env::vars_os() {
-        if key.to_str().is_some_and(|k| k.starts_with("GIT_")) {
-            cmd.env_remove(key);
-        }
+    for key in git_variables() {
+        cmd.env_remove(key);
     }
     cmd.env("GIT_CONFIG_GLOBAL", "/dev/null")
         .env("GIT_CONFIG_NOSYSTEM", "1")
@@ -522,7 +530,8 @@ pub fn install(
 }
 
 /// How the files in `ws` differ from the tip `HEAD` points at, as `git status` sees them, leaving
-/// out what the engine ignores itself (`skip`). Each entry is a sentence about one path.
+/// out untracked or ignored files the engine puts there itself (`skip`): a tracked path `skip`
+/// names that's deleted or changed is still a difference. Each entry is a sentence about one path.
 pub fn differences_from_tip(ws: &Path, skip: &dyn Fn(&str) -> bool) -> Result<Vec<String>> {
     let out = run(git(ws).args([
         "status",
@@ -535,10 +544,11 @@ pub fn differences_from_tip(ws: &Path, skip: &dyn Fn(&str) -> bool) -> Result<Ve
     let mut found = Vec::new();
     for entry in out.split('\0').filter(|e| e.len() > 3) {
         let (code, path) = entry.split_at(3);
-        if skip(path) {
+        let code = code.trim();
+        if matches!(code, "??" | "!!") && skip(path) {
             continue;
         }
-        found.push(match code.trim() {
+        found.push(match code {
             "??" => format!("{path} is in the files but not at the tip"),
             "!!" => {
                 format!("{path} is in the files but not at the tip (and a .gitignore ignores it)")

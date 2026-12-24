@@ -162,6 +162,12 @@ async fn cargo_on(
     limit: Duration,
 ) -> Ran {
     let mut command = Command::new("cargo");
+    // Every cargo a check runs (test, miri, regression, clippy, fmt) goes through here. Tests that
+    // run git see the workspace's repository, never one that a GIT_DIR or GIT_INDEX_FILE the app
+    // inherited points at.
+    for key in crate::history::git_variables() {
+        command.env_remove(key);
+    }
     if let Some(toolchain) = toolchain {
         // rustup's cargo takes a leading `+toolchain` over rust-toolchain.toml and
         // RUSTUP_TOOLCHAIN, and passes the choice on to the cargo and rustc it runs. Without
@@ -2245,6 +2251,59 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
         assert!(i.output.contains("SIGABRT"), "{}", i.output);
     }
 
+    #[test]
+    fn a_check_runs_cargo_without_the_apps_git_variables() {
+        // The variables go on a child process running the test below: this process's own
+        // environment is shared by every test.
+        let dir = tempfile::tempdir().unwrap();
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "checks::tests::git_variables_inner",
+                "--ignored",
+                "--nocapture",
+            ])
+            .env("RUSTY_GIT_VARIABLES", "1")
+            .env("GIT_DIR", dir.path().join("elsewhere/.git"))
+            .env("GIT_WORK_TREE", dir.path().join("elsewhere"))
+            .env("GIT_INDEX_FILE", dir.path().join("elsewhere/index"))
+            .output()
+            .unwrap();
+        let text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(out.status.success(), "{text}");
+        assert!(text.contains("1 passed"), "{text}");
+    }
+
+    /// Run only by `a_check_runs_cargo_without_the_apps_git_variables`, with `GIT_*` set.
+    #[tokio::test]
+    #[ignore = "run by a_check_runs_cargo_without_the_apps_git_variables"]
+    async fn git_variables_inner() {
+        if std::env::var_os("RUSTY_GIT_VARIABLES").is_none() {
+            return;
+        }
+        assert!(
+            std::env::var_os("GIT_DIR").is_some(),
+            "the variables weren't set"
+        );
+        let work = tempfile::tempdir().unwrap();
+        let dir = work.path().join("crate");
+        crate_with_tests(
+            &dir,
+            &[(
+                "core",
+                "#[test]\nfn no_git_variables() {\n    let set: Vec<String> = std::env::vars().map(|(k, _)| k).filter(|k| k.starts_with(\"GIT_\")).collect();\n    assert!(set.is_empty(), \"{set:?}\");\n}\n",
+            )],
+        );
+        let env = CheckEnv::new(work.path().join("target"), work.path().join("scratch"));
+        let names = strings(&["no_git_variables"]);
+        let i = run_tests(&dir, &env, "core", &[], Some(&names), "Tests".into()).await;
+        assert_eq!(i.status, Outcome::Passed, "{:?} {}", rows_of(&i), i.output);
+    }
+
     /// The library's `look_up`, a C ABI function, panics on a phrase it doesn't have: a panic
     /// can't unwind out of it, so the test binary aborts.
     const PANICS_ACROSS_FFI: &str = "pub extern \"C\" fn look_up(n: u32) -> u32 {\n    let phrases = [1u32, 2, 3];\n    *phrases.get(n as usize).expect(\"no such phrase\")\n}\n";
@@ -2803,7 +2862,7 @@ test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; 
         let i = run_tests(&dir, &env, "core", &[], Some(&names), "Tests".into()).await;
         let stray = rustix::process::Pid::from_raw(pid_in(&stray_file)).unwrap();
         let _ = rustix::process::kill_process(stray, rustix::process::Signal::KILL);
-        assert_eq!(i.status, Outcome::Passed, "{}", i.output);
+        assert_eq!(i.status, Outcome::Passed, "{:?} {}", rows_of(&i), i.output);
         assert!(
             gone(pid_in(&left_file)).await,
             "the process left in cargo's group is still there"

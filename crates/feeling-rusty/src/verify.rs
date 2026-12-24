@@ -347,7 +347,11 @@ async fn solution_lint_problems(dir: &Path, env: &CheckEnv) -> Vec<String> {
         ),
         ("rustfmt", vec!["fmt", "--check"]),
     ] {
-        let out = tokio::process::Command::new("cargo")
+        let mut cargo = tokio::process::Command::new("cargo");
+        for key in crate::history::git_variables() {
+            cargo.env_remove(key);
+        }
+        let out = cargo
             .args(&args)
             .current_dir(dir)
             .env("CARGO_TARGET_DIR", &env.target_dir)
@@ -887,19 +891,33 @@ fn starter_repository_problems(c: &Challenge, dir: &Path) -> Vec<String> {
                     "a commit in the history adds, changes or deletes {path}, a stage's test file: the app copies those in as stages unlock, and a checkout of that commit would overwrite or delete the learner's copy"
                 ));
             }
+            for path in paths
+                .iter()
+                .filter(|p| workspace::is_ignored_path(Path::new(p)))
+            {
+                problems.push(format!(
+                    "a commit in the history adds, changes or deletes {path}, which the app never copies into a workspace (it leaves out every Cargo.lock, target/, .git and .DS_Store): a history never tracks one, or the learner starts with it deleted"
+                ));
+            }
         }
         Err(e) => problems.push(format!("could not read the history: {e:#}")),
     }
     problems
 }
 
+/// `Cargo.lock` or a path under `target/`, at the root, in the letter cases the app's own copy
+/// and file routes refuse: what the app never copies and ignores in a history's workspace.
+fn is_build_output(path: &str) -> bool {
+    let first = path.split('/').next().unwrap_or_default();
+    (first.eq_ignore_ascii_case("target") && path.contains('/'))
+        || path.eq_ignore_ascii_case("Cargo.lock")
+}
+
 /// How the files in `dir` differ from its tip, the stage test files and build output aside, as
 /// one problem that starts with `what`.
 fn tip_problems(c: &Challenge, dir: &Path, what: &str) -> Vec<String> {
     let stage_files = c.stage_test_files();
-    let skip = |path: &str| {
-        stage_files.iter().any(|f| f == path) || path == "Cargo.lock" || path.starts_with("target/")
-    };
+    let skip = |path: &str| stage_files.iter().any(|f| f == path) || is_build_output(path);
     match crate::history::differences_from_tip(dir, &skip) {
         Ok(found) if found.is_empty() => Vec::new(),
         Ok(found) => vec![format!(
@@ -1685,6 +1703,39 @@ checks = [
 
     const ADDS_A_STAGE_FILE: &str = "From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001\nFrom: Chen Wei <chen@example.com>\nDate: Sat, 7 Mar 2026 10:00:00 +0800\nSubject: [PATCH] Try a test\n\n---\n tests/stretch1.rs | 1 +\n 1 file changed, 1 insertion(+)\n create mode 100644 tests/stretch1.rs\n\ndiff --git a/tests/stretch1.rs b/tests/stretch1.rs\nnew file mode 100644\nindex 0000000..2c3c5b5\n--- /dev/null\n+++ b/tests/stretch1.rs\n@@ -0,0 +1 @@\n+// old\n";
     const DELETES_IT: &str = "From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001\nFrom: Chen Wei <chen@example.com>\nDate: Sat, 7 Mar 2026 10:05:00 +0800\nSubject: [PATCH] Drop the test\n\n---\n tests/stretch1.rs | 1 -\n 1 file changed, 1 deletion(-)\n delete mode 100644 tests/stretch1.rs\n\ndiff --git a/tests/stretch1.rs b/tests/stretch1.rs\ndeleted file mode 100644\nindex 2c3c5b5..0000000\n--- a/tests/stretch1.rs\n+++ /dev/null\n@@ -1 +0,0 @@\n-// old\n";
+
+    /// A patch by Chen Wei that adds `path` holding one line.
+    fn adds(path: &str, subject: &str) -> String {
+        format!(
+            "From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001\nFrom: Chen Wei <chen@example.com>\nDate: Sat, 7 Mar 2026 10:00:00 +0800\nSubject: [PATCH] {subject}\n\n---\n {path} | 1 +\n 1 file changed, 1 insertion(+)\n create mode 100644 {path}\n\ndiff --git a/{path} b/{path}\nnew file mode 100644\nindex 0000000..2c3c5b5\n--- /dev/null\n+++ b/{path}\n@@ -0,0 +1 @@\n+// old\n"
+        )
+    }
+
+    #[test]
+    fn a_history_that_tracks_build_output_is_rejected() {
+        let dir = tempfile::tempdir().unwrap();
+        let c = greeter(dir.path(), fixture::HISTORY, |c| {
+            fixture::put(
+                c,
+                "history/shout/0002-Lock.patch",
+                &adds("Cargo.lock", "Lock"),
+            );
+            fixture::put(
+                c,
+                "history/shout/0003-Build.patch",
+                &adds("target/debug/x", "Build"),
+            );
+        });
+        let problems = starter_repository_problems(&c, &dir.path().join("work"));
+        assert_eq!(
+            problems,
+            [
+                "the history's tip, branch shout, isn't the starter's files (the stage test files aside): Cargo.lock is at the tip but not in the files; target/debug/x is at the tip but not in the files",
+                "a commit in the history adds, changes or deletes Cargo.lock, which the app never copies into a workspace (it leaves out every Cargo.lock, target/, .git and .DS_Store): a history never tracks one, or the learner starts with it deleted",
+                "a commit in the history adds, changes or deletes target/debug/x, which the app never copies into a workspace (it leaves out every Cargo.lock, target/, .git and .DS_Store): a history never tracks one, or the learner starts with it deleted",
+            ]
+        );
+    }
 
     #[test]
     fn a_history_that_touches_a_stage_test_file_is_rejected() {
