@@ -2,9 +2,9 @@
 //! `v0.4.0`, where the totals were right, and fail on `main` as you found it,
 //! where they aren't. These tests check that by running it on both.
 //!
-//! Each one exports a commit with `git archive` into a folder under this
-//! workspace's `target/`, copies your `tests/repro.rs` in beside that
-//! commit's own files, and runs `cargo test --test repro` there, with a
+//! Each one exports a commit with `git archive` into a scratch folder in the
+//! build directory, copies your `tests/repro.rs` in beside that commit's own
+//! files, and runs `cargo test --test repro` there, with a
 //! target directory of its own. Nothing in your working tree changes, and
 //! these tests keep passing once you've fixed the bug, because neither
 //! commit moves when you commit to `main`.
@@ -19,7 +19,7 @@ const GOOD: &str = "v0.4.0";
 
 /// The bad end: the commit `main` pointed at when you started. The history
 /// is replayed from patches, so this is the same on every machine.
-const BAD: &str = "59f467891c89a696434937ce81a7ee4875b762b3";
+const BAD: &str = "11e9559ae46845b2fc8fc3b8944a0e124391c471";
 
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -55,7 +55,10 @@ enum Run {
 /// Exports `commit`, adds `tests/repro.rs` to it and runs that file there.
 fn run_repro_at(commit: &str, folder: &str) -> Run {
     let source = fs::read_to_string(repro()).unwrap_or_else(|_| {
-        panic!("tests/repro.rs doesn't exist yet: write your reproduction there")
+        panic!(
+            "tests/repro.rs is missing: write your reproduction in it. If you're in \
+             the middle of a bisect, run `git bisect reset` first"
+        )
     });
     let base = Path::new(env!("CARGO_TARGET_TMPDIR")).join("bisect-ends");
     let tree = base.join(folder);
@@ -136,7 +139,8 @@ fn repro_has_a_test_in_it() {
     let source = fs::read_to_string(repro()).unwrap_or_default();
     assert!(
         source.contains("#[test]"),
-        "tests/repro.rs needs at least one #[test] that reproduces the report in ISSUE.md"
+        "tests/repro.rs needs at least one #[test] that reproduces the report in ISSUE.md. \
+         If you've committed it and you're in the middle of a bisect, run `git bisect reset` first"
     );
 }
 

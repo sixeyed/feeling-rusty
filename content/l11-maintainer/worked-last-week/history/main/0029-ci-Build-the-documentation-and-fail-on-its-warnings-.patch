@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Nia Ashdown <nashdown@example.org>
+Date: Fri, 27 Nov 2026 08:40:00 +0000
+Subject: [PATCH 29/49] ci: Build the documentation and fail on its warnings
+ (#138)
+
+---
+ .github/workflows/ci.yml | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index f1ff9f4..1ac34aa 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -51,3 +51,13 @@ jobs:
+       - uses: actions/checkout@v4
+       - run: rustup toolchain install 1.74 --profile minimal
+       - run: cargo +1.74 check --workspace --all-targets
++
++  docs:
++    name: Documentation
++    runs-on: ubuntu-latest
++    steps:
++      - uses: actions/checkout@v4
++      - run: rustup toolchain install stable --profile minimal
++      - run: cargo doc --workspace --no-deps
++        env:
++          RUSTDOCFLAGS: -D warnings

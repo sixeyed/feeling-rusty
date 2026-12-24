@@ -1,6 +1,6 @@
 //! Reading the command line.
 
-use hourline_core::{Date, DateRange, Duration};
+use hourline_core::{Date, DateRange, Duration, Project};
 use hourline_report::{Format, Grouping, Rounding};
 
 use crate::error::CliError;
@@ -124,8 +124,12 @@ fn report_args<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<ReportArgs
             "--last-week" => set_period(&mut parsed.period, Period::LastWeek)?,
             "--this-month" => set_period(&mut parsed.period, Period::ThisMonth)?,
             "--last-month" => set_period(&mut parsed.period, Period::LastMonth)?,
-            "--project" => parsed.project = Some(value(&mut args, arg)?.to_string()),
-            "--tag" => parsed.tag = Some(value(&mut args, arg)?.to_string()),
+            "--project" => {
+                let pattern = value(&mut args, arg)?;
+                Project::check_pattern(pattern).map_err(invalid)?;
+                once(&mut parsed.project, pattern, arg)?;
+            }
+            "--tag" => once(&mut parsed.tag, value(&mut args, arg)?, arg)?,
             "--round" | "--round-up" => {
                 let step = step(value(&mut args, arg)?)?;
                 if parsed.rounding != Rounding::Exact {
@@ -170,6 +174,15 @@ fn set_period(period: &mut Option<Period>, chosen: Period) -> Result<(), CliErro
         ));
     }
     *period = Some(chosen);
+    Ok(())
+}
+
+/// Sets an option that may be given only once.
+fn once(option: &mut Option<String>, value: &str, name: &str) -> Result<(), CliError> {
+    if option.is_some() {
+        return Err(usage(&format!("give `{name}` only once")));
+    }
+    *option = Some(value.to_string());
     Ok(())
 }
 
@@ -258,6 +271,31 @@ mod tests {
             "a rounding step must be at least 1m"
         );
         assert_eq!(message("export"), "`export` is not a command");
+    }
+
+    #[test]
+    fn refuses_a_project_or_a_tag_given_twice() {
+        assert_eq!(
+            parse("report --project acme --project bramble -")
+                .unwrap_err()
+                .to_string(),
+            "give `--project` only once"
+        );
+        assert_eq!(
+            parse("total --tag a --tag b -").unwrap_err().to_string(),
+            "give `--tag` only once"
+        );
+    }
+
+    #[test]
+    fn refuses_a_project_that_cannot_be_one() {
+        let error = parse("total --project acme/web/site -")
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error.starts_with("`acme/web/site` is not a project"),
+            "{error}"
+        );
     }
 
     #[test]

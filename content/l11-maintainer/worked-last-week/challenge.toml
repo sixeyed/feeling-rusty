@@ -2,7 +2,7 @@ id = "l11-worked-last-week"
 title = "Issue #131: it worked last week"
 level = 11
 kind = "issue"
-summary = "A client's total went wrong somewhere in forty commits since the last release. Write the test that tells good from bad, let git bisect find the commit, fix it forward without losing what else that commit did, then bisect a second regression past commits that don't build."
+summary = "A client's total went wrong somewhere in forty-eight commits since the last release. Write the test that tells good from bad, let git bisect find the commit, fix it forward without losing what else that commit did, then bisect a second regression past commits that don't build."
 estimate_minutes = 60
 topics = ["bisecting"]
 prerequisites = ["l11-first-issue"]
@@ -37,5 +37,5 @@ checks = [
 id = "stretch3"
 title = "Step round what doesn't build"
 checks = [
-  { kind = "answer", file = "SLOW_COMMIT.txt", expect = "148" },
+  { kind = "answer", file = "SLOW_COMMIT.txt", expect = "146" },
 ]

@@ -1,0 +1,23 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Tom Birchwood <tbirchwood@example.org>
+Date: Tue, 3 Nov 2026 15:44:00 +0000
+Subject: [PATCH 17/49] core: Say how Timesheet::projects orders them (#58)
+
+---
+ crates/hourline-core/src/sheet.rs | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/crates/hourline-core/src/sheet.rs b/crates/hourline-core/src/sheet.rs
+index d4185e1..06edb86 100644
+--- a/crates/hourline-core/src/sheet.rs
++++ b/crates/hourline-core/src/sheet.rs
+@@ -94,7 +94,8 @@ impl Timesheet {
+         DateRange::new(first, last)
+     }
+ 
+-    /// Every project with time against it, in order, each once.
++    /// Every project with time against it, each once, in the order reports
++    /// list them: by client, or by its own name for a project with no client.
+     pub fn projects(&self) -> Vec<&Project> {
+         let projects: BTreeSet<&Project> =
+             self.entries.iter().map(|entry| &entry.project).collect();

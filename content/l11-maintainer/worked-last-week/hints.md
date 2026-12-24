@@ -40,4 +40,4 @@ You can't use the clock, but the reporter has already told you what grew when it
 
 ---
 
-Make the counting test fail on `main` and pass on `v0.4.0` first, with a bound that sits well between the two counts. Then give `git bisect run` a small shell script instead of `cargo test` itself: one that tries the build first and turns a failure into the skip code. Read the subject of the commit it names at the end.
+There are two places. The counting test goes in a file of its own under `tests/`, and its bound should sit well between the counts you see on `v0.4.0` and on `main`. The hard part is the commits that don't build, and the place for that is a small shell script beside `Cargo.toml`, not in `tests/`. Its job is to tell git which kind of failure happened: `cargo test` alone can't, because a build error and a failed test both come out as 101.

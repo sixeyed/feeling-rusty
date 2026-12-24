@@ -1,0 +1,70 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Tom Birchwood <tbirchwood@example.org>
+Date: Sat, 21 Nov 2026 10:05:00 +0000
+Subject: [PATCH 25/49] cli: Refuse - given more than once (#74)
+
+---
+ CHANGELOG.md                        |  1 +
+ crates/hourline-cli/src/commands.rs | 23 +++++++++++++++++++++++
+ 2 files changed, 24 insertions(+)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index f161041..af3d75d 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -20,6 +20,7 @@ version number.
+ - `--project` with something that can't be a project, such as `--project acme/web/site`, is refused. It used to keep no entries at all, without a word (#79).
+ - Project names may have capital letters in them, and are read in lower case: `Acme/Website` in a timesheet is `acme/website`, and so is `--project ACME/website`. They used to be refused with "is not a project" (#86).
+ - `--round` and `--round-up` together are refused. The last one given used to win without a word (#61).
++- `-` given more than once is refused, as standard input can be read only once. The second `-` used to read as an empty timesheet (#74).
+ 
+ ### Fixed
+ 
+diff --git a/crates/hourline-cli/src/commands.rs b/crates/hourline-cli/src/commands.rs
+index 57fb2ae..ad72fc1 100644
+--- a/crates/hourline-cli/src/commands.rs
++++ b/crates/hourline-cli/src/commands.rs
+@@ -58,6 +58,7 @@ fn total(args: &ReportArgs, io: &mut Io<'_>) -> Result<(), CliError> {
+ /// any entries that overlap. Overlaps make the command fail, so that a
+ /// script or a pre-commit hook can stop on them.
+ fn check(files: &[String], io: &mut Io<'_>) -> Result<(), CliError> {
++    stdin_once(files)?;
+     let mut overlaps = 0;
+     for file in files {
+         let sheet = load(file, io)?;
+@@ -108,8 +109,19 @@ fn options(args: &ReportArgs, io: &Io<'_>) -> ReportOptions {
+     }
+ }
+ 
++/// Refuses `-` given more than once, as standard input can be read only once.
++fn stdin_once(files: &[String]) -> Result<(), CliError> {
++    if files.iter().filter(|file| *file == "-").count() > 1 {
++        return Err(CliError::Usage(
++            "give `-` only once: standard input can be read only once".to_string(),
++        ));
++    }
++    Ok(())
++}
++
+ /// Reads every timesheet in `files` into one.
+ fn load_all(files: &[String], io: &mut Io<'_>) -> Result<Timesheet, CliError> {
++    stdin_once(files)?;
+     let mut sheet = Timesheet::default();
+     for file in files {
+         sheet.extend(load(file, io)?);
+@@ -208,4 +220,15 @@ mod tests {
+         let (_, output) = run(&["total", "--this-month", "-"], "2026-11-02\n1h internal\n");
+         assert_eq!(output, "1h 00m from Sun 1 Nov 2026 to Mon 30 Nov 2026\n");
+     }
++
++    #[test]
++    fn refuses_standard_input_twice() {
++        for args in [["total", "-", "-"], ["check", "-", "-"]] {
++            let (result, _) = run(&args, "2026-11-02\n1h internal\n");
++            assert_eq!(
++                result.unwrap_err().to_string(),
++                "give `-` only once: standard input can be read only once"
++            );
++        }
++    }
+ }

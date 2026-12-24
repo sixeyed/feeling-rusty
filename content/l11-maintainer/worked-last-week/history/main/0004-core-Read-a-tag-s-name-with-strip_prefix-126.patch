@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Tom Birchwood <tbirchwood@example.org>
 Date: Wed, 7 Oct 2026 14:21:00 +0100
-Subject: [PATCH 04/41] core: Read a tag's name with strip_prefix (#126)
+Subject: [PATCH 04/49] core: Read a tag's name with strip_prefix (#126)
 
 ---
  crates/hourline-core/src/entry.rs | 7 +++----

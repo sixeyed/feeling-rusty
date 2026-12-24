@@ -15,14 +15,22 @@ version number.
 
 ### Changed
 
+- `--project` or `--tag` given twice is refused. The last one given used to win, so `--project acme --project bramble` was a total for `bramble` alone (#67).
+- `--project` with something that can't be a project, such as `--project acme/web/site`, is refused. It used to keep no entries at all, without a word (#79).
 - Project names may have capital letters in them, and are read in lower case: `Acme/Website` in a timesheet is `acme/website`, and so is `--project ACME/website`. They used to be refused with "is not a project" (#86).
 - `--round` and `--round-up` together are refused. The last one given used to win without a word (#61).
+- `-` given more than once is refused, as standard input can be read only once. The second `-` used to read as an empty timesheet (#74).
+- Reports by project list a client's projects before a project with no client that has the same name: `acme/app` and `acme/website`, then `acme` (#62).
+- `--project acme/`, as a shell's tab completion may write it, keeps every project of the client `acme`, as `--project acme` does. It used to be refused (#91).
+- A timesheet file is read into room set aside for all of it, rather than room that grows as it is read (#94).
 
 ### Fixed
 
 - Weekly reports run from Monday to Sunday, as the README says. They used to start on Sunday, so a Sunday's time was counted in the following week and every heading named a Sunday (#121).
 - `--this-week` and `--last-week` on a Sunday are the week that Sunday ends. They used to be the week after (#121).
-- A timesheet that isn't UTF-8 is reported with the number of the line that isn't, rather than only "stream did not contain valid UTF-8" (#148).
+- A timesheet that isn't UTF-8 is reported with the number of the line that isn't, rather than only "stream did not contain valid UTF-8" (#146).
+- A timesheet named twice, as in `hourline total *.hours november.hours`, is counted once. Its time used to be counted twice (#83).
+- A folder named as a timesheet is reported as a folder, rather than with "Is a directory (os error 21)" (#89).
 
 ## [0.4.0] - 2026-10-05
 

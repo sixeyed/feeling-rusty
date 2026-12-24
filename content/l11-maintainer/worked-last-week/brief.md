@@ -1,4 +1,4 @@
-You're back on `hourline`, the plain-text timesheet tool, and issue #131 is yours: a client's total that was right in the 0.4.0 release is wrong on `main`. This time the repository in your workspace has its real history. The tag `v0.4.0` is the release, and `main` is forty commits later. `ISSUE.md` holds the report and its comments (it's in every commit of the history, so it stays put while you move around in it), `README.md` says how the source is laid out, and `CONTRIBUTING.md` says what a pull request needs. Nobody knows which of the forty commits broke it. Finding out is the job, and git can do most of the searching for you.
+You're back on `hourline`, the plain-text timesheet tool, and issue #131 is yours: a client's total that was right in the 0.4.0 release is wrong on `main`. This time the repository in your workspace has its real history. The tag `v0.4.0` is the release, and `main` is forty-eight commits later. `ISSUE.md` holds the report and its comments (it's in every commit of the history, so it stays put while you move around in it), `README.md` says how the source is laid out, and `CONTRIBUTING.md` says what a pull request needs. Nobody knows which of the forty-eight commits broke it. Finding out is the job, and git can do most of the searching for you.
 
 <!-- stage: core -->
 Before you can search for the commit that broke something, you need a test that can tell a good commit from a bad one. Write the report in `ISSUE.md` as that test.
@@ -17,9 +17,9 @@ Create `tests/repro.rs` with at least one `#[test]` that:
   assert_eq!(String::from_utf8(stdout)?, "1h 00m\n");
   ```
 
-The tests in `tests/core.rs` check exactly that. Each one exports a commit with `git archive` into a folder under `target/`, copies your `tests/repro.rs` in, and runs `cargo test --test repro` there: on `v0.4.0` it must pass, and on `main` as you found it it must fail with a failed test, not a build error. Your working tree isn't touched, and a failure says which of the two went wrong.
+The tests in `tests/core.rs` check exactly that. Each one exports a commit with `git archive` into a scratch folder in the build directory, copies your `tests/repro.rs` in, and runs `cargo test --test repro` there: on `v0.4.0` it must pass, and on `main` as you found it it must fail with a failed test, not a build error. Your working tree isn't touched, and a failure says which of the two went wrong.
 
-You can try the old end yourself. `git switch --detach v0.4.0` puts the release's files in your working tree (`HEAD is now at 3b85868 Import hourline 0.4.0 from the old repository`), and `git switch main` brings `main` back. Your `tests/repro.rs` stays where it is through both, because git leaves files it doesn't track alone.
+You can try the old end yourself. `git switch --detach v0.4.0` puts the release's files in your working tree (`HEAD is now at 390f07f Import hourline 0.4.0 from the old repository`), and `git switch main` brings `main` back. Your `tests/repro.rs` stays where it is through both, because git leaves files it doesn't track alone.
 
 Two things to keep for later:
 
@@ -27,7 +27,7 @@ Two things to keep for later:
 - **Run only your own test while you move around the history:** `cargo test --test repro`. The challenge's test files (`tests/core.rs` and those still to come) are written against `main`, may not build on older commits, and are ignored by git, so they stay in place whatever you check out. That's also why `git clean -fdx` is a bad idea here: it deletes ignored files, and those are among them.
 
 <!-- stage: stretch1 -->
-Now let git find the commit. `git bisect` does a binary search through the history: you name a bad commit and a good one, it checks out the commit halfway between, you say whether that one is good or bad, and it halves again. Forty commits take about six steps.
+Now let git find the commit. `git bisect` does a binary search through the history: you name a bad commit and a good one, it checks out the commit halfway between, you say whether that one is good or bad, and it halves again. Forty-eight commits take about six steps.
 
 The commands, on any repository:
 
@@ -98,6 +98,25 @@ On the way, you'll find that two commits don't build, as happens in real histori
 
 - by hand, `git bisect skip` instead of `good` or `bad`, and git picks a commit near it to test instead;
 - with `git bisect run`, a script that exits with 125 when the code doesn't build, and runs your test when it does. Make it executable (`chmod +x`) and keep it outside `tests/`.
+
+Here are both on a project that builds with `make`, nothing to do with this one:
+
+```
+$ git bisect skip             # this commit can't be tested
+Bisecting: 7 revisions left to test after this (roughly 3 steps)
+[8d41e07...] parser: Read tabs as spaces (#215)
+```
+
+```sh
+#!/bin/sh
+# check.sh: skip a commit that doesn't build, otherwise let the test decide.
+make build || exit 125
+make test
+```
+
+```
+$ git bisect run ./check.sh
+```
 
 If the commits git couldn't test sit right next to the change, a bisect can end with `There are only 'skip'ped commits left to test.` and `The first bad commit could be any of:` followed by a list. This one ends with one answer.
 

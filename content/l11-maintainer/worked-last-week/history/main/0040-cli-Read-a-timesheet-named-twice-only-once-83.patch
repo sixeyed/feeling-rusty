@@ -1,0 +1,54 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Olga Varga <ovarga@example.org>
+Date: Wed, 9 Dec 2026 10:20:00 +0100
+Subject: [PATCH 40/49] cli: Read a timesheet named twice only once (#83)
+
+---
+ CHANGELOG.md                        |  1 +
+ crates/hourline-cli/src/commands.rs | 16 +++++++++++++++-
+ 2 files changed, 16 insertions(+), 1 deletion(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 7e4fda2..4c93146 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -30,6 +30,7 @@ version number.
+ - Weekly reports run from Monday to Sunday, as the README says. They used to start on Sunday, so a Sunday's time was counted in the following week and every heading named a Sunday (#121).
+ - `--this-week` and `--last-week` on a Sunday are the week that Sunday ends. They used to be the week after (#121).
+ - A timesheet that isn't UTF-8 is reported with the number of the line that isn't, rather than only "stream did not contain valid UTF-8" (#146).
++- A timesheet named twice, as in `hourline total *.hours november.hours`, is counted once. Its time used to be counted twice (#83).
+ 
+ ## [0.4.0] - 2026-10-05
+ 
+diff --git a/crates/hourline-cli/src/commands.rs b/crates/hourline-cli/src/commands.rs
+index 1ff6053..b80919e 100644
+--- a/crates/hourline-cli/src/commands.rs
++++ b/crates/hourline-cli/src/commands.rs
+@@ -124,7 +124,12 @@ fn stdin_once(files: &[String]) -> Result<(), CliError> {
+ fn load_all(files: &[String], io: &mut Io<'_>) -> Result<Timesheet, CliError> {
+     stdin_once(files)?;
+     let mut sheet = Timesheet::default();
+-    for file in files {
++    for (index, file) in files.iter().enumerate() {
++        // A timesheet named twice, as `*.hours` and a name typed out can be,
++        // is counted once.
++        if files[..index].contains(file) {
++            continue;
++        }
+         sheet.extend(load(file, io)?);
+     }
+     Ok(sheet)
+@@ -286,4 +291,13 @@ mod tests {
+             "cannot read standard input: line 2 is not UTF-8 text"
+         );
+     }
++
++    #[test]
++    fn counts_a_timesheet_named_twice_once() {
++        let sample = concat!(env!("CARGO_MANIFEST_DIR"), "/../../samples/november.hours");
++        let (_, once) = run(&["total", sample], "");
++        let (_, twice) = run(&["total", sample, sample], "");
++        assert_eq!(once, "46h 45m\n");
++        assert_eq!(twice, once);
++    }
+ }

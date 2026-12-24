@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Tom Birchwood <tbirchwood@example.org>
+Date: Wed, 16 Dec 2026 11:02:00 +0000
+Subject: [PATCH 49/49] docs: Put the library additions in the changelog
+ together (#155)
+
+---
+ CHANGELOG.md | 5 +----
+ 1 file changed, 1 insertion(+), 4 deletions(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 39409c4..c7c15ad 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -9,12 +9,9 @@ version number.
+ 
+ ### Added
+ 
+-- `Date::is_weekend`, for programs that use `hourline-core` (#128).
+ - `--by` and `--then-by` take plural names as well, as in `--by weeks` (#130).
+-- `Duration::from_hours_and_minutes`, for programs that use `hourline-core` (#96).
+-- `Timesheet::tags`, every tag a timesheet uses, for programs that use `hourline-core` (#133).
+ - `--dates FROM..TO`, for `--from` and `--to` at once (#135).
+-- `Weekday::is_weekend`, for programs that use `hourline-core` (#139).
++- For programs that use `hourline-core`: `Date::is_weekend` (#128), `Weekday::is_weekend` (#139), `Duration::from_hours_and_minutes` (#96) and `Timesheet::tags` (#133).
+ 
+ ### Changed
+ 

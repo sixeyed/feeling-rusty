@@ -2,6 +2,7 @@
 
 use std::fs::File;
 use std::io::{self, Read};
+use std::path::Path;
 
 use hourline_core::{Filter, Timesheet};
 use hourline_report::{Report, ReportOptions};
@@ -59,6 +60,7 @@ fn total(args: &ReportArgs, io: &mut Io<'_>) -> Result<(), CliError> {
 /// any entries that overlap. Overlaps make the command fail, so that a
 /// script or a pre-commit hook can stop on them.
 fn check(files: &[String], io: &mut Io<'_>) -> Result<(), CliError> {
+    stdin_once(files)?;
     let mut overlaps = 0;
     for file in files {
         let sheet = load(file, io)?;
@@ -109,10 +111,26 @@ fn options(args: &ReportArgs, io: &Io<'_>) -> ReportOptions {
     }
 }
 
+/// Refuses `-` given more than once, as standard input can be read only once.
+fn stdin_once(files: &[String]) -> Result<(), CliError> {
+    if files.iter().filter(|file| *file == "-").count() > 1 {
+        return Err(CliError::Usage(
+            "give `-` only once: standard input can be read only once".to_string(),
+        ));
+    }
+    Ok(())
+}
+
 /// Reads every timesheet in `files` into one.
 fn load_all(files: &[String], io: &mut Io<'_>) -> Result<Timesheet, CliError> {
+    stdin_once(files)?;
     let mut sheet = Timesheet::default();
-    for file in files {
+    for (index, file) in files.iter().enumerate() {
+        // A timesheet named twice, as `*.hours` and a name typed out can be,
+        // is counted once.
+        if files[..index].contains(file) {
+            continue;
+        }
         sheet.extend(load(file, io)?);
     }
     Ok(sheet)
@@ -125,9 +143,14 @@ fn load(file: &str, io: &mut Io<'_>) -> Result<Timesheet, CliError> {
         source,
     };
     let text = if file == "-" {
-        read_text(io.stdin)
+        read_text(io.stdin, 0)
+    } else if Path::new(file).is_dir() {
+        Err(io::Error::other("it is a folder, not a timesheet"))
     } else {
-        File::open(file).and_then(|mut opened| read_text(&mut opened))
+        File::open(file).and_then(|mut opened| {
+            let size = opened.metadata().map_or(0, |metadata| metadata.len());
+            read_text(&mut opened, usize::try_from(size).unwrap_or(0))
+        })
     }
     .map_err(read_error)?;
     Timesheet::parse(&text).map_err(|source| CliError::Parse {
@@ -137,9 +160,10 @@ fn load(file: &str, io: &mut Io<'_>) -> Result<Timesheet, CliError> {
 }
 
 /// Reads all of `source` as text, a line at a time, so that a line that
-/// isn't UTF-8 can be named in the error.
-fn read_text(source: &mut dyn Read) -> io::Result<String> {
-    let mut text = String::new();
+/// isn't UTF-8 can be named in the error. `size` is how many bytes to make
+/// room for at the start, when that is known.
+fn read_text(source: &mut dyn Read, size: usize) -> io::Result<String> {
+    let mut text = String::with_capacity(size);
     let mut line = Vec::new();
     let mut number = 1;
     let mut byte = [0];
@@ -248,6 +272,17 @@ mod tests {
     }
 
     #[test]
+    fn refuses_standard_input_twice() {
+        for args in [["total", "-", "-"], ["check", "-", "-"]] {
+            let (result, _) = run(&args, "2026-11-02\n1h internal\n");
+            assert_eq!(
+                result.unwrap_err().to_string(),
+                "give `-` only once: standard input can be read only once"
+            );
+        }
+    }
+
+    #[test]
     fn names_the_line_that_is_not_utf8() {
         let mut stdin: &[u8] = b"2026-11-02\n1h internal Caf\xe9\n";
         let mut stdout = Vec::new();
@@ -261,6 +296,25 @@ mod tests {
                 .unwrap_err()
                 .to_string(),
             "cannot read standard input: line 2 is not UTF-8 text"
+        );
+    }
+
+    #[test]
+    fn counts_a_timesheet_named_twice_once() {
+        let sample = concat!(env!("CARGO_MANIFEST_DIR"), "/../../samples/november.hours");
+        let (_, once) = run(&["total", sample], "");
+        let (_, twice) = run(&["total", sample, sample], "");
+        assert_eq!(once, "46h 45m\n");
+        assert_eq!(twice, once);
+    }
+
+    #[test]
+    fn says_a_folder_is_not_a_timesheet() {
+        let folder = env!("CARGO_MANIFEST_DIR");
+        let (result, _) = run(&["total", folder], "");
+        assert_eq!(
+            result.unwrap_err().to_string(),
+            format!("cannot read {folder}: it is a folder, not a timesheet")
         );
     }
 }

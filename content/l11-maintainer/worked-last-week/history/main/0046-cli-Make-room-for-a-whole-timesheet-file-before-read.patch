@@ -1,0 +1,58 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Hal Carrow <hcarrow@example.org>
+Date: Sat, 12 Dec 2026 11:00:00 +0100
+Subject: [PATCH 46/49] cli: Make room for a whole timesheet file before
+ reading it (#94)
+
+---
+ CHANGELOG.md                        |  1 +
+ crates/hourline-cli/src/commands.rs | 14 +++++++++-----
+ 2 files changed, 10 insertions(+), 5 deletions(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 69c106c..39409c4 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -25,6 +25,7 @@ version number.
+ - `-` given more than once is refused, as standard input can be read only once. The second `-` used to read as an empty timesheet (#74).
+ - Reports by project list a client's projects before a project with no client that has the same name: `acme/app` and `acme/website`, then `acme` (#62).
+ - `--project acme/`, as a shell's tab completion may write it, keeps every project of the client `acme`, as `--project acme` does. It used to be refused (#91).
++- A timesheet file is read into room set aside for all of it, rather than room that grows as it is read (#94).
+ 
+ ### Fixed
+ 
+diff --git a/crates/hourline-cli/src/commands.rs b/crates/hourline-cli/src/commands.rs
+index 89511c8..f8e6d85 100644
+--- a/crates/hourline-cli/src/commands.rs
++++ b/crates/hourline-cli/src/commands.rs
+@@ -143,11 +143,14 @@ fn load(file: &str, io: &mut Io<'_>) -> Result<Timesheet, CliError> {
+         source,
+     };
+     let text = if file == "-" {
+-        read_text(io.stdin)
++        read_text(io.stdin, 0)
+     } else if Path::new(file).is_dir() {
+         Err(io::Error::other("it is a folder, not a timesheet"))
+     } else {
+-        File::open(file).and_then(|mut opened| read_text(&mut opened))
++        File::open(file).and_then(|mut opened| {
++            let size = opened.metadata().map_or(0, |metadata| metadata.len());
++            read_text(&mut opened, usize::try_from(size).unwrap_or(0))
++        })
+     }
+     .map_err(read_error)?;
+     Timesheet::parse(&text).map_err(|source| CliError::Parse {
+@@ -157,9 +160,10 @@ fn load(file: &str, io: &mut Io<'_>) -> Result<Timesheet, CliError> {
+ }
+ 
+ /// Reads all of `source` as text, a line at a time, so that a line that
+-/// isn't UTF-8 can be named in the error.
+-fn read_text(source: &mut dyn Read) -> io::Result<String> {
+-    let mut text = String::new();
++/// isn't UTF-8 can be named in the error. `size` is how many bytes to make
++/// room for at the start, when that is known.
++fn read_text(source: &mut dyn Read, size: usize) -> io::Result<String> {
++    let mut text = String::with_capacity(size);
+     let mut line = Vec::new();
+     let mut number = 1;
+     let mut byte = [0];

@@ -1,0 +1,258 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Olga Varga <ovarga@example.org>
+Date: Mon, 2 Nov 2026 11:16:00 +0100
+Subject: [PATCH 16/49] core: Read project names in any case (#86)
+
+---
+ CHANGELOG.md                        |  1 +
+ README.md                           |  2 +-
+ crates/hourline-cli/src/commands.rs |  6 +-
+ crates/hourline-core/src/error.rs   |  2 +-
+ crates/hourline-core/src/project.rs | 88 ++++++++++++++++-------------
+ tests/cli.rs                        |  6 +-
+ 6 files changed, 58 insertions(+), 47 deletions(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 22574cd..f910d2a 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -16,6 +16,7 @@ version number.
+ 
+ - `--project` or `--tag` given twice is refused. The last one given used to win, so `--project acme --project bramble` was a total for `bramble` alone (#67).
+ - `--project` with something that can't be a project, such as `--project acme/web/site`, is refused. It used to keep no entries at all, without a word (#79).
++- Project names may have capital letters in them, and are read in lower case: `Acme/Website` in a timesheet is `acme/website`, and so is `--project ACME/website`. They used to be refused with "is not a project" (#86).
+ 
+ ### Fixed
+ 
+diff --git a/README.md b/README.md
+index e69da87..7318929 100644
+--- a/README.md
++++ b/README.md
+@@ -39,7 +39,7 @@ hourline has no dependencies, needs no network and keeps nothing anywhere but yo
+ - A **date line** starts a day: `2026-11-02`, optionally followed by the day's name (`Mon` or `Monday`). If the name is there it must match the date, which catches a lot of copy-and-paste mistakes.
+ - An **entry** belongs to the date line above it. It has a time, a project, and then anything you like as a description:
+   - the time is either a span of the clock, `09:00-10:30`, or an amount: `1h30m`, `2h`, `45m`, `1:30` and `1.5h` all mean what you would expect. An entry can't run past midnight; write it as two entries.
+-  - the project is `client/project` (`acme/website`), or just a name (`internal`) for work with no client. Names use lower-case letters, digits, `-` and `_`.
++  - the project is `client/project` (`acme/website`), or just a name (`internal`) for work with no client. Names use letters, digits, `-` and `_`, and are read in lower case, so `Acme/Website` is `acme/website`.
+   - a word starting with `#` anywhere in the description is a tag: `#review`, `#bug`.
+ - Blank lines are ignored, and so are lines starting with `#`.
+ 
+diff --git a/crates/hourline-cli/src/commands.rs b/crates/hourline-cli/src/commands.rs
+index bc90f5a..57fb2ae 100644
+--- a/crates/hourline-cli/src/commands.rs
++++ b/crates/hourline-cli/src/commands.rs
+@@ -185,11 +185,11 @@ mod tests {
+ 
+     #[test]
+     fn names_the_timesheet_with_the_mistake() {
+-        let (result, _) = run(&["total", "-"], "2026-11-02\n1h Acme\n");
++        let (result, _) = run(&["total", "-"], "2026-11-02\n1h acme!\n");
+         assert_eq!(
+             result.unwrap_err().to_string(),
+-            "standard input: line 2: `Acme` is not a project: use lower-case letters, digits, \
+-             `-` and `_`, as in `client/project`"
++            "standard input: line 2: `acme!` is not a project: use letters, digits, `-` and `_`, \
++             as in `client/project`"
+         );
+     }
+ 
+diff --git a/crates/hourline-core/src/error.rs b/crates/hourline-core/src/error.rs
+index f553501..cd60f81 100644
+--- a/crates/hourline-core/src/error.rs
++++ b/crates/hourline-core/src/error.rs
+@@ -82,7 +82,7 @@ impl fmt::Display for ErrorKind {
+             ErrorKind::MissingProject => f.write_str("the entry has no project after its time"),
+             ErrorKind::InvalidProject(text) => write!(
+                 f,
+-                "`{text}` is not a project: use lower-case letters, digits, `-` and `_`, \
++                "`{text}` is not a project: use letters, digits, `-` and `_`, \
+                  as in `client/project`"
+             ),
+             ErrorKind::InvalidTag(text) => write!(
+diff --git a/crates/hourline-core/src/project.rs b/crates/hourline-core/src/project.rs
+index 9840a0d..00d14d9 100644
+--- a/crates/hourline-core/src/project.rs
++++ b/crates/hourline-core/src/project.rs
+@@ -11,8 +11,8 @@ use crate::parse::is_name;
+ /// client.
+ ///
+ /// A timesheet writes it `client/project`, or just `project` for work that
+-/// has no client, such as `internal`. Names use lower-case letters, digits,
+-/// `-` and `_`.
++/// has no client, such as `internal`. Names use letters, digits, `-` and
++/// `_`, and are kept in lower case, so `Acme/Website` is `acme/website`.
+ ///
+ /// ```
+ /// use hourline_core::Project;
+@@ -22,41 +22,47 @@ use crate::parse::is_name;
+ /// assert_eq!(project.name(), "website");
+ /// assert!(project.matches("acme"));
+ /// assert!(!project.matches("acme/app"));
++/// assert_eq!(project, "Acme/Website".parse()?);
+ /// # Ok::<(), hourline_core::ErrorKind>(())
+ /// ```
+ #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+ pub struct Project {
+-    client: Option<String>,
+-    name: String,
++    /// The project as a timesheet writes it, in lower case: `acme/website`,
++    /// or `internal`.
++    text: String,
++    /// Where the `/` is in `text`, when the project has a client.
++    slash: Option<usize>,
+ }
+ 
+ impl Project {
+-    /// The project `name`, belonging to `client` if there is one.
++    /// The project `name`, belonging to `client` if there is one. Either may
++    /// have capital letters, which are kept in lower case.
+     pub fn new(client: Option<&str>, name: &str) -> Result<Project, ErrorKind> {
+-        let invalid = || {
+-            let written = match client {
+-                Some(client) => format!("{client}/{name}"),
+-                None => name.to_string(),
+-            };
+-            ErrorKind::InvalidProject(written)
++        let written = match client {
++            Some(client) => format!("{client}/{name}"),
++            None => name.to_string(),
+         };
+-        if !client.map_or(true, is_name) || !is_name(name) {
+-            return Err(invalid());
++        let project = Project {
++            text: written.to_ascii_lowercase(),
++            slash: client.map(str::len),
++        };
++        if !project.client().map_or(true, is_name) || !is_name(project.name()) {
++            return Err(ErrorKind::InvalidProject(written));
+         }
+-        Ok(Project {
+-            client: client.map(str::to_string),
+-            name: name.to_string(),
+-        })
++        Ok(project)
+     }
+ 
+     /// The client the project belongs to, if it has one.
+     pub fn client(&self) -> Option<&str> {
+-        self.client.as_deref()
++        self.slash.map(|slash| &self.text[..slash])
+     }
+ 
+     /// The project's own name, without its client.
+     pub fn name(&self) -> &str {
+-        &self.name
++        match self.slash {
++            Some(slash) => &self.text[slash + 1..],
++            None => &self.text,
++        }
+     }
+ 
+     /// The client, or the project's own name when it has no client. This is
+@@ -64,7 +70,7 @@ impl Project {
+     /// a group of its own rather than lumped together with other work that
+     /// has no client.
+     pub fn client_or_name(&self) -> &str {
+-        self.client().unwrap_or(&self.name)
++        self.client().unwrap_or(self.name())
+     }
+ 
+     /// Checks that `pattern` is one [`matches`](Project::matches) can match:
+@@ -77,13 +83,21 @@ impl Project {
+     /// Whether `pattern` names this project, or the client it belongs to:
+     /// `acme` matches every project of the client `acme` (and a project
+     /// called `acme` with no client), and `acme/website` matches only that
+-    /// one.
++    /// one. Capital letters in `pattern` match their lower-case letters.
+     pub fn matches(&self, pattern: &str) -> bool {
+-        match pattern.split_once('/') {
+-            Some((client, name)) => self.client() == Some(client) && self.name == name,
+-            None => self.client_or_name() == pattern,
++        let pattern = pattern.to_ascii_lowercase();
++        if pattern.contains('/') {
++            self.text == pattern
++        } else {
++            self.text.starts_with(&pattern)
+         }
+     }
++
++    /// What projects are sorted by: the client or own name, then whether
++    /// there is a client, then the own name.
++    fn sort_key(&self) -> (&str, bool, &str) {
++        (self.client_or_name(), self.slash.is_some(), self.name())
++    }
+ }
+ 
+ impl Ord for Project {
+@@ -91,15 +105,7 @@ impl Ord for Project {
+     /// they have none, so `internal` sorts among the clients rather than
+     /// before all of them. A client's own projects order by name.
+     fn cmp(&self, other: &Project) -> Ordering {
+-        let key = |project: &Project| {
+-            (
+-                project.client_or_name().to_string(),
+-                project.client.is_some(),
+-            )
+-        };
+-        key(self)
+-            .cmp(&key(other))
+-            .then_with(|| self.name.cmp(&other.name))
++        self.sort_key().cmp(&other.sort_key())
+     }
+ }
+ 
+@@ -111,11 +117,7 @@ impl PartialOrd for Project {
+ 
+ impl fmt::Display for Project {
+     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+-        let text = match &self.client {
+-            Some(client) => format!("{client}/{}", self.name),
+-            None => self.name.clone(),
+-        };
+-        f.pad(&text)
++        f.pad(&self.text)
+     }
+ }
+ 
+@@ -145,10 +147,18 @@ mod tests {
+         assert_eq!(alone.client_or_name(), "internal");
+     }
+ 
++    #[test]
++    fn reads_capital_letters_in_lower_case() {
++        let project: Project = "Acme/Website".parse().unwrap();
++        assert_eq!(project.to_string(), "acme/website");
++        assert_eq!(project, Project::new(Some("ACME"), "website").unwrap());
++        assert!(project.matches("ACME/website"));
++    }
++
+     #[test]
+     fn refuses_names_with_other_characters() {
+         for text in [
+-            "Acme/website",
++            "acme!/website",
+             "acme/",
+             "/website",
+             "acme/web/site",
+diff --git a/tests/cli.rs b/tests/cli.rs
+index 2e0b56e..003c0bc 100644
+--- a/tests/cli.rs
++++ b/tests/cli.rs
+@@ -79,14 +79,14 @@ fn the_sample_has_no_mistakes() {
+ fn a_mistake_is_reported_with_its_line() {
+     let (result, output) = hourline(
+         &["report", "-"],
+-        "2026-11-02 Mon\n09:00-10:30 Acme/website\n",
++        "2026-11-02 Mon\n09:00-10:30 acme/web.site\n",
+     );
+     assert_eq!(output, "");
+     assert_eq!(
+         result
+             .expect_err("the second line has no valid project")
+             .to_string(),
+-        "standard input: line 2: `Acme/website` is not a project: use lower-case letters, \
+-         digits, `-` and `_`, as in `client/project`"
++        "standard input: line 2: `acme/web.site` is not a project: use letters, digits, \
++         `-` and `_`, as in `client/project`"
+     );
+ }

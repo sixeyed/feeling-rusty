@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Nia Ashdown <nashdown@example.org>
 Date: Mon, 5 Oct 2026 17:40:00 +0100
-Subject: [PATCH 01/41] Import hourline 0.4.0 from the old repository
+Subject: [PATCH 01/49] Import hourline 0.4.0 from the old repository
 
 ---
  .github/workflows/ci.yml                      |  51 ++
@@ -293,7 +293,7 @@ index 0000000..67df06c
 +repository = "https://git.example.org/hourline/hourline"
 diff --git a/ISSUE.md b/ISSUE.md
 new file mode 100644
-index 0000000..4f95847
+index 0000000..1ec053d
 --- /dev/null
 +++ b/ISSUE.md
 @@ -0,0 +1,52 @@
@@ -301,12 +301,12 @@ index 0000000..4f95847
 +
 +**Opened by ojuniper** on 17 November 2026 · labels: `bug`, `regression`, `help wanted`
 +
-+**hourline version:** built from `main` on 16 November (`hourline version` still says 0.4.0). Before that, the 0.4.0 release.
++**hourline version:** built from `main` on 12 November (`hourline version` still says 0.4.0). Before that, the 0.4.0 release.
 +**Rust:** stable, macOS
 +
 +## What happens
 +
-+I invoice each client every Friday from the week's timesheet. Last week, on 0.4.0, the totals were right. On Monday I installed hourline from `main` to get the fix for weeks starting on Sunday (#121), and this week's total for one client is higher than it should be. Here is the week cut down to four entries:
++I invoice each client every Friday from that week's timesheet, and on 0.4.0 the totals were always right. On Thursday 12 November I installed hourline from `main` to get the fix for weeks starting on Sunday (#121), and on the Friday the total for one client was higher than it should be. Here is that week cut down to four entries:
 +
 +```
 +2026-11-09 Mon

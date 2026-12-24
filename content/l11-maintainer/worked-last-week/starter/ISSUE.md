@@ -2,12 +2,12 @@
 
 **Opened by ojuniper** on 17 November 2026 · labels: `bug`, `regression`, `help wanted`
 
-**hourline version:** built from `main` on 16 November (`hourline version` still says 0.4.0). Before that, the 0.4.0 release.
+**hourline version:** built from `main` on 12 November (`hourline version` still says 0.4.0). Before that, the 0.4.0 release.
 **Rust:** stable, macOS
 
 ## What happens
 
-I invoice each client every Friday from the week's timesheet. Last week, on 0.4.0, the totals were right. On Monday I installed hourline from `main` to get the fix for weeks starting on Sunday (#121), and this week's total for one client is higher than it should be. Here is the week cut down to four entries:
+I invoice each client every Friday from that week's timesheet, and on 0.4.0 the totals were always right. On Thursday 12 November I installed hourline from `main` to get the fix for weeks starting on Sunday (#121), and on the Friday the total for one client was higher than it should be. Here is that week cut down to four entries:
 
 ```
 2026-11-09 Mon

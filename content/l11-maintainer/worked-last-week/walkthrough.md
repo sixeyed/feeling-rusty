@@ -41,28 +41,26 @@ fn a_clients_total_counts_only_that_clients_projects() {
 
 On `main` it fails with `left: "7h 00m\n"` and `right: "5h 30m\n"`, the reporter's numbers exactly, and on `v0.4.0` it passes. Notice what it doesn't do: it doesn't guess at the cause, and it doesn't name a function inside a crate. A test that called something added since 0.4.0 wouldn't build on the old commits, and a bisect would count every one of them as bad.
 
-The tempting shortcut is to skip the test and read `git log -p v0.4.0..main` instead. With forty small commits that can work, but it means reading every diff with the bug in mind and hoping to recognise it. The test turns the question into one a machine can answer, and you'll want it again in the next two stages: as the bisect's judge, and as the fix's regression test.
+The tempting shortcut is to skip the test and read `git log -p v0.4.0..main` instead. With forty-eight small commits that can work, but it means reading every diff with the bug in mind and hoping to recognise it. The test turns the question into one a machine can answer, and you'll want it again in the next two stages: as the bisect's judge, and as the fix's regression test.
 
 <!-- stage: stretch1 -->
-Forty commits between a good end and a bad end take at most six tries to search, because each try halves what's left: 40, 20, 10, 5, 3, 2, 1. Here is the whole search, as `git bisect run` printed it (the test output between the lines is left out):
+Forty-eight commits between a good end and a bad end take at most six tries to search, because each try halves what's left: 48, 24, 12, 6, 3, 2, 1. Here is the whole search, as `git bisect run` printed it (the test output between the lines is left out):
 
 ```
 $ git bisect start main v0.4.0
-Bisecting: 19 revisions left to test after this (roughly 4 steps)
-[5d67bdcc796f160e10110958f1958d076389e572] core: Add Timesheet::tags (#133)
+Bisecting: 23 revisions left to test after this (roughly 5 steps)
+[e03f2217d9999cc1e2e37b907c23d1c82d21021c] cli: Refuse - given more than once (#74)
 $ git bisect run cargo test --test repro
-Bisecting: 9 revisions left to test after this (roughly 3 steps)
-[b5e530e899a1fd5cf8f251801d08fe968fb0b4f9] report: Accept plural groupings such as --by weeks (#130)
-Bisecting: 4 revisions left to test after this (roughly 2 steps)
-[806a4a30ef7dc9a0a2b00cc49eec54e14a48d0dd] cli: Refuse --round and --round-up together (#61)
-Bisecting: 2 revisions left to test after this (roughly 1 step)
-[38a9f814eb2fa3b2e1c63bc4afe7d3e35675667c] docs: Say how --project picks out a client (#84)
+Bisecting: 11 revisions left to test after this (roughly 4 steps)
+[ff2284b10544403f38b40f290ced76e010fe2df1] core: Test DateRange::intersect with a range inside another (#87)
+Bisecting: 5 revisions left to test after this (roughly 3 steps)
+[0061e9ed23baf5ec7ee7082ed5aae6797dedfcbf] docs: Say which clock --this-week counts from (#76)
+Bisecting: 2 revisions left to test after this (roughly 2 steps)
+[e9678ffad092500f8a798988f0b1808befa28460] core: Read project names in any case (#86)
 Bisecting: 0 revisions left to test after this (roughly 1 step)
-[eb25d63471ffd6ec41e7b4b9e6fed39a349765fc] core: Say how Timesheet::projects orders them (#58)
-Bisecting: 0 revisions left to test after this (roughly 0 steps)
-[29745ca801683b1f4288a935b7957734306e23a3] core: Read project names in any case (#86)
-29745ca801683b1f4288a935b7957734306e23a3 is the first bad commit
-commit 29745ca801683b1f4288a935b7957734306e23a3
+[647a429829eebe2981d8317824f1a9f8d4633896] docs: Say how --project picks out a client (#84)
+e9678ffad092500f8a798988f0b1808befa28460 is the first bad commit
+commit e9678ffad092500f8a798988f0b1808befa28460
 Author: Olga Varga <ovarga@example.org>
 Date:   Mon Nov 2 11:16:00 2026 +0100
 
@@ -74,12 +72,12 @@ $ git bisect reset
 
 So `COMMIT.txt` holds `86`. The same search by hand is `git bisect good` or `git bisect bad` after each `cargo test --test repro`. `git bisect log` prints what you've said so far, and `git bisect replay` can play a saved log back if you get one wrong.
 
-Look at what the subject says: reading project names in any case. Nothing about `--project`, totals or clients. That's typical. The commit that breaks something rarely says so, which is why reading subjects with `git log --oneline` is a poor way to find it. A few of the forty mention projects or `--project`, and the one that names `--project` in its subject (#84) only changes the README. Bisecting doesn't care what a commit says. It only asks the test.
+Look at what the subject says: reading project names in any case. Nothing about totals or clients. Now look at what else was on offer. Five bullets in the changelog's Unreleased section change what `--project` does: #67 refuses it given twice, #79 refuses a pattern that can't be a project, #86 reads capitals, #62 changes the order a client's projects are listed in, and #91 reads `acme/` as `acme`. Four of them change `project.rs`, and two of those, #62 and #91, came after #86. Any of them could have been it, and the only way to tell from the outside is to read every diff with the bug in mind. Bisecting doesn't care what a commit says. It only asks the test.
 
 The runner's checks run on whatever is checked out, so in the middle of a bisect some of them go red, and some old commits don't build their test files at all. `git bisect reset` puts `main` back, and the checks with it.
 
 <!-- stage: stretch2 -->
-`git show 29745ca` shows what #86 set out to do: let a timesheet write `Acme/Website`, and read it as `acme/website`. It rebuilt `Project` around one lower-case string, `text`, with the position of its `/`. The changelog promises the feature to users, and `CONTRIBUTING.md` says to keep the public API compatible. Reverting it would take the feature away, and the case test in `tests/stretch2.rs` fails if you do.
+`git show e9678ff` shows what #86 set out to do: let a timesheet write `Acme/Website`, and read it as `acme/website`. It rebuilt `Project` around one lower-case string, `text`, with the position of its `/`. The changelog promises the feature to users, and `CONTRIBUTING.md` says to keep the public API compatible. Reverting it would take the feature away, and the case test in `tests/stretch2.rs` fails if you do.
 
 The mistake is one line in `matches`. A pattern without a `/` names a client, and the new code checks that the whole name starts with it:
 
@@ -161,21 +159,38 @@ With your fix from the last stage committed on `main`, this is how it went (most
 
 ```
 $ git bisect start main v0.4.0
-Bisecting: 20 revisions left to test after this (roughly 4 steps)
-[5d67bdcc796f160e10110958f1958d076389e572] core: Add Timesheet::tags (#133)
+Bisecting: 24 revisions left to test after this (roughly 5 steps)
+[e03f2217d9999cc1e2e37b907c23d1c82d21021c] cli: Refuse - given more than once (#74)
 $ git bisect run ./slow-check.sh
 ...
-Bisecting: 10 revisions left to test after this (roughly 3 steps)
-[a1efa0da10631c1aa5406fef23620538af4b5238] core: Give the digit reader a name that says what it does (#144)
+Bisecting: 12 revisions left to test after this (roughly 4 steps)
+[6326db54dc8f7ac9c9429b50283ddffec053632e] cli: Name the line that isn't UTF-8 in a timesheet (#146)
+...
+Bisecting: 5 revisions left to test after this (roughly 3 steps)
+[2baedc10faa2819ed387cf65c462696f9e5d7d2d] core: List a client's projects before a project of the same name (#62)
+...
+Bisecting: 2 revisions left to test after this (roughly 2 steps)
+[81985bdd1937ffc082f34a30e96f0687b3848cef] report: Work out the text table's column widths in one place (#143)
+running './slow-check.sh'
+error[E0583]: file not found for module `widths`
+...
+error: could not compile `hourline-report` (lib) due to 1 previous error
+Bisecting: 2 revisions left to test after this (roughly 2 steps)
+[ddf017f3379e8cc85510565e8de4ffa0b35c9766] core: Test that entries which only touch don't overlap (#142)
+...
+Bisecting: 1 revision left to test after this (roughly 1 step)
+[b4885a7edb051ae2f259175ee24fad0d4b0bb39b] core: Give the digit reader a name that says what it does (#144)
 running './slow-check.sh'
 error[E0432]: unresolved import `crate::parse::digits`
 ...
 error: could not compile `hourline-core` (lib) due to 1 previous error
-Bisecting: 9 revisions left to test after this (roughly 3 steps)
-[64a0fb809f5557b57880b4cf55b488a167a278d8] core: Fix the build after #143 and #144 (#145)
+Bisecting: 1 revision left to test after this (roughly 1 step)
+[13fc3ebe97be74e79a8d07af1254e185fc6cbf01] core: Fix the build after #143 and #144 (#145)
 ...
-0ff1c3c27b737d252a0eaba5efaf7211763e6e97 is the first bad commit
-    cli: Name the line that isn't UTF-8 in a timesheet (#148)
+6326db54dc8f7ac9c9429b50283ddffec053632e is the first bad commit
+    cli: Name the line that isn't UTF-8 in a timesheet (#146)
 ```
 
-So `SLOW_COMMIT.txt` holds `148`. The second commit it picks, #144, doesn't build, so the script exits with 125 and git tries #145, next to it, instead. With plain `git bisect run cargo test --test slow`, the 101 from the failed build counts as bad, and the search ends on #143, the first commit that doesn't build: an answer about the build, not the reading. #148 reads input one byte per `read` call, to number the line that isn't UTF-8. On a `File`, which has no buffer, that's a system call per byte. `BufReader`, or `read_to_end` and then finding the line, would keep the new message without the cost.
+So `SLOW_COMMIT.txt` holds `146`. The third commit it picks, #143, doesn't build, so the script exits with 125 and git tries #142, beside it, instead. Then #144 doesn't build either, and git tries #145. With plain `git bisect run cargo test --test slow`, the 101 from the failed build counts as bad, and the search ends on #143, the first commit that doesn't build: an answer about the build, not the reading. The subject of #145 names the two broken commits, so `git bisect skip` for both of them before `git bisect run cargo test --test slow` works too.
+
+The changelog wouldn't have told you. #74, #146, #83, #89 and #94 all change how a timesheet is read, and #94 is even about how a big file is read. #146 reads input one byte per `read` call, to number the line that isn't UTF-8. On a `File`, which has no buffer, that's a system call per byte. `BufReader`, or `read_to_end` and then finding the line, would keep the new message without the cost.

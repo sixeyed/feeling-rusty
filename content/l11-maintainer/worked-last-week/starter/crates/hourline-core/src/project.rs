@@ -73,11 +73,22 @@ impl Project {
         self.client().unwrap_or(self.name())
     }
 
+    /// Checks that `pattern` is one [`matches`](Project::matches) can match:
+    /// a client, a project with no client, or `client/project`. `--project`
+    /// refuses anything else rather than keeping nothing. A `/` on the end
+    /// is allowed, as [`matches`](Project::matches) allows it.
+    pub fn check_pattern(pattern: &str) -> Result<(), ErrorKind> {
+        let pattern = pattern.strip_suffix('/').unwrap_or(pattern);
+        pattern.parse::<Project>().map(|_| ())
+    }
+
     /// Whether `pattern` names this project, or the client it belongs to:
     /// `acme` matches every project of the client `acme` (and a project
     /// called `acme` with no client), and `acme/website` matches only that
-    /// one. Capital letters in `pattern` match their lower-case letters.
+    /// one. Capital letters in `pattern` match their lower-case letters, and
+    /// `acme/`, with a `/` on the end as a shell completes it, is `acme`.
     pub fn matches(&self, pattern: &str) -> bool {
+        let pattern = pattern.strip_suffix('/').unwrap_or(pattern);
         let pattern = pattern.to_ascii_lowercase();
         if pattern.contains('/') {
             self.text == pattern
@@ -86,17 +97,18 @@ impl Project {
         }
     }
 
-    /// What projects are sorted by: the client or own name, then whether
-    /// there is a client, then the own name.
+    /// What projects are sorted by: the client or own name, then those with
+    /// a client before the one without, then the own name.
     fn sort_key(&self) -> (&str, bool, &str) {
-        (self.client_or_name(), self.slash.is_some(), self.name())
+        (self.client_or_name(), self.slash.is_none(), self.name())
     }
 }
 
 impl Ord for Project {
     /// Projects order alphabetically by client, or by their own name when
     /// they have none, so `internal` sorts among the clients rather than
-    /// before all of them. A client's own projects order by name.
+    /// before all of them. A client's own projects order by name, and come
+    /// before a project with no client that has the client's name.
     fn cmp(&self, other: &Project) -> Ordering {
         self.sort_key().cmp(&other.sort_key())
     }
@@ -177,7 +189,7 @@ mod tests {
         let order: Vec<String> = projects.iter().map(Project::to_string).collect();
         assert_eq!(
             order,
-            ["acme", "acme/app", "acme/website", "internal", "zeta/app"]
+            ["acme/app", "acme/website", "acme", "internal", "zeta/app"]
         );
     }
 
@@ -188,5 +200,14 @@ mod tests {
         assert!(project.matches("bramble/api"));
         assert!(!project.matches("api"));
         assert!(!project.matches("bramble/app"));
+    }
+
+    #[test]
+    fn reads_a_client_with_a_slash_after_it() {
+        let project: Project = "acme/website".parse().unwrap();
+        assert!(project.matches("acme/"));
+        assert!(!project.matches("bramble/"));
+        assert_eq!(Project::check_pattern("acme/"), Ok(()));
+        assert!(Project::check_pattern("acme//").is_err());
     }
 }

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Olga Varga <ovarga@example.org>
 Date: Wed, 14 Oct 2026 10:30:00 +0200
-Subject: [PATCH 07/41] core: Add Date::is_weekend (#128)
+Subject: [PATCH 07/49] core: Add Date::is_weekend (#128)
 
 ---
  CHANGELOG.md                     |  4 ++++
